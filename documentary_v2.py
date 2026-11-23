@@ -5,6 +5,8 @@ import requests
 from PIL import Image
 import documentary_enhancements as enh
 import video_editor_agent as editor
+import shot_density
+import free_visual_providers as free_media
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -141,6 +143,9 @@ def clip(src,i,seconds,language="en",edit=None):
     return dest
 
 def render_language(images,durations,voice_path,language,edits):
+    images,durations,edits=shot_density.expand_shots(images,durations,edits,
+        max_shot_seconds=float(os.getenv("MAX_SHOT_SECONDS","8")))
+    shot_density.write_plan(OUT,language,images,durations,edits)
     if os.getenv("VIDEO_RENDERER", "ffmpeg").lower()=="hyperframes":
         import hyperframes_renderer
         return hyperframes_renderer.render_hyperframes(
@@ -173,17 +178,30 @@ def main():
     plan=enh.plan_visuals(topic,scenes,bible,llm,OUT)
     (OUT/"scene_plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2))
     edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
-    images=[];fallback_mode=False;fallback_count=0
+    images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
     for i,entry in enumerate(plan):
         try:
-            path=image(entry["image_prompt"],i,topic,entry["narration"],fallback=fallback_mode)
+            if fallback_mode:
+                path=None
+            else:
+                path=image(entry["image_prompt"],i,topic,entry["narration"])
         except ImageQuotaExhausted:
             fallback_mode=True
-            print("Image quota exhausted; using local storyboard graphics for remaining scenes.",flush=True)
-            path=image(entry["image_prompt"],i,topic,entry["narration"],fallback=True)
+            print("Image quota reached. Trying properly attributed free media before local graphics.",flush=True)
+            path=None
+        if path is None:
+            # Archives first, optionally free stock. Never present sourced media as an AI reconstruction.
+            target=WORK/("image_%03d.jpg"%i)
+            path,source=free_media.source_image(topic+" "+entry["narration"][:110],
+                i,target,seen_sources)
+            if path is not None:
+                source_credits.append({"scene":i+1,**source})
+            else:
+                path=enh.local_fallback_card(topic,entry["narration"],i,target)
+                fallback_count+=1
         images.append(path)
-        if fallback_mode:fallback_count+=1
         print("Visual",i+1,"/",len(plan),flush=True)
+    (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     english_audio,english_lengths=audio(scenes)
     english_video=render_language(images,english_lengths,english_audio,"en",edits)
     hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
@@ -193,6 +211,7 @@ def main():
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
             "hindi_audio_seconds":round(sum(hindi_lengths),1),"local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",
             "video_en":english_video.name,"video_hi":hindi_video.name,
+            "stock_or_archive_images":len(source_credits),"target_max_shot_seconds":int(os.getenv("MAX_SHOT_SECONDS","8")),
             "editorial_status":"UNREVIEWED","image_status":"artistic reconstructions",
             "hindi_alignment":"estimated proportional timing (not forced alignment)",
             "hindi_tts":"online Edge TTS unofficial service; may fail or change"}
