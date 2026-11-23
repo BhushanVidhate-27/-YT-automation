@@ -5,6 +5,9 @@ durations. These are *phrase-timed* SRT captions, not claimed word alignment.
 """
 import re
 from pathlib import Path
+import math
+import editorial_profiles as profiles
+import production_standards as standards
 
 
 def timestamp(seconds):
@@ -15,36 +18,59 @@ def timestamp(seconds):
     return f"{hours:02d}:{minutes:02d}:{sec:02d},{millis:03d}"
 
 
-def chunks(text,max_chars=68):
+def chunks(text,max_chars=70,scene_seconds=None):
+    """Wrap at word boundaries, no more than 42 CPL or 2 lines per cue.
+
+    Cadence cannot be made slower without changing real narration timing; report
+    high CPS to humans instead of fabricating inaccurate subtitle timestamps.
+    """
     words=re.sub(r"\s+"," ",text.strip()).split()
-    chunks=[];current=[]
+    if not words:return []
+    if scene_seconds is not None:
+        required=max(1,math.ceil(scene_seconds/5.2))
+        max_chars=min(max_chars,max(25,math.ceil(len(" ".join(words))/required)))
+    max_chars=min(80,max(15,int(max_chars)))
+    groups=[];group=[]
     for word in words:
-        if current and len(" ".join(current+[word]))>max_chars:
-            chunks.append(" ".join(current))
-            current=[word]
+        candidate=" ".join(group+[word])
+        if group and len(candidate)>max_chars:
+            groups.append(group);group=[word]
         else:
-            current.append(word)
-    if current:chunks.append(" ".join(current))
-    return chunks or [""]
+            group.append(word)
+    if group:groups.append(group)
+    wrapped=[]
+    for group in groups:
+        lines=[""]
+        for word in group:
+            next_line=(lines[-1]+" "+word).strip()
+            if len(next_line)<=profiles.MAX_CAPTION_CPL:
+                lines[-1]=next_line
+            else:
+                if len(lines)>=2:
+                    raise ValueError("Caption phrase cannot fit into two lines")
+                lines.append(word)
+        wrapped.append("\n".join(lines))
+    return wrapped
 
 
-def srt_captions(scenes,durations,max_chars=68):
+def srt_captions(scenes,durations,max_chars=70):
     if not scenes or len(scenes)!=len(durations):
         raise ValueError("Captions need one narration and duration per scene")
     records=[];offset=0.0
     for scene,seconds in zip(scenes,durations):
         seconds=float(seconds)
         if seconds<=0:raise ValueError("Invalid scene duration")
-        parts=chunks(scene,max_chars)
-        if not parts or not any(parts):
-            raise ValueError("Cannot caption empty scene")
-        words=[max(1,len(p)) for p in parts]
-        weights=sum(words)
+        parts=chunks(scene,max_chars,seconds)
+        if not parts:raise ValueError("Cannot caption empty scene")
+        # We approximate phrase boundaries proportionally; these are not words
+        # aligned to actual audio and should not be labeled as such.
+        weights=[max(1,len(p.replace("\n"," "))) for p in parts]
+        total=sum(weights)
         elapsed=0.0
-        for part,weight in zip(parts,words):
-            span=seconds*weight/weights
+        for part,weight in zip(parts,weights):
+            span=seconds*weight/total
             start=offset+elapsed
-            end=offset+elapsed+span
+            end=start+span
             records.append((start,end,part))
             elapsed+=span
         offset+=seconds
@@ -52,7 +78,6 @@ def srt_captions(scenes,durations,max_chars=68):
     for i,(start,end,text) in enumerate(records,1):
         lines += [str(i),timestamp(start)+" --> "+timestamp(end),text,""]
     return "\n".join(lines).rstrip()+"\n"
-
 
 def save_srt(scenes,durations,destination):
     file=Path(destination)
@@ -62,23 +87,31 @@ def save_srt(scenes,durations,destination):
 
 
 def validate_srt(path,expected_seconds):
-    content=Path(path).read_text(encoding="utf-8")
-    matches=re.findall(r"(\d\d:\d\d:\d\d,\d{3}) --> (\d\d:\d\d:\d\d,\d{3})",content)
-    if not matches:raise ValueError("SRT lacks timed captions")
+    content=Path(path).read_text(encoding="utf-8").strip()
+    blocks=re.split(r"\n\s*\n",content)
+    if not blocks:raise ValueError("SRT lacks timed captions")
+    records=[]
     def to_seconds(raw):
         h,m,s,ms=re.split(r"[:,]",raw)
         return int(h)*3600+int(m)*60+int(s)+int(ms)/1000
     last=0.0
-    for a,b in matches:
-        start,end=to_seconds(a),to_seconds(b)
+    for block in blocks:
+        rows=block.splitlines()
+        if len(rows)<3:raise ValueError("Incomplete subtitle block")
+        match=re.fullmatch(
+            r"(\d\d:\d\d:\d\d,\d{3}) --> (\d\d:\d\d:\d\d,\d{3})",rows[1])
+        if not match:raise ValueError("Invalid subtitle timecode")
+        start,end=to_seconds(match.group(1)),to_seconds(match.group(2))
         if start<last-0.01 or end<=start:
             raise ValueError("SRT timestamps overlap or reverse")
         last=end
+        records.append((start,end,rows[2:]))
     if abs(last-float(expected_seconds))>0.15:
         raise ValueError("SRT does not cover audio timeline")
-    return {"caption_count":len(matches),"last_timestamp":round(last,3),
-            "timing":"scene-proportional; not word-aligned"}
-
+    metrics=profiles.caption_metrics(records)
+    metrics.update({"caption_count":len(records),"last_timestamp":round(last,3),
+            "timing":"scene-proportional; not word-aligned"})
+    return metrics
 
 def burn_into_video(video_path,srt_path):
     """Optional high-contrast captions inside lower safe area; adds one re-encode."""
@@ -92,8 +125,12 @@ def burn_into_video(video_path,srt_path):
     # Use safe known subtitle file generated by this application, not model input.
     escaped=str(srt.resolve()).replace("\\","\\\\").replace(":","\\:")
     font="Noto Sans Devanagari" if "_hi" in srt.stem else "DejaVu Sans"
-    style=("FontName="+font+",FontSize=24,PrimaryColour=&H00FFFFFF,"
-           "OutlineColour=&H00000000,Outline=3,Shadow=1,MarginV=55,Alignment=2")
+    height=standards.policy()["height"]
+    font_size=max(20,round(height*.034))
+    margin=profiles.subtitle_margin(height)
+    style=("FontName="+font+",FontSize="+str(font_size)+",PrimaryColour=&H00FFFFFF,"
+           "OutlineColour=&H00000000,BackColour=&H99000000,BorderStyle=3,"
+           "Outline=2,Shadow=0,MarginV="+str(margin)+",MarginL=80,MarginR=80,Alignment=2")
     vf="subtitles='"+escaped+"':force_style='"+style+"'"
     subprocess.run([
         "ffmpeg","-hide_banner","-loglevel","error","-y",
