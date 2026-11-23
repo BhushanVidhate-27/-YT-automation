@@ -84,7 +84,7 @@ class SpokenAndAudioTests(unittest.TestCase):
     def test_music_must_be_explicitly_licensed(self):
         with patch.dict("os.environ",{"LICENSED_MUSIC_FILE":"/tmp/dummy.mp3",
                      "MUSIC_LICENSE_CONFIRMED":"false"}):
-            with self.assertRaisesRegex(ValueError,"LICENSED"):
+            with self.assertRaisesRegex(ValueError,"MUSIC_LICENSE_CONFIRMED"):
                 audio_engine._music_file()
 
     def test_music_ducking_uses_split_voice_and_release(self):
