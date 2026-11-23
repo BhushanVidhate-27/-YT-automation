@@ -15,11 +15,13 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.errors import HttpError
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+import youtube_packaging as package
 from drive_handoff import (drive_client, download_media, pending_manifests,
                            update_manifest)
 
 UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
 READ_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
+CAPTION_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
 
 
 def youtube_client():
@@ -32,7 +34,10 @@ def youtube_client():
         token_uri="https://oauth2.googleapis.com/token",
         client_id=os.environ["YOUTUBE_CLIENT_ID"],
         client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
-        scopes=[UPLOAD_SCOPE, READ_SCOPE],
+        scopes=[UPLOAD_SCOPE, READ_SCOPE]+([CAPTION_SCOPE]
+               if (os.getenv("ENABLE_CAPTION_UPLOAD","false").lower()=="true"
+                   or os.getenv("YOUTUBE_PLAYLIST_EN","")
+                   or os.getenv("YOUTUBE_PLAYLIST_HI","")) else []),
     )
     return build("youtube","v3",credentials=creds,cache_discovery=False)
 
@@ -65,16 +70,24 @@ def existing_uploads(youtube):
     return markers
 
 
-def upload_private(youtube,path,title,description):
+def upload_private(youtube,path,title,description,metadata=None):
+    metadata=metadata or {}
+    tags=metadata.get("tags",[])
+    if not isinstance(tags,list) or len(",".join(tags))>500:
+        raise ValueError("Invalid YouTube tags")
+    if len(title)>100 or len(description.encode("utf-8"))>4500:
+        raise ValueError("Invalid title/description size")
     request=youtube.videos().insert(
         part="snippet,status",
         body={
-            "snippet":{"title":title[:100],"description":description[:4900],
+            "snippet":{"title":title,"description":description,"tags":tags,
                        "categoryId":"27","defaultLanguage":"en" if "_en." in str(path) else "hi"},
-            "status":{"privacyStatus":"private","selfDeclaredMadeForKids":False},
+            "status":{"privacyStatus":"private","selfDeclaredMadeForKids":False,
+                      "containsSyntheticMedia":bool(metadata.get("containsSyntheticMedia",True))},
         },
         media_body=MediaFileUpload(str(path),mimetype="video/mp4",
-                                  chunksize=8*1024*1024,resumable=True)
+                                  chunksize=8*1024*1024,resumable=True),
+        notifySubscribers=False,
     )
     response=None
     attempts=0
@@ -97,6 +110,93 @@ def upload_private(youtube,path,title,description):
     return response["id"]
 
 
+
+def read_packaging(service,expected,lang,production_id):
+    """Old READY manifests without packaging retain their legacy upload path."""
+    item=expected.get("packaging_"+lang+".json")
+    if not item:return None
+    with tempfile.TemporaryDirectory() as td:
+        path=Path(td)/item["name"]
+        download_media(service,item["drive_id"],path)
+        if path.stat().st_size!=int(item["size"]):
+            raise RuntimeError("Incomplete Drive packaging download")
+        value=json.loads(path.read_text(encoding="utf-8"))
+    if value.get("privacyStatus")!="private" or value.get("language")!=lang:
+        raise ValueError("Invalid or non-private packaging")
+    titles=value.get("title_variants",[])
+    if len(titles)!=3 or value.get("title")!=titles[0]:
+        raise ValueError("Packaging must contain exactly three title candidates")
+    value["description"]=package.replace_marker(value["description"],production_id,lang)
+    if len(value["title"])>100 or len(value["description"].encode("utf-8"))>4500:
+        raise ValueError("Metadata exceeds YouTube limit")
+    if ("YT-AUTO-EPISODE:"+production_id+":"+lang) not in value["description"]:
+        raise ValueError("Upload recovery marker missing from description")
+    return value
+
+
+def upload_thumbnail(youtube,service,expected,lang,video_id):
+    name="thumbnail_"+lang+"_1.jpg"
+    item=expected.get(name)
+    if not item:return False
+    with tempfile.TemporaryDirectory() as td:
+        path=Path(td)/name
+        download_media(service,item["drive_id"],path)
+        if path.stat().st_size!=int(item["size"]) or path.stat().st_size>2_000_000:
+            raise ValueError("Thumbnail missing or exceeds size limit")
+        from PIL import Image
+        with Image.open(path) as image:
+            if image.size!=(1920,1080):
+                raise ValueError("Unexpected thumbnail size")
+            image.verify()
+        youtube.thumbnails().set(videoId=video_id,
+            media_body=MediaFileUpload(str(path),mimetype="image/jpeg")).execute()
+    return True
+
+
+def upload_caption(youtube,service,expected,lang,video_id):
+    name="captions_"+lang+".srt"
+    item=expected.get(name)
+    if not item:raise RuntimeError("Missing timed subtitle file")
+    with tempfile.TemporaryDirectory() as td:
+        path=Path(td)/name
+        download_media(service,item["drive_id"],path)
+        if path.stat().st_size!=int(item["size"]):
+            raise RuntimeError("Incomplete subtitle download")
+        caption_name=("English" if lang=="en" else "Hindi")+" narration (approximate)"
+        # Interrupted manifest writes must not create duplicate caption tracks.
+        existing=youtube.captions().list(part="snippet",videoId=video_id).execute()
+        for track in existing.get("items",[]):
+            snippet=track.get("snippet",{})
+            if snippet.get("language")==lang and snippet.get("name")==caption_name:
+                return track["id"]
+        return youtube.captions().insert(
+            part="snippet",
+            body={"snippet":{"videoId":video_id,"language":lang,
+                  "name":caption_name,
+                  "isDraft":True}},
+            media_body=MediaFileUpload(str(path),mimetype="application/octet-stream"),
+        ).execute().get("id")
+
+def add_to_playlist(youtube,video_id,playlist_id):
+    """Check membership before inserting to avoid duplicate playlist entries."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,100}",playlist_id):
+        raise ValueError("Invalid playlist ID")
+    token=None
+    for _ in range(25):
+        result=youtube.playlistItems().list(
+            part="contentDetails",playlistId=playlist_id,maxResults=50,
+            pageToken=token).execute()
+        for item in result.get("items",[]):
+            if item.get("contentDetails",{}).get("videoId")==video_id:
+                return {"already_present":True,"id":item.get("id")}
+        token=result.get("nextPageToken")
+        if not token:break
+    return youtube.playlistItems().insert(part="snippet",
+        body={"snippet":{"playlistId":playlist_id,
+                         "resourceId":{"kind":"youtube#video","videoId":video_id}}}
+        ).execute()
+
+
 def process(service,youtube,folder,manifest_item,manifest,live=False,known=None):
     production_id=manifest["production_id"]
     if not re.fullmatch(r"[A-Za-z0-9_-]+",production_id):
@@ -115,10 +215,16 @@ def process(service,youtube,folder,manifest_item,manifest,live=False,known=None)
             lang for lang in ("en","hi") if not manifest.get("youtube",{}).get(lang)
         ]}
     youtube_map=manifest.setdefault("youtube",{})
+    caption_on=os.getenv("ENABLE_CAPTION_UPLOAD","false").lower()=="true"
     for lang in ("en","hi"):
-        if youtube_map.get(lang):continue
+        entry=youtube_map.get(lang)
+        if entry and "id" not in entry:
+            raise ValueError("Malformed YouTube upload checkpoint")
+        pack=read_packaging(service,expected,lang,production_id)
         marker="YT-AUTO-EPISODE:"+production_id+":"+lang
-        if marker in (known or {}):
+        if entry:
+            video_id=entry["id"]
+        elif marker in (known or {}):
             video_id=known[marker]
         else:
             with tempfile.TemporaryDirectory() as temp:
@@ -127,14 +233,37 @@ def process(service,youtube,folder,manifest_item,manifest,live=False,known=None)
                 if movie.stat().st_size!=int(expected[movie.name]["size"]):
                     raise RuntimeError("Incomplete Drive download")
                 topic=manifest.get("source",{}).get("research",{}).get("topic","Historical documentary")
-                title=(topic + (" | Hindi Documentary" if lang=="hi" else " | History Documentary"))
-                desc=("An original historical overview. Illustrated depictions are artistic reconstructions. "
-                      "Review before publishing.\n\n"+marker)
-                video_id=upload_private(youtube,movie,title,desc)
-        youtube_map[lang]={"id":video_id,"privacy":"private"}
-        manifest["status"]="PARTIAL"
-        update_manifest(service,manifest_item["id"],manifest)
-        print("Uploaded PRIVATE",lang,video_id,flush=True)
+                title=(pack["title"] if pack else topic+
+                       (" | Hindi Documentary" if lang=="hi" else " | History Documentary"))
+                desc=(pack["description"] if pack else
+                      "Original history overview; artistic reconstruction, review before publishing.\n\n"+marker)
+                video_id=upload_private(youtube,movie,title,desc,metadata=pack)
+        if not entry:
+            entry=youtube_map[lang]={"id":video_id,"privacy":"private"}
+            manifest["status"]="PARTIAL"
+            update_manifest(service,manifest_item["id"],manifest)
+            print("Uploaded PRIVATE",lang,video_id,flush=True)
+
+        # Persist each API effect independently: retry must NEVER re-upload MP4.
+        if pack and not entry.get("thumbnail_set"):
+            if not upload_thumbnail(youtube,service,expected,lang,video_id):
+                raise RuntimeError("Packaged thumbnail is missing")
+            entry["thumbnail_set"]=True
+            update_manifest(service,manifest_item["id"],manifest)
+            print("Applied custom thumbnail",lang,flush=True)
+        if caption_on and not entry.get("caption_uploaded"):
+            caption_id=upload_caption(youtube,service,expected,lang,video_id)
+            entry["caption_uploaded"]=True
+            entry["caption_id"]=caption_id
+            update_manifest(service,manifest_item["id"],manifest)
+            print("Uploaded draft caption track",lang,flush=True)
+        playlist_id=os.getenv("YOUTUBE_PLAYLIST_"+lang.upper(),"").strip()
+        if playlist_id and not entry.get("playlist_added"):
+            item=add_to_playlist(youtube,video_id,playlist_id)
+            entry["playlist_added"]=True
+            entry["playlist_item_id"]=item.get("id")
+            update_manifest(service,manifest_item["id"],manifest)
+            print("Added video to curated playlist",lang,flush=True)
     # Confirm both IDs still exist and are PRIVATE before marking delivery complete.
     ids=[youtube_map[lang]["id"] for lang in ("en","hi")]
     data=youtube.videos().list(part="status",id=",".join(ids)).execute()

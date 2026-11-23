@@ -7,6 +7,7 @@ be historical evidence. Original attribution/source metadata is preserved.
 import json
 import os
 import re
+import html
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import urlparse
@@ -45,9 +46,13 @@ def commons_search(query):
             continue
         if not urlparse(url).path.lower().endswith((".jpg",".jpeg",".png")):
             continue
+        artist=metadata.get("Artist",{}).get("value","")
+        artist=html.unescape(re.sub("<[^>]+>"," ",str(artist)))
+        artist=" ".join(artist.split())[:180]
         media.append({"provider":"wikimedia","url":url,
             "source_url":info.get("descriptionurl",url),
-            "credit":page.get("title",""),"license":license_name})
+            "credit":artist or page.get("title",""),
+            "license":license_name})
     return media
 
 

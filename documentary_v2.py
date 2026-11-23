@@ -12,6 +12,7 @@ import captioning
 import script_narration as spoken_script
 import audio_engine
 import editorial_profiles as profiles
+import youtube_packaging as youtube_package
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -303,7 +304,12 @@ def main():
                                    require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
     qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg,
                                    require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
+    packaging=youtube_package.create_pack(
+        topic,images,english_lengths,hindi_lengths,OUT,credits=source_credits)
     quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
+             "youtube_packaging":{"status":"generated_unreviewed",
+                                  "languages":list(packaging),
+                                  "thumbnail_candidates_each":3},
              "captions":caption_qa,"audio_mastering":audio_master_report,
              "requires_human_fact_review":True,"requires_human_visual_review":True,
              "captions_are_word_aligned":False,
