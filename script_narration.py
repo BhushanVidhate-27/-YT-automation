@@ -153,9 +153,16 @@ def normalize_spoken(text,lang="en"):
     if lang!="en":
         return text.strip()
     spoken=text.strip()
-    spoken=re.sub(r"\\bDr\\.\\s+(?=[A-Z])","Doctor ",spoken)
-    # Keep ambiguous MM/DD/YYYY or DD/MM/YYYY unchanged rather than guessing.
-    spoken=re.sub(r"\\b(\\d+)(st|nd|rd|th)\\b",
+    ambiguous_dates=[]
+    def protect_date(match):
+        if len(ambiguous_dates)>=20:
+            raise ValueError("Too many ambiguous numeric dates")
+        marker="AMBIGUOUSDATE"+chr(65+len(ambiguous_dates))+"TOKEN"
+        ambiguous_dates.append((marker,match.group(0)))
+        return marker
+    spoken=re.sub(r"\b\d{1,2}/\d{1,2}/\d{4}\b",protect_date,spoken)
+    spoken=re.sub(r"\bDr\.\s+(?=[A-Z])","Doctor ",spoken)
+    spoken=re.sub(r"\b(\d+)(st|nd|rd|th)\b",
                   lambda m:ordinal_words(m.group(1)),spoken,flags=re.IGNORECASE)
     # Conversion is intentionally limited to explicit numeric forms and units.
     def currency(m):
@@ -179,6 +186,8 @@ def normalize_spoken(text,lang="en"):
                   flags=re.IGNORECASE)
     spoken=re.sub(r"(?<!\w)\d[\d,]*(?:\.\d+)?(?!\w)",
                   lambda m:number_words(m.group()),spoken)
+    for marker,original in ambiguous_dates:
+        spoken=spoken.replace(marker,original)
     return spoken
 
 def narration_manifest(scenes,destination,lang="en"):
