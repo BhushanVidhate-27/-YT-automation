@@ -35,7 +35,9 @@ def youtube_client():
         client_id=os.environ["YOUTUBE_CLIENT_ID"],
         client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
         scopes=[UPLOAD_SCOPE, READ_SCOPE]+([CAPTION_SCOPE]
-               if os.getenv("ENABLE_CAPTION_UPLOAD","false").lower()=="true" else []),
+               if (os.getenv("ENABLE_CAPTION_UPLOAD","false").lower()=="true"
+                   or os.getenv("YOUTUBE_PLAYLIST_EN","")
+                   or os.getenv("YOUTUBE_PLAYLIST_HI","")) else []),
     )
     return build("youtube","v3",credentials=creds,cache_discovery=False)
 
@@ -160,13 +162,40 @@ def upload_caption(youtube,service,expected,lang,video_id):
         download_media(service,item["drive_id"],path)
         if path.stat().st_size!=int(item["size"]):
             raise RuntimeError("Incomplete subtitle download")
+        caption_name=("English" if lang=="en" else "Hindi")+" narration (approximate)"
+        # Interrupted manifest writes must not create duplicate caption tracks.
+        existing=youtube.captions().list(part="snippet",videoId=video_id).execute()
+        for track in existing.get("items",[]):
+            snippet=track.get("snippet",{})
+            if snippet.get("language")==lang and snippet.get("name")==caption_name:
+                return track["id"]
         return youtube.captions().insert(
             part="snippet",
             body={"snippet":{"videoId":video_id,"language":lang,
-                  "name":("English" if lang=="en" else "Hindi")+" narration (approximate)",
+                  "name":caption_name,
                   "isDraft":True}},
             media_body=MediaFileUpload(str(path),mimetype="application/octet-stream"),
         ).execute().get("id")
+
+def add_to_playlist(youtube,video_id,playlist_id):
+    """Check membership before inserting to avoid duplicate playlist entries."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,100}",playlist_id):
+        raise ValueError("Invalid playlist ID")
+    token=None
+    for _ in range(25):
+        result=youtube.playlistItems().list(
+            part="contentDetails",playlistId=playlist_id,maxResults=50,
+            pageToken=token).execute()
+        for item in result.get("items",[]):
+            if item.get("contentDetails",{}).get("videoId")==video_id:
+                return {"already_present":True,"id":item.get("id")}
+        token=result.get("nextPageToken")
+        if not token:break
+    return youtube.playlistItems().insert(part="snippet",
+        body={"snippet":{"playlistId":playlist_id,
+                         "resourceId":{"kind":"youtube#video","videoId":video_id}}}
+        ).execute()
+
 
 def process(service,youtube,folder,manifest_item,manifest,live=False,known=None):
     production_id=manifest["production_id"]
@@ -228,6 +257,13 @@ def process(service,youtube,folder,manifest_item,manifest,live=False,known=None)
             entry["caption_id"]=caption_id
             update_manifest(service,manifest_item["id"],manifest)
             print("Uploaded draft caption track",lang,flush=True)
+        playlist_id=os.getenv("YOUTUBE_PLAYLIST_"+lang.upper(),"").strip()
+        if playlist_id and not entry.get("playlist_added"):
+            item=add_to_playlist(youtube,video_id,playlist_id)
+            entry["playlist_added"]=True
+            entry["playlist_item_id"]=item.get("id")
+            update_manifest(service,manifest_item["id"],manifest)
+            print("Added video to curated playlist",lang,flush=True)
     # Confirm both IDs still exist and are PRIVATE before marking delivery complete.
     ids=[youtube_map[lang]["id"] for lang in ("en","hi")]
     data=youtube.videos().list(part="status",id=",".join(ids)).execute()
