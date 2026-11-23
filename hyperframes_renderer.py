@@ -9,11 +9,15 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+import production_standards as standards
 
 VALID_CAMERAS = {"push_in", "pull_out", "pan_left", "pan_right", "hold"}
 
 
-def composition_html(images, durations, edits, title="Historical Documentary", fps=20):
+def composition_html(images, durations, edits, title="Historical Documentary", fps=None):
+    cfg=standards.policy()
+    fps=cfg["fps"] if fps is None else int(fps)
+    width,height=cfg["width"],cfg["height"]
     if not (len(images) == len(durations) == len(edits)) or not images:
         raise ValueError("A positive duration, image and edit are required per scene")
     if any(float(t) <= 0 for t in durations):
@@ -26,7 +30,7 @@ def composition_html(images, durations, edits, title="Historical Documentary", f
         "<style>",
         "*{box-sizing:border-box}html,body{padding:0;margin:0;background:#08141f;color:#f6ecd6}",
         "body{font-family:Georgia,serif;overflow:hidden}",
-        "#stage{position:relative;width:1280px;height:720px;overflow:hidden;background:#08141f}",
+        "#stage{position:relative;width:%dpx;height:%dpx;overflow:hidden;background:#08141f}" % (width,height),
         ".scene{position:absolute;inset:0;overflow:hidden}",
         ".art{position:absolute;inset:-7%;width:114%;height:114%;object-fit:cover;transform-origin:center}",
         ".shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(4,14,23,.70),transparent 44%)}",
@@ -38,7 +42,7 @@ def composition_html(images, durations, edits, title="Historical Documentary", f
         "@keyframes pan_left{from{transform:translateX(3%) scale(1.08)}to{transform:translateX(-3%) scale(1.08)}}",
         "@keyframes pan_right{from{transform:translateX(-3%) scale(1.08)}to{transform:translateX(3%) scale(1.08)}}",
         "</style></head><body>",
-        "<div id='stage' class='clip' data-composition-id='documentary' data-width='1280' data-height='720' data-fps='%d' data-duration='%.3f'>" % (fps,total),
+        "<div id='stage' class='clip' data-composition-id='documentary' data-width='%d' data-height='%d' data-fps='%d' data-duration='%.3f'>" % (width,height,fps,total),
     ]
     start = 0.0
     for i, (img, duration, edit) in enumerate(zip(images, durations, edits)):
@@ -89,6 +93,8 @@ def render_hyperframes(images, durations, edits, narration_path, output_path, ti
     """Render locally with HyperFrames and mux independently generated narration."""
     if not shutil.which("npx"):
         raise RuntimeError("HyperFrames requires Node.js >=22 and npx")
+    cfg=standards.policy()
+    standards.validate_timeline(durations,edits)
     folder = build_project(images, durations, edits, project_directory, title)
     raw = folder / "visuals.mp4"
     # Use a trusted fixed command, never model supplied shell or CLI flags.
@@ -98,7 +104,7 @@ def render_hyperframes(images, durations, edits, narration_path, output_path, ti
     )
     subprocess.run(
         ["npx", "--yes", "hyperframes", "render", str(folder),
-         "--fps", "20", "--output", str(raw.resolve())],
+         "--fps", str(cfg["fps"]), "--output", str(raw.resolve())],
         check=True, timeout=5400,
     )
     subprocess.run(
@@ -108,4 +114,5 @@ def render_hyperframes(images, durations, edits, narration_path, output_path, ti
          "-shortest", "-movflags", "+faststart", str(output_path)],
         check=True, timeout=240,
     )
+    standards.validate_video(output_path,sum(durations),cfg)
     return Path(output_path)
