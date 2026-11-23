@@ -198,6 +198,11 @@ def main():
     standards.validate_storyboard(plan,len(scenes))
     (OUT/"scene_plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2))
     edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
+    # Audio FIRST: duration and spoken language drive the shot timeline.
+    english_audio,english_lengths=audio(scenes)
+    hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
+    hindi_audio=enh.hindi_audio(hindi_scenes,OUT)
+    hindi_lengths=enh.allocate_durations(hindi_scenes,enh.media_duration(hindi_audio))
     images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
     for i,entry in enumerate(plan):
         try:
@@ -224,12 +229,8 @@ def main():
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     for pic in images:
         standards.validate_source_image(pic)
-    english_audio,english_lengths=audio(scenes)
     english_video=render_language(images,english_lengths,english_audio,"en",edits)
     qa_en=standards.validate_video(english_video,sum(english_lengths),cfg)
-    hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
-    hindi_audio=enh.hindi_audio(hindi_scenes,OUT)
-    hindi_lengths=enh.allocate_durations(hindi_scenes,enh.media_duration(hindi_audio))
     hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits)
     qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg)
     quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
