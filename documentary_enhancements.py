@@ -234,7 +234,7 @@ def hindi_audio_with_durations(scenes,work_dir,out_dir):
     out_dir.mkdir(parents=True,exist_ok=True)
     speaker=os.getenv("HINDI_VOICE","hi-IN-SwaraNeural")
     speed=os.getenv("HINDI_SPEECH_RATE","+0%")
-    match=re.fullmatch(r"([+-]?)(\\d+)%",speed)
+    match=re.fullmatch(r"([+-]?)(\d+)%",speed)
     if match and int(match.group(2))>20:
         raise ValueError("Hindi TTS rate must be between -20% and +20%")
     if not scenes:raise ValueError("No Hindi scenes")
@@ -261,7 +261,7 @@ def hindi_audio_with_durations(scenes,work_dir,out_dir):
         durations.append(media_duration(dest))
         print("Hindi narration",i+1,"/",len(scenes),flush=True)
     playlist=work_dir/"hindi_concat.txt"
-    playlist.write_text("".join("file '"+file.name+"'\\n" for file in files),
+    playlist.write_text("".join("file '"+file.name+"'\n" for file in files),
                         encoding="utf-8")
     target=out_dir/"narration_hi.mp3"
     subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y",
