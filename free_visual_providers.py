@@ -111,17 +111,20 @@ def fetch_image(item,destination):
     return Path(destination)
 
 
-def source_image(topic,index,destination):
+def source_image(topic,index,destination,seen=None):
     """Try historical Commons first; optional stock for non-specific scenery."""
     query=safe_query(topic)
     providers=[commons_search]
     if os.getenv("ENABLE_STOCK_MEDIA","false").lower()=="true":
         providers.extend([pexels_search,pixabay_search])
+    seen=seen if seen is not None else set()
     for search in providers:
         try:
             for item in search(query):
+                if item.get("source_url") in seen:continue
                 try:
                     path=fetch_image(item,destination)
+                    seen.add(item.get("source_url"))
                     return path,item
                 except (requests.RequestException,OSError,ValueError) as error:
                     print("Media candidate rejected",item["provider"],type(error).__name__,flush=True)
