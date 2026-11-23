@@ -103,7 +103,9 @@ def upload_ready(output, production_id, source_info=None):
         return {"folder_id":folder_id,"already_ready":True}
     required = ["documentary_en.mp4","documentary_hi.mp4","script.json",
                 "render_report.json","scene_plan.json","quality_report.json",
-                "captions_en.srt","captions_hi.srt","media_credits.json"]
+                "captions_en.srt","captions_hi.srt","media_credits.json",
+                "script_audit.json","narration_plan_en.json",
+                "narration_plan_hi.json","audio_master_report.json"]
     for fname in required:
         if not (output/fname).exists():
             raise RuntimeError("Episode is incomplete: missing " + fname)
