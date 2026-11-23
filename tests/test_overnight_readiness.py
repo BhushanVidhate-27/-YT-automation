@@ -16,6 +16,7 @@ from PIL import Image,ImageDraw
 import audio_engine
 import captioning
 import documentary_v2 as documentary
+import drive_handoff as drive
 import production_preflight as preflight
 import production_standards as standards
 import youtube_packaging as packaging
@@ -99,6 +100,42 @@ class OvernightReadinessTests(unittest.TestCase):
         self.assertEqual(thumb.call_count,3)
         self.assertEqual(result["youtube"]["hi"]["id"],"hi_id")
         self.assertEqual(manifest["status"],"UPLOADED_PRIVATE")
+
+    def test_drive_ready_uploaded_last_after_required_packaging(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            required=[
+                "documentary_en.mp4","documentary_hi.mp4","script.json",
+                "render_report.json","scene_plan.json","quality_report.json",
+                "captions_en.srt","captions_hi.srt","media_credits.json",
+                "script_audit.json","narration_plan_en.json",
+                "narration_plan_hi.json","audio_master_report.json",
+                "packaging_en.json","packaging_hi.json"]
+            required += [f"thumbnail_{lang}_{i}.jpg"
+                         for lang in ("en","hi") for i in (1,2,3)]
+            for name in required:
+                (root/name).write_bytes(b"x"*150)
+            events=[]
+            class FakeService:
+                def files(self):return self
+                def create(self,body,media_body,fields):
+                    events.append(("READY",body["name"]))
+                    return SimpleNamespace(execute=lambda: {
+                        "id":"ready_id","size":media_body.size()})
+            def record_upload(service,folder,source):
+                name=Path(source).name
+                events.append(("asset",name))
+                return {"name":name,"drive_id":"file_"+name,"size":Path(source).stat().st_size}
+            with patch.object(drive,"drive_client",return_value=FakeService()), \\
+                 patch.object(drive,"create_folder",return_value="episode_folder"), \\
+                 patch.object(drive,"list_children",return_value=[]), \\
+                 patch.object(drive,"upload_file",side_effect=record_upload):
+                result=drive.upload_ready(root,"gha_777_1")
+            self.assertEqual(result["manifest_id"],"ready_id")
+            self.assertEqual(len(result["files"]),len(required))
+            self.assertEqual(events[-1],("READY","READY.json"))
+            self.assertEqual({name for kind,name in events if kind=="asset"},set(required))
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),
                          "FFmpeg and ffprobe required for media integration")
