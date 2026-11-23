@@ -127,9 +127,9 @@ class OvernightReadinessTests(unittest.TestCase):
                 name=Path(source).name
                 events.append(("asset",name))
                 return {"name":name,"drive_id":"file_"+name,"size":Path(source).stat().st_size}
-            with patch.object(drive,"drive_client",return_value=FakeService()), \\
-                 patch.object(drive,"create_folder",return_value="episode_folder"), \\
-                 patch.object(drive,"list_children",return_value=[]), \\
+            with patch.object(drive,"drive_client",return_value=FakeService()), \
+                 patch.object(drive,"create_folder",return_value="episode_folder"), \
+                 patch.object(drive,"list_children",return_value=[]), \
                  patch.object(drive,"upload_file",side_effect=record_upload):
                 result=drive.upload_ready(root,"gha_777_1")
             self.assertEqual(result["manifest_id"],"ready_id")
