@@ -71,6 +71,14 @@ def image(prompt,i,topic="",narration="",fallback=False):
     if dest.exists() and dest.stat().st_size>1000:return dest
     if fallback:
         return enh.local_fallback_card(topic,narration,i,dest)
+    if os.getenv("IMAGE_PROVIDER","cloudflare").lower() in ("comfyui","hybrid"):
+        import comfyui_optional
+        try:
+            return comfyui_optional.generate_image(prompt,i,dest)
+        except (OSError,ValueError,RuntimeError,requests.RequestException,TimeoutError) as error:
+            if os.getenv("IMAGE_PROVIDER","cloudflare").lower()=="comfyui":
+                raise
+            print("ComfyUI unavailable; falling back to Cloudflare:",type(error).__name__,flush=True)
     account=os.environ["CLOUDFLARE_ACCOUNT_ID"];token=os.environ["CLOUDFLARE_API_TOKEN"]
     url="https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/black-forest-labs/flux-1-schnell"
     for attempt in range(3):
