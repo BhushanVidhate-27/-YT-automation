@@ -45,7 +45,7 @@ def expand_shots(images,durations,edits,max_shot_seconds=None,min_shot_seconds=N
     if not (len(images)==len(durations)==len(edits)):
         raise ValueError("Images, durations and edits must align")
     if not images:raise ValueError("No source illustrations")
-    pictures=[];lengths=[];shots=[];last_camera=None
+    pictures=[];lengths=[];shots=[];last_camera=None;elapsed=0.0
     for scene,(image,seconds,edit) in enumerate(zip(images,durations,edits)):
         seconds=float(seconds)
         if seconds<=0:raise ValueError("Scene duration must be positive")
@@ -60,6 +60,10 @@ def expand_shots(images,durations,edits,max_shot_seconds=None,min_shot_seconds=N
             shot["source_scene"]=scene
             shot["beat"]=j
             shot["source_asset"]=str(image)
+            shot["start_seconds"]=round(elapsed,3)
+            shot["duration_seconds"]=round(seconds/cuts,3)
+            shot["end_seconds"]=round(elapsed+seconds/cuts,3)
+            elapsed+=seconds/cuts
             shot["shot_type"]=edit.get("shot_type","illustration")
             if j:
                 shot["overlay_type"]="none"
