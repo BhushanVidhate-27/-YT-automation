@@ -38,6 +38,7 @@ def normalize_edit(data, count):
         if shot not in SHOT_TYPES: shot = "illustration"
         if camera not in CAMERA_TYPES: camera = "push_in"
         if transition not in TRANSITIONS: transition = "cut"
+        if transition=="fade" and shot!="chapter": transition="cut"
         if overlay not in OVERLAY_TYPES: overlay = "none"
         text = str(item.get("overlay_text") or "").strip()
         # No content from an LLM can become an executable ffmpeg expression.
@@ -77,6 +78,10 @@ def plan_edit(topic, scenes, visuals, ask, out_dir):
             "You control ONLY declarative metadata, not rendering code. "
             "Select visually motivated camera direction, shot type and overlays for six "
             "consecutive scenes in an educational documentary on " + topic + ". "
+            "Use emotion/story/rhythm before ornamental transitions. Default to hard cuts, "
+            "and limit chapter dissolves to a few marked section boundaries. "
+            "Use 16:9 title-safe zones: 10% top and sides, 15% bottom. "
+            "Keep eye-trace and subject screen side consistent when possible. "
             "Use strong pacing and varied shots. Use map on geographic movement, timeline "
             "on chronology, detail on historically significant objects, chapter at "
             "major section changes, otherwise illustration. "
