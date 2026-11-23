@@ -305,7 +305,7 @@ def main():
     qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg,
                                    require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
     packaging=youtube_package.create_pack(
-        topic,images,english_lengths,hindi_lengths,OUT)
+        topic,images,english_lengths,hindi_lengths,OUT,credits=source_credits)
     quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
              "youtube_packaging":{"status":"generated_unreviewed",
                                   "languages":list(packaging),
