@@ -1,0 +1,37 @@
+name: Google Drive to YouTube uploader
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows:
+      - Daily documentary production to Drive
+    types:
+      - completed
+  schedule:
+    - cron: '0 0 * * *' # 05:30 IST; retry Drive READY episodes
+permissions:
+  contents: read
+concurrency:
+  group: documentary-youtube-upload
+  cancel-in-progress: false
+jobs:
+  deliver:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      ENABLE_PRIVATE_UPLOAD: ${{ vars.ENABLE_PRIVATE_UPLOAD || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install google-api-python-client google-auth-oauthlib google-auth-httplib2
+      - name: Process READY episodes from Drive (dry-run unless private uploads enabled)
+        run: python youtube_uploader.py
