@@ -116,6 +116,21 @@ def main():
     history = Path(os.environ.get("DISCOVERY_HISTORY", "discovery_history.json"))
     previous = json.loads(history.read_text()) if history.exists() else {"used_video_ids":[]}
     used = set(previous.get("used_video_ids", []))
+    # Persist discovery history in already completed Drive manifests across fresh CI runners.
+    # Avoid treating temporary GitHub Actions files as durable state.
+    if os.getenv("GOOGLE_DRIVE_FOLDER_ID") and os.getenv("GOOGLE_DRIVE_REFRESH_TOKEN"):
+        from drive_handoff import drive_client, list_children, download_json
+        service = drive_client()
+        for folder in list_children(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"]):
+            if folder.get("mimeType") != "application/vnd.google-apps.folder":
+                continue
+            if not folder.get("name","").startswith("episode_"):
+                continue
+            for item in list_children(service,folder["id"],"READY.json"):
+                manifest = download_json(service,item["id"])
+                source = manifest.get("source",{}).get("source",{})
+                video_id = source.get("video_id")
+                if video_id: used.add(video_id)
     youtube = build("youtube", "v3", credentials=credentials(), cache_discovery=False)
     phrases = [
         "history documentary ancient engineering", "medieval trade history explained",
