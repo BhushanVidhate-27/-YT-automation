@@ -1,0 +1,137 @@
+"""Mercury-driven video edit decisions with strict schema and safe rendering defaults.
+
+The model selects shot treatment; it never executes shell commands.
+"""
+import json
+from pathlib import Path
+
+SHOT_TYPES = {"illustration", "timeline", "map", "chapter", "detail"}
+CAMERA_TYPES = {"push_in", "pull_out", "pan_left", "pan_right", "hold"}
+TRANSITIONS = {"cut", "fade"}
+OVERLAY_TYPES = {"none", "date", "location", "chapter"}
+
+
+def normalize_edit(data, count):
+    """Validate and normalize one AI-generated edit decision per scene."""
+    raw = data.get("edits", []) if isinstance(data, dict) else []
+    if not isinstance(raw, list):
+        raw = []
+    lookup = {}
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            index = int(item["index"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if 0 <= index < count and index not in lookup:
+            lookup[index] = item
+    result = []
+    for i in range(count):
+        item = lookup.get(i, {})
+        shot = str(item.get("shot_type", "illustration")).lower()
+        camera = str(item.get("camera", "push_in")).lower()
+        transition = str(item.get("transition", "cut")).lower()
+        overlay = str(item.get("overlay_type", "none")).lower()
+        if shot not in SHOT_TYPES: shot = "illustration"
+        if camera not in CAMERA_TYPES: camera = "push_in"
+        if transition not in TRANSITIONS: transition = "cut"
+        if overlay not in OVERLAY_TYPES: overlay = "none"
+        text = str(item.get("overlay_text") or "").strip()
+        # No content from an LLM can become an executable ffmpeg expression.
+        text = "".join(c for c in text if c.isprintable())[:55]
+        if overlay == "none": text = ""
+        if not text: overlay = "none"
+        result.append({
+            "index": i,
+            "shot_type": shot,
+            "camera": camera,
+            "transition": transition,
+            "overlay_type": overlay,
+            "overlay_text": text,
+        })
+    return result
+
+
+def plan_edit(topic, scenes, visuals, ask, out_dir):
+    """Create full episode edit instructions, in short affordable LLM batches."""
+    output = Path(out_dir) / "edit_decisions.json"
+    if output.exists():
+        existing = json.loads(output.read_text(encoding="utf-8"))
+        if len(existing) == len(scenes):
+            return normalize_edit({"edits": existing}, len(scenes))
+    collected = []
+    for start in range(0, len(scenes), 6):
+        rows = []
+        for i in range(start, min(start + 6, len(scenes))):
+            rows.append({
+                "index": i, "narration": scenes[i][:460],
+                "visual_kind": visuals[i].get("visual_kind", "illustration"),
+                "image_prompt": visuals[i].get("image_prompt", "")[:160],
+            })
+        prompt = (
+            "Act as a documentary video editor and animation director. "
+            "You control ONLY declarative metadata, not rendering code. "
+            "Select visually motivated camera direction, shot type and overlays for six "
+            "consecutive scenes in an educational documentary on " + topic + ". "
+            "Use strong pacing and varied shots. Use map on geographic movement, timeline "
+            "on chronology, detail on historically significant objects, chapter at "
+            "major section changes, otherwise illustration. "
+            "Camera choices: push_in, pull_out, pan_left, pan_right, hold. "
+            "Transitions: cut, fade (reserve fade for major shifts). "
+            "Overlay types: none, date, location, chapter. "
+            "Use date/location ONLY if explicitly supported by narration. "
+            "Do not invent historical dates, labels or quotations. "
+            "Keep overlay text short (55 chars). Return JSON ONLY with "
+            '{"edits":[{"index":0,"shot_type":"illustration","camera":"push_in",'
+            '"transition":"cut","overlay_type":"none","overlay_text":""}]}. '
+            "You MUST return exactly one item per supplied index. Scenes: "
+            + json.dumps(rows, ensure_ascii=False)
+        )
+        reply = ask(prompt)
+        collected.extend(normalize_edit(reply, len(scenes))[start:start + len(rows)])
+    if len(collected) != len(scenes):
+        raise ValueError("Editor plan does not cover every scene")
+    output.write_text(json.dumps(collected, ensure_ascii=False, indent=2), encoding="utf-8")
+    return collected
+
+
+def camera_filter(camera, frame_count):
+    """Produce zoompan args from trusted enum; avoid user/model expression injection."""
+    frames = max(1, int(frame_count))
+    options = {
+        "push_in": ("min(zoom+0.0003,1.13)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
+        "pull_out": ("max(1.13-on*0.0003,1.0)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
+        "pan_left": ("1.12", "max(0,iw-iw/zoom)*(1-on/" + str(frames) + ")", "ih/2-(ih/zoom/2)"),
+        "pan_right": ("1.12", "max(0,iw-iw/zoom)*on/" + str(frames), "ih/2-(ih/zoom/2)"),
+        "hold": ("1.0", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
+    }
+    z, x, y = options.get(camera, options["push_in"])
+    return "zoompan=z='" + z + "':x='" + x + "':y='" + y + "':d=1:s=1280x720:fps=20"
+
+
+def overlay_image(path, shot, output):
+    """Burn discreet editorial lower-third onto the source still when requested."""
+    if shot.get("overlay_type", "none") == "none":
+        return path
+    from PIL import Image, ImageDraw, ImageFont
+    with Image.open(path) as source:
+        im = source.convert("RGB")
+        width, height = im.size
+        d = ImageDraw.Draw(im, "RGBA")
+        bar_h = max(46, height // 10)
+        d.rounded_rectangle((width // 30, height-bar_h-16, width*3//4, height-14),
+                            radius=12, fill=(11, 22, 30, 200))
+        size = max(15, int(height * 0.038))
+        font = None
+        for file in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                     "/System/Library/Fonts/Supplemental/Arial.ttf"):
+            try:
+                font = ImageFont.truetype(file, size)
+                break
+            except OSError:
+                pass
+        d.text((width//24, height-bar_h-10), shot["overlay_text"],
+               fill=(248, 229, 192), font=font)
+        im.save(output, quality=91)
+    return output
