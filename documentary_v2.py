@@ -4,6 +4,7 @@ from pathlib import Path
 import requests
 from PIL import Image
 import documentary_enhancements as enh
+import video_editor_agent as editor
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -120,10 +121,13 @@ def audio(scenes):
     target=OUT/"narration.wav";sf.write(target,np.concatenate(segments),24000)
     return target,durations
 
-def clip(src,i,seconds,language="en"):
+def clip(src,i,seconds,language="en",edit=None):
     dest=WORK/("clip_%s_%03d.mp4"%(language,i))
     if dest.exists() and dest.stat().st_size>1000:return dest
     prepared=WORK/("prepared_%03d.jpg"%i)
+    edit=edit or {"camera":"push_in","overlay_type":"none","overlay_text":""}
+    decorated=WORK/("overlay_%s_%03d.jpg"%(language,i))
+    src=editor.overlay_image(src,edit,decorated)
     with Image.open(src) as im:
         im=im.convert("RGB");w,h=im.size
         if w/h>16/9:
@@ -132,15 +136,14 @@ def clip(src,i,seconds,language="en"):
             nh=int(w*9/16);im=im.crop((0,(h-nh)//2,w,(h+nh)//2))
         im.resize((1408,792),Image.Resampling.LANCZOS).save(prepared,quality=90)
     frames=max(1,round(seconds*20))
-    zoom="min(zoom+0.0002,1.11)" if i%2==0 else "max(1.11-on*0.0002,1.0)"
-    vf="zoompan=z='"+zoom+"':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1280x720:fps=20,format=yuv420p"
+    vf=editor.camera_filter(edit.get("camera","push_in"),frames)+",format=yuv420p"
     subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-framerate","20","-i",str(prepared),"-vf",vf,"-frames:v",str(frames),"-c:v","libx264","-preset","veryfast","-crf","24","-pix_fmt","yuv420p","-an",str(dest)],check=True)
     return dest
 
-def render_language(images,durations,voice_path,language):
+def render_language(images,durations,voice_path,language,edits):
     clips=[]
     for i,(pic,seconds) in enumerate(zip(images,durations)):
-        clips.append(clip(pic,i,seconds,language))
+        clips.append(clip(pic,i,seconds,language,edits[i]))
         print("Rendered",language,i+1,"/",len(images),flush=True)
     concat=WORK/("concat_"+language+".txt")
     concat.write_text("".join("file '"+c.name+"'\n" for c in clips))
@@ -164,6 +167,7 @@ def main():
     bible=enh.master_profile(topic,llm,OUT)
     plan=enh.plan_visuals(topic,scenes,bible,llm,OUT)
     (OUT/"scene_plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2))
+    edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
     images=[];fallback_mode=False;fallback_count=0
     for i,entry in enumerate(plan):
         try:
@@ -176,13 +180,13 @@ def main():
         if fallback_mode:fallback_count+=1
         print("Visual",i+1,"/",len(plan),flush=True)
     english_audio,english_lengths=audio(scenes)
-    english_video=render_language(images,english_lengths,english_audio,"en")
+    english_video=render_language(images,english_lengths,english_audio,"en",edits)
     hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
     hindi_audio=enh.hindi_audio(hindi_scenes,OUT)
     hindi_lengths=enh.allocate_durations(hindi_scenes,enh.media_duration(hindi_audio))
-    hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi")
+    hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits)
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
-            "hindi_audio_seconds":round(sum(hindi_lengths),1),"local_fallback_scenes":fallback_count,
+            "hindi_audio_seconds":round(sum(hindi_lengths),1),"local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",
             "video_en":english_video.name,"video_hi":hindi_video.name,
             "editorial_status":"UNREVIEWED","image_status":"artistic reconstructions",
             "hindi_alignment":"estimated proportional timing (not forced alignment)",
