@@ -26,6 +26,11 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       TARGET_SCENES: '36'
       MAX_IMAGE_REQUESTS: '45'
+      MAX_SHOT_SECONDS: '8'
+      IMAGE_PROVIDER: 'cloudflare'
+      ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       PUBLISH: 'false'
       VIDEO_RENDERER: ${{ inputs.renderer || 'ffmpeg' }}
     steps:
@@ -60,6 +65,9 @@ jobs:
             output/character_bible.json
             output/visual_plan.json
             output/edit_decisions.json
+            output/shot_plan_en.json
+            output/shot_plan_hi.json
+            output/media_credits.json
             output/narration.wav
             output/script.json
             output/scene_plan.json

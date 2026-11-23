@@ -37,6 +37,11 @@ jobs:
       TARGET_SCENES: '36'
       MAX_IMAGE_REQUESTS: '45'
       VIDEO_RENDERER: ${{ inputs.renderer || 'ffmpeg' }}
+      MAX_SHOT_SECONDS: '8'
+      IMAGE_PROVIDER: 'cloudflare'
+      ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       PUBLISH: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -82,5 +87,8 @@ jobs:
             output/render_report.json
             output/scene_plan.json
             output/edit_decisions.json
+            output/shot_plan_en.json
+            output/shot_plan_hi.json
+            output/media_credits.json
           if-no-files-found: warn
           retention-days: 7

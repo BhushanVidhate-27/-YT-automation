@@ -73,7 +73,11 @@ def upload_file(service, folder_id, source, name=None):
         raise RuntimeError("Missing or empty production artifact: " + str(path))
     matches = list_children(service, folder_id, name)
     if matches:
-        raise RuntimeError("Duplicate Drive artifact name: " + name)
+        # Retry after an interrupted upload: reuse only a fully sized existing file.
+        matching=[item for item in matches if int(item.get("size",0))==path.stat().st_size]
+        if len(matches)==1 and len(matching)==1:
+            return {"name":name,"drive_id":matching[0]["id"],"size":path.stat().st_size}
+        raise RuntimeError("Existing Drive artifact has different size or duplicates: "+name)
     mime = "video/mp4" if path.suffix == ".mp4" else "application/json"
     response = service.files().create(
         body={"name":name,"parents":[folder_id]},

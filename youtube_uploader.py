@@ -7,9 +7,12 @@ import json
 import os
 import re
 import tempfile
+import time
+import random
 from pathlib import Path
 
 from google.oauth2.credentials import Credentials
+from googleapiclient.errors import HttpError
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from drive_handoff import (drive_client, download_media, pending_manifests,
@@ -74,8 +77,21 @@ def upload_private(youtube,path,title,description):
                                   chunksize=8*1024*1024,resumable=True)
     )
     response=None
+    attempts=0
     while response is None:
-        _,response=request.next_chunk()
+        try:
+            _,response=request.next_chunk()
+            attempts=0
+        except (HttpError, OSError, TimeoutError) as error:
+            status=getattr(getattr(error, "resp", None), "status", None)
+            if isinstance(error,HttpError) and status not in (429,500,502,503,504):
+                raise
+            attempts+=1
+            if attempts>=6:
+                raise RuntimeError("YouTube resumable upload failed after retries") from error
+            wait=min(60,2**attempts+random.random())
+            print("YouTube transient upload failure, retry in",round(wait,1),"seconds",flush=True)
+            time.sleep(wait)
     if not response.get("id"):
         raise RuntimeError("YouTube API returned no video ID")
     return response["id"]
@@ -95,7 +111,9 @@ def process(service,youtube,folder,manifest_item,manifest,live=False,known=None)
     # We never automatically set a video public. Production is unreviewed.
     print("READY",production_id,"private_upload_enabled",live,flush=True)
     if not live:
-        return {"production_id":production_id,"would_upload":["en","hi"]}
+        return {"production_id":production_id,"would_upload":[
+            lang for lang in ("en","hi") if not manifest.get("youtube",{}).get(lang)
+        ]}
     youtube_map=manifest.setdefault("youtube",{})
     for lang in ("en","hi"):
         if youtube_map.get(lang):continue
@@ -117,6 +135,12 @@ def process(service,youtube,folder,manifest_item,manifest,live=False,known=None)
         manifest["status"]="PARTIAL"
         update_manifest(service,manifest_item["id"],manifest)
         print("Uploaded PRIVATE",lang,video_id,flush=True)
+    # Confirm both IDs still exist and are PRIVATE before marking delivery complete.
+    ids=[youtube_map[lang]["id"] for lang in ("en","hi")]
+    data=youtube.videos().list(part="status",id=",".join(ids)).execute()
+    states={item["id"]:item.get("status",{}).get("privacyStatus") for item in data.get("items",[])}
+    if any(states.get(video_id)!="private" for video_id in ids):
+        raise RuntimeError("YouTube private-upload verification failed; refusing completed status")
     manifest["status"]="UPLOADED_PRIVATE"
     update_manifest(service,manifest_item["id"],manifest)
     return {"production_id":production_id,"youtube":youtube_map}

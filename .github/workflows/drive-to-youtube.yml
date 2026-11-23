@@ -1,6 +1,11 @@
 name: Google Drive to YouTube uploader
 on:
   workflow_dispatch:
+    inputs:
+      upload_private:
+        description: 'Upload READY episodes as PRIVATE YouTube videos (default dry run)'
+        type: boolean
+        default: false
   workflow_run:
     workflows:
       - Daily documentary production to Drive
@@ -26,7 +31,7 @@ jobs:
       YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-      ENABLE_PRIVATE_UPLOAD: ${{ vars.ENABLE_PRIVATE_UPLOAD || 'false' }}
+      ENABLE_PRIVATE_UPLOAD: ${{ inputs.upload_private || vars.ENABLE_PRIVATE_UPLOAD || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
