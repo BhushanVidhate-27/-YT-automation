@@ -110,9 +110,11 @@ def render_hyperframes(images, durations, edits, narration_path, output_path, ti
     subprocess.run(
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(raw),
          "-i", str(narration_path), "-map", "0:v:0", "-map", "1:a:0",
-         "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
+         "-vf", "scale=%d:%d:flags=lanczos,setsar=1,format=yuv420p" % (cfg["width"],cfg["height"]),
+         "-r", str(cfg["fps"]), "-c:v", "libx264", "-preset", "veryfast",
+         "-crf", "23", "-c:a", "aac", "-b:a", "160k",
          "-shortest", "-movflags", "+faststart", str(output_path)],
-        check=True, timeout=240,
+        check=True, timeout=5400,
     )
     standards.validate_video(output_path,sum(durations),cfg)
     return Path(output_path)
