@@ -9,6 +9,13 @@ on:
           - ffmpeg
           - hyperframes
         default: ffmpeg
+      video_quality:
+        description: '720p draft or 1080p delivery (slower on CPU)'
+        type: choice
+        options:
+          - draft-720p
+          - delivery-1080p
+        default: draft-720p
 permissions:
   contents: read
 concurrency:
@@ -27,6 +34,13 @@ jobs:
       TARGET_SCENES: '36'
       MAX_IMAGE_REQUESTS: '45'
       MAX_SHOT_SECONDS: '8'
+      MIN_SHOT_SECONDS: '3'
+      MIN_SHOTS_PER_MINUTE: '10'
+      TARGET_SHOTS_PER_MINUTE: '12'
+      VIDEO_FPS: '24'
+      VIDEO_WIDTH: ${{ inputs.video_quality == 'delivery-1080p' && '1920' || '1280' }}
+      VIDEO_HEIGHT: ${{ inputs.video_quality == 'delivery-1080p' && '1080' || '720' }}
+      BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
       IMAGE_PROVIDER: 'cloudflare'
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
@@ -43,7 +57,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install media dependencies
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-noto-core
       - name: Install Python requirements
         run: pip install -r requirements.txt
       - name: Verify HyperFrames renderer (when requested)
@@ -68,6 +82,9 @@ jobs:
             output/shot_plan_en.json
             output/shot_plan_hi.json
             output/media_credits.json
+            output/quality_report.json
+            output/captions_en.srt
+            output/captions_hi.srt
             output/narration.wav
             output/script.json
             output/scene_plan.json

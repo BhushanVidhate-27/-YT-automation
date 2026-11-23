@@ -13,9 +13,9 @@ class PipelineImprovementsTests(unittest.TestCase):
         pictures,durations,edits=shots.expand_shots(
             ["art.jpg"],[22.0],[{"camera":"hold","overlay_type":"chapter",
                                    "overlay_text":"ANCIENT HISTORY"}])
-        self.assertEqual(len(pictures),3)
+        self.assertGreaterEqual(len(pictures),4)
         self.assertAlmostEqual(sum(durations),22)
-        self.assertTrue(all(x<=8 for x in durations))
+        self.assertTrue(all(x<=6 for x in durations))
         self.assertEqual(edits[1]["overlay_text"],"")
 
     def test_multiple_scenes_preserve_duration(self):

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import requests
 from PIL import Image, ImageDraw, ImageFont
+import production_standards as standards
 
 PALETTE = [(19, 31, 44), (28, 38, 50), (35, 42, 52), (21, 45, 51)]
 ACCENT = (211, 166, 102)
@@ -28,6 +29,7 @@ def master_profile(topic, ask, out_dir):
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
     prompt = (
+        standards.director_rules() + " " +
         "Design one recurring 2D illustrated guide suitable for a history documentary about "
         + topic + ". This is a symbolic narrator, not a fabricated depiction of a named historical person. "
         "Specify age range, distinctive face shape, consistent hair, one historically neutral outfit, "
@@ -47,39 +49,56 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
     if dest.exists():
         result = json.loads(dest.read_text(encoding="utf-8"))
         if len(result) == len(scenes):
+            standards.validate_storyboard(result,len(scenes))
             return result
     visuals = []
     for start in range(0, len(scenes), 5):
         batch = scenes[start:start + 5]
         numbered = [{"index": start + i, "narration": s[:500]} for i, s in enumerate(batch)]
         prompt = (
-            "You are an experienced storyboard artist for an ORIGINAL hand-illustrated 2D history video. "
-            "Topic: " + topic + ". Use visual storytelling rather than generic background imagery. "
-            "For EVERY numbered narration segment, create a highly specific image prompt that depicts "
-            "one visible historical action with an identifiable subject, correct-era location, "
-            "foreground, middle ground, background, shot scale, framing, atmosphere, and lighting. "
-            "Vary scenes between wide views, medium character scenes, and close-ups of meaningful objects. "
-            "Avoid anachronisms, invented exact faces of named people, fake documents, text inside the image, "
-            "modern gadgets and inaccurate national flags. No copyrighted visual imitation. "
-            "Include this recurring symbolic guide only where helpful, in at most one scene per five: "
-            + character["visual_description"] + ". Style: " + STYLE
-            + ' Return JSON: {"scenes":[{"index":0,"prompt":"...","visual_kind":"environment"}]}. '
-            "The scenes array must match every index exactly. Input: " + json.dumps(numbered, ensure_ascii=False)
+            "You are the storyboard director of an ORIGINAL 2D illustrated history documentary. "
+            + standards.director_rules() + " "
+            "Topic: " + topic + ". Visualize one grounded action per numbered segment. "
+            "Each scene needs a short subject, a SINGLE visible action, correct-era environment, "
+            "foreground/middle/background layering, lighting and shot size. "
+            "Write original, cinematographic 2D visual instructions; no readable text in images. "
+            "A recurring symbolic guide may appear in at most one scene per group of five. "
+            "Character bible: " + character["visual_description"] + ". "
+            "STYLE_BLOCK (mandatory for every provider, inserted unchanged by renderer): "
+            + standards.STYLE_BLOCK
+            + ' Return JSON ONLY: {"scenes":[{"index":0,"subject":"...",'
+              '"single_action":"...",'
+              '"prompt":"...","visual_kind":"environment",'
+              '"shot_size":"wide","lighting":"golden hour"}]}. '
+            "Match every index; do not include shell commands or CSS. Input: "
+            + json.dumps(numbered, ensure_ascii=False)
         )
         data = ask(prompt)
         by_index = {int(v["index"]): v for v in data.get("scenes", []) if isinstance(v, dict) and "index" in v}
         for offset, narration in enumerate(batch):
             idx = start + offset
             entry = by_index.get(idx, {})
+            action = str(entry.get("single_action", "")).strip()
+            if len(action)<8:
+                action = narration[:140].strip() or "Historically grounded establishing moment"
+            subject = str(entry.get("subject", "")).strip() or topic
             p = str(entry.get("prompt", "")).strip()
-            if len(p) < 35:
-                p = f"Historical context: {topic}. Illustrate the following distinct moment: {narration[:350]}"
+            if len(p)<35:
+                p = "Depict "+subject+" performing one clear action: "+action
+            # Style and action are injected by code, for every image backend.
+            base = standards.STYLE_BLOCK + " SUBJECT: "+subject[:100]+". ONE ACTION: "+action[:160]+". "
+            base += "SHOT: "+str(entry.get("shot_size","wide"))[:40]+". "
+            base += "LIGHT: "+str(entry.get("lighting","natural"))[:80]+". "
             visuals.append({
                 "index": idx + 1,
                 "narration": narration,
-                "image_prompt": (STYLE + p)[:1900],
+                "subject": subject[:150],
+                "single_action": action[:200],
+                "shot_size": str(entry.get("shot_size","wide"))[:40],
+                "image_prompt": (base+p)[:1900],
                 "visual_kind": str(entry.get("visual_kind", "illustration")),
             })
+    standards.validate_storyboard(visuals,len(scenes))
     dest.write_text(json.dumps(visuals, ensure_ascii=False, indent=2), encoding="utf-8")
     return visuals
 

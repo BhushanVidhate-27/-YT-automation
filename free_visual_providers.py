@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 import requests
 from PIL import Image
+import production_standards as standards
 
 HEADERS={"User-Agent":"OpenHistoryDocumentary/1.0 (noncommercial prototype; source attribution preserved)"}
 MAX_BYTES=18*1024*1024
@@ -108,6 +109,7 @@ def fetch_image(item,destination):
         if min(pic.size)<256:raise ValueError("Downloaded image too small")
         Path(destination).parent.mkdir(parents=True,exist_ok=True)
         pic.convert("RGB").save(destination,quality=90)
+    standards.validate_source_image(destination)
     return Path(destination)
 
 
