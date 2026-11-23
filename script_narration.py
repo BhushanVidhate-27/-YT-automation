@@ -1,0 +1,172 @@
+"""Spoken-first documentary writing, lightweight editorial QA and TTS text prep.
+
+The LLM edits prose, not evidence. Historical fact and rights review remain manual.
+"""
+import json
+import re
+from pathlib import Path
+
+BANNED = (
+    r"\bdelve(?:s|d)?\b",r"\btapestry\b",r"\bunleash(?:ed|es|ing)?\b",
+    r"\bgame[ -]changer\b",r"\b(?:leverage|utilize|commence)\b",
+    r"\bin today's fast.paced world\b",r"\bwelcome back\b",
+    r"\bhey guys\b",r"\bin this video we will\b",
+    r"\bjourney through time\b",
+)
+BANNED_RE=re.compile("|".join(BANNED),re.IGNORECASE)
+SCHEMA_VERSION=2
+
+def spoken_script_rules():
+    return (
+        "Write for spoken delivery, NOT as an essay. Use a clear causal ABT arc: "
+        "establish what was normal (AND); identify one important obstacle or "
+        "unexpected conflict (BUT); explain the resulting change (THEREFORE). "
+        "Do not literally repeat the words 'and', 'but', 'therefore' as a template. "
+        "One idea per sentence, mostly short-to-medium sentences, varied cadence, "
+        "active voice, concrete actions/objects, little abstract commentary. "
+        "Opening: immediately show a truthful and specific curiosity hook, no "
+        "'Welcome back' or 'In this video'. Source attributions, when verifiable "
+        "and provided, go before a factual assertion; NEVER invent source names. "
+        "Round excessive numerical detail without changing the historical meaning. "
+        "No filler, cliches, fabricated dates/quotes or invented facts. "
+        "For the full documentary, at most 2-3 genuine open questions that are "
+        "explicitly resolved in later sections; do not mechanically plant one "
+        "every 45 seconds. Section changes should add a meaningful turn rather "
+        "than tease an answer the video never gives. Aim for 140-160 spoken "
+        "words per minute; real TTS duration is measured later. "
+        "Use distinct paragraph and sentence lengths. Keep historical uncertainty "
+        "when evidence is disputed. Preserve an original, substantially different "
+        "structure from any discovered video transcript. "
+    )
+
+def draft_section_prompt(topic,part,previous):
+    return (
+        f"Write part {part} of five consecutive parts of an ORIGINAL factual "
+        f"history documentary about {topic}. " + spoken_script_rules()
+        + " Return JSON only: {\"narration\":\"...\"}. "
+        "Write 240-290 spoken words. No headings, no copied narration. "
+        "Continue logically with no needless repeats. "
+        + ("Begin with an immediate concrete grounded hook. "
+           if part==1 else "Deepen the causal explanation. ")
+        + ("Deliver the payoff and close outstanding narrative questions. "
+           if part==5 else "")
+        + "Prior section ending: " + (previous[-500:] if previous else "None.")
+    )
+
+def _number_tokens(text):
+    return set(re.findall(r"(?<!\w)\d[\d,.]*(?!\w)",text))
+
+def audit(text,opening=False):
+    found=sorted({m.group().lower() for m in BANNED_RE.finditer(text)})
+    opening_bad=bool(re.match(r"\s*(?:hello|hi everyone|welcome|today (?:we|i))\b",
+                               text,flags=re.IGNORECASE)) if opening else False
+    sentence_lengths=[len(s.split()) for s in re.split(r"(?<=[.!?])\s+",text.strip())
+                      if s.strip()]
+    return {"banned_phrases":found,"generic_opening":opening_bad,
+            "word_count":len(text.split()),
+            "sentence_count":len(sentence_lengths),
+            "sentence_length_variation":len(set(sentence_lengths))>=3}
+
+def polish_section(draft,topic,part,ask):
+    """Separate edit pass; reject obvious invented numeric claims and slop."""
+    if len(draft.split())<145:
+        raise ValueError("Draft section too short")
+    prompt=(
+        "You are a documentary script editor, NOT a historian or a new source. "
+        + spoken_script_rules()
+        + f"Revise section {part} about {topic} into natural broadcast English. "
+        "Keep every historical proposition, named person, date and number unchanged; "
+        "do not add facts or citations. Replace AI cliches, flatten list-like "
+        "prose, vary sentence lengths, restore ABT causality when already "
+        "supported, and preserve a concrete opening/closing. "
+        "Return JSON only: {\"narration\":\"...\"}. Text to edit: "
+        +draft
+    )
+    value=ask(prompt)
+    polished=str(value.get("narration","")).strip() if isinstance(value,dict) else ""
+    if not polished:
+        raise ValueError("Editor returned empty script")
+    ratio=len(polished.split())/len(draft.split())
+    if not 0.75<=ratio<=1.28:
+        raise ValueError("Editorial pass changed word count too much")
+    if _number_tokens(draft)!=_number_tokens(polished):
+        raise ValueError("Editorial pass changed numerical facts; human review needed")
+    errors=audit(polished,opening=(part==1))
+    if errors["banned_phrases"] or errors["generic_opening"]:
+        raise ValueError("Script editor left forbidden generic wording")
+    return polished
+
+def finalize_script(sections,output):
+    narration=" ".join(s.strip() for s in sections)
+    result=audit(narration,opening=True)
+    if result["banned_phrases"] or result["generic_opening"]:
+        raise ValueError("Script failed editorial language gate")
+    # Not an independently fact-checked stamp.
+    report={"version":SCHEMA_VERSION,"editorial_language":result,
+            "structure":"ABT-guided, not semantically machine-certified",
+            "historical_claims_verified":False,
+            "originality_verified":False,
+            "estimated_spoken_minutes_150wpm":round(result["word_count"]/150,2)}
+    Path(output).write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+    return report
+
+_SMALL=("zero","one","two","three","four","five","six","seven","eight","nine",
+        "ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen",
+        "seventeen","eighteen","nineteen")
+_TENS=("","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety")
+
+def _integer(n):
+    if n<20:return _SMALL[n]
+    if n<100:return _TENS[n//10]+("-"+_SMALL[n%10] if n%10 else "")
+    if n<1000:return _SMALL[n//100]+" hundred"+(" "+_integer(n%100) if n%100 else "")
+    if n<1000000:return _integer(n//1000)+" thousand"+(" "+_integer(n%1000) if n%1000 else "")
+    return str(n)
+
+def number_words(raw):
+    raw=raw.replace(",","")
+    if "." in raw:
+        main,decimal=raw.split(".",1)
+        return _integer(int(main))+" point "+" ".join(_SMALL[int(c)] for c in decimal)
+    n=int(raw)
+    if 2000<=n<=2099:
+        return ("two thousand" if n==2000 else "twenty "+_integer(n%100)
+                if n%100 else "two thousand")
+    if 1900<=n<=1999:return "nineteen "+(_integer(n%100) if n%100 else "hundred")
+    return _integer(n)
+
+def normalize_spoken(text,lang="en"):
+    """Conservative deterministic normalization: no ambiguous date guessing."""
+    if lang!="en":
+        return text.strip()
+    spoken=text.strip()
+    # Conversion is intentionally limited to explicit numeric forms and units.
+    def currency(m):
+        symbol,raw=m.groups()
+        parts=raw.replace(",","").split(".")
+        main=int(parts[0])
+        unit={"$":"dollar","₹":"rupee","€":"euro","£":"pound"}[symbol]
+        result=_integer(main)+" "+unit+("" if main==1 else "s")
+        if len(parts)==2 and int(parts[1]):
+            cents=int(parts[1].ljust(2,"0")[:2])
+            subunit="paise" if symbol=="₹" else "cents"
+            result+=" and "+_integer(cents)+" "+subunit
+        return result
+    spoken=re.sub(r"([$₹€£])(\d[\d,]*(?:\.\d+)?)",currency,spoken)
+    spoken=re.sub(r"\b(\d[\d,]*(?:\.\d+)?)\s*%",
+                  lambda m:number_words(m.group(1))+" percent",spoken)
+    units={"km":"kilometers","kg":"kilograms","cm":"centimeters",
+           "mm":"millimeters","m":"meters"}
+    spoken=re.sub(r"\b(\d+(?:\.\d+)?)\s*(km|kg|cm|mm|m)\b",
+                  lambda m:number_words(m.group(1))+" "+units[m.group(2)],spoken,
+                  flags=re.IGNORECASE)
+    spoken=re.sub(r"(?<!\w)\d[\d,]*(?:\.\d+)?(?!\w)",
+                  lambda m:number_words(m.group()),spoken)
+    return spoken
+
+def narration_manifest(scenes,destination,lang="en"):
+    rows=[{"scene":i+1,"display_text":scene,
+           "spoken_text":normalize_spoken(scene,lang)}
+          for i,scene in enumerate(scenes)]
+    Path(destination).write_text(json.dumps({"language":lang,"scenes":rows},
+                indent=2,ensure_ascii=False),encoding="utf-8")
+    return rows
