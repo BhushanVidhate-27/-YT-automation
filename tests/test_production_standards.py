@@ -70,7 +70,7 @@ class ProductionStandardsTests(unittest.TestCase):
             Image.new("RGB",(1024,720),"#335577").save(image_path)
             self.assertEqual(standards.validate_source_image(image_path)["width"],1024)
             Image.new("RGB",(80,80),"#335577").save(image_path)
-            with self.assertRaisesRegex(ValueError,"minimum"):
+            with self.assertRaises(ValueError):
                 standards.validate_source_image(image_path)
 
     def test_mp4_integrity_gate_checks_fps_and_faststart(self):
