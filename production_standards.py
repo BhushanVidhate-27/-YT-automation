@@ -122,6 +122,21 @@ def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
             "reused_image_shots":sum(1 for s in edits if s.get("beat",0)>0)}
 
 
+def validate_source_image(path):
+    """Validate bytes/dimensions after EVERY image generator or stock provider."""
+    from PIL import Image
+    file=Path(path)
+    if not file.exists() or file.stat().st_size<1000:
+        raise ValueError("Missing or invalid source illustration: "+str(file))
+    with Image.open(file) as img:
+        img.verify()
+    with Image.open(file) as img:
+        width,height=img.size
+        if width<512 or height<512:
+            raise ValueError("Source visual below minimum 512x512: "+str(file))
+        return {"file":str(file),"width":width,"height":height}
+
+
 def ffprobe(path):
     completed=subprocess.run([
         "ffprobe","-v","error","-show_entries",
@@ -155,10 +170,16 @@ def validate_video(path,expected_seconds,config=None):
     duration=float(data.get("format",{}).get("duration",0))
     if abs(duration-float(expected_seconds))>max(3.0,float(expected_seconds)*0.015):
         raise ValueError("Audio/visual duration mismatch: %.2fs vs %.2fs"%(duration,expected_seconds))
+    with file.open("rb") as stream:
+        first_chunk=stream.read(1024*1024)
+    moov_pos=first_chunk.find(b"moov")
+    mdat_pos=first_chunk.find(b"mdat")
+    if moov_pos<0 or (mdat_pos>=0 and moov_pos>mdat_pos):
+        raise ValueError("MP4 lacks faststart atom before media payload")
     return {"path":str(file),"seconds":round(duration,2),
             "width":video["width"],"height":video["height"],"fps":round(fps,3),
             "video_codec":"h264","audio_codec":"aac",
-            "faststart_requested":True}
+            "faststart_verified":True}
 
 
 def prepare_i2v_keyframe(source,target):
