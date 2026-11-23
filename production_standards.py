@@ -114,6 +114,7 @@ def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
         "Video edit density %.1f below minimum %d shots/minute"%(rate,min_rate))
     if any(float(t)<=0 or float(t)>max_seconds+1e-5 for t in durations):
         raise ValueError("Shot exceeds maximum length or has invalid duration")
+    transition_stats=profiles.transition_policy(edits)
     for i,shot in enumerate(edits):
         if shot.get("camera") not in CAMERAS:
             raise ValueError("Unsupported camera on shot "+str(i))
@@ -126,6 +127,7 @@ def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
     return {"shots":len(durations),"seconds":round(seconds,2),
             "shots_per_minute":round(rate,2),
             "max_shot_seconds":round(max(durations),2),
+            "hard_cut_fraction":transition_stats["hard_cut_fraction"],
             "reused_image_shots":sum(1 for s in edits if s.get("beat",0)>0)}
 
 
@@ -158,7 +160,7 @@ def _fraction(raw):
     return float(a)/float(b) if float(b) else 0.0
 
 
-def validate_video(path,expected_seconds,config=None):
+def validate_video(path,expected_seconds,config=None,require_mastered=False):
     cfg=config or policy()
     file=Path(path)
     if not file.exists() or file.stat().st_size<50000:
@@ -180,6 +182,10 @@ def validate_video(path,expected_seconds,config=None):
         raise ValueError("Output must carry BT.709 SDR tags")
     if video.get("profile")!="High":
         raise ValueError("Output must use H.264 High profile")
+    if require_mastered and (
+        str(audio.get("sample_rate"))!="48000" or int(audio.get("channels",0))!=2
+    ):
+        raise ValueError("Final AAC audio must be 48kHz stereo")
     duration=float(data.get("format",{}).get("duration",0))
     if abs(duration-float(expected_seconds))>max(3.0,float(expected_seconds)*0.015):
         raise ValueError("Audio/visual duration mismatch: %.2fs vs %.2fs"%(duration,expected_seconds))
