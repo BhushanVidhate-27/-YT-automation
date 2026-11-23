@@ -3,6 +3,7 @@ import json
 import os
 import random
 import subprocess
+import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -31,17 +32,27 @@ def script_for(topic):
         "description, image_search_terms (array of 8 concise historic subjects), "
         "sources_to_verify (array of references). Do not imitate any YouTube script."
     )
-    r = requests.post(
-        base + "/chat/completions",
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-        json={"model": model, "messages": [{"role": "user", "content": prompt}],
-              "response_format": {"type": "json_object"}},
-        timeout=180,
-    )
-    r.raise_for_status()
-    content = r.json()["choices"][0]["message"]["content"]
-    return json.loads(content)
-
+    last_error = None
+    for attempt in range(3):
+        try:
+            r = requests.post(
+                base + "/chat/completions",
+                headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+                json={"model": model, "messages": [{"role": "user", "content": prompt}],
+                      "response_format": {"type": "json_object"}},
+                timeout=180,
+            )
+            r.raise_for_status()
+            content = r.json()["choices"][0]["message"]["content"]
+            return json.loads(content)
+        except requests.RequestException as error:
+            last_error = error
+            status = getattr(error.response, "status_code", None)
+            if status not in {429, 500, 502, 503, 504, 524} and status is not None:
+                raise
+            if attempt < 2:
+                time.sleep(5 * (attempt + 1))
+    raise last_error
 
 def commons_image(term, idx):
     api = "https://commons.wikimedia.org/w/api.php"
