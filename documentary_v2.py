@@ -299,8 +299,10 @@ def main():
     if burned:
         captioning.burn_into_video(english_video,caption_files["en"])
         captioning.burn_into_video(hindi_video,caption_files["hi"])
-    qa_en=standards.validate_video(english_video,sum(english_lengths),cfg)
-    qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg)
+    qa_en=standards.validate_video(english_video,sum(english_lengths),cfg,
+                                   require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
+    qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg,
+                                   require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
     quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
              "captions":caption_qa,"audio_mastering":audio_master_report,
              "requires_human_fact_review":True,"requires_human_visual_review":True,
