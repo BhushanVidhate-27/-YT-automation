@@ -28,7 +28,7 @@ class SpokenAndAudioTests(unittest.TestCase):
 
     def test_polish_rejects_generic_filler(self):
         original=("The water reached Rome through stone channels. "*28).strip()
-        def changed(_):return {"narration":original+" The tapestry is rich."}
+        def changed(_):return {"narration":original+" A rich tapestry appears."}
         with self.assertRaisesRegex(ValueError,"forbidden"):
             spoken.polish_section(original,"Aqueducts",2,changed)
 
@@ -42,6 +42,14 @@ class SpokenAndAudioTests(unittest.TestCase):
             self.assertIn("three point five percent",normalized)
             self.assertIn("forty-five dollars",normalized)
             self.assertNotIn("100km",normalized)
+
+    def test_ordinal_year_and_title_normalization(self):
+        spoken_text=spoken.normalize_spoken(
+            "Dr. Rao examined the 2nd canal in 2005 and again in 2026.")
+        self.assertIn("Doctor Rao",spoken_text)
+        self.assertIn("second canal",spoken_text)
+        self.assertIn("two thousand five",spoken_text)
+        self.assertIn("twenty twenty-six",spoken_text)
 
     def test_hindi_normalization_is_identity(self):
         phrase="वर्ष 1857 में परिवर्तन हुआ।"
