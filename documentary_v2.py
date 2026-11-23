@@ -9,6 +9,8 @@ import shot_density
 import free_visual_providers as free_media
 import production_standards as standards
 import captioning
+import script_narration as spoken_script
+import audio_engine
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -41,21 +43,30 @@ def script(topic):
     sections=[]
     for i in range(5):
         cached=OUT/("section_%02d.json"%(i+1))
-        if cached.exists(): data=json.loads(cached.read_text())
-        else:
-            prompt=("Write part "+str(i+1)+" of five consecutive parts of an ORIGINAL accurate history documentary about "+topic+". Return JSON with ONLY the narration string: {\"narration\":\"...\"}. Write 240-290 words of engaging spoken prose. No headings, false quotations, unsupported precise figures or copied scripts. Continue chronologically, avoiding repeats. Prior ending: "+(sections[-1][-450:] if sections else "Start with an intriguing historically grounded introduction."))
-            if i==0:
-                prompt += " Open with a factual 2-3 second narrative hook, not an invented claim."
-            prompt += " ORIGINAL RESEARCH AND STYLE STANDARD: " + standards.director_rules()
-            data=llm(prompt)
-            if len(data.get("narration","").split())<145: raise ValueError("Script part too short")
-            cached.write_text(json.dumps(data))
+        data=None
+        if cached.exists():
+            candidate=json.loads(cached.read_text(encoding="utf-8"))
+            if candidate.get("policy_version")==spoken_script.SCHEMA_VERSION:
+                data=candidate
+        if data is None:
+            prompt=spoken_script.draft_section_prompt(
+                topic,i+1,sections[-1] if sections else "")
+            draft=llm(prompt)
+            polished=spoken_script.polish_section(
+                str(draft.get("narration","")).strip(),topic,i+1,llm)
+            data={"narration":polished,
+                  "policy_version":spoken_script.SCHEMA_VERSION}
+            cached.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
         sections.append(data["narration"].strip())
-        print("Script",i+1,"/5",flush=True)
+        print("Written and edited",i+1,"/5",flush=True)
     words=len(" ".join(sections).split())
-    if not 900<=words<=1750: raise ValueError("Unexpected script length: "+str(words))
-    result={"title":topic,"narration":" ".join(sections),"word_count":words,"editorial_status":"UNREVIEWED"}
-    (OUT/"script.json").write_text(json.dumps(result,indent=2))
+    if not 900<=words<=1750:
+        raise ValueError("Unexpected script length: "+str(words))
+    editorial=spoken_script.finalize_script(sections,OUT/"script_audit.json")
+    result={"title":topic,"narration":" ".join(sections),"word_count":words,
+            "editorial_status":"UNREVIEWED","script_audit":"script_audit.json"}
+    (OUT/"script.json").write_text(json.dumps(result,indent=2,ensure_ascii=False),
+                                   encoding="utf-8")
     return result
 
 def segment(text,target=36):
@@ -118,24 +129,40 @@ class ImageQuotaExhausted(RuntimeError):
     """Signal nonfatal switch to local graphic rendering."""
 
 
-def audio(scenes):
+def audio(scenes,spoken_scenes=None):
     import numpy as np
     import soundfile as sf
     from kokoro import KPipeline
-    voice=KPipeline(lang_code="a")
+    spoken_scenes=spoken_scenes or scenes
+    if len(scenes)!=len(spoken_scenes):
+        raise ValueError("English TTS scenes and display scenes differ")
+    voice_name=os.getenv("ENGLISH_VOICE","af_heart")
+    speed=float(os.getenv("ENGLISH_TTS_SPEED","1.0"))
+    if not 0.7<=speed<=1.2:
+        raise ValueError("TTS speed must be within 0.7-1.2")
+    voice=None
     segments=[];durations=[]
-    for i,scene in enumerate(scenes):
+    for i,words in enumerate(spoken_scenes):
         file=WORK/("audio_%03d.wav"%i)
-        if file.exists(): samples,rate=sf.read(file,dtype="float32")
+        key=audio_engine.fingerprint(words,"kokoro-0.9",voice_name,
+                                      {"speed":speed,"sample_rate":24000})
+        if audio_engine.cached_audio(file,key):
+            samples,rate=sf.read(file,dtype="float32")
         else:
-            chunks=[a for _,_,a in voice(scene,voice="af_heart",speed=1)]
-            if not chunks:raise RuntimeError("TTS returned silence")
+            if voice is None:
+                voice=KPipeline(lang_code="a")
+            chunks=[chunk for _,_,chunk in voice(words,voice=voice_name,speed=speed)]
+            if not chunks:raise RuntimeError("Kokoro returned silence")
             samples=np.concatenate(chunks);rate=24000
             sf.write(file,samples,rate)
-        if rate!=24000:raise RuntimeError("Unexpected audio rate")
+            audio_engine.mark_cached(file,key,"kokoro-0.9",voice_name)
+        if rate!=24000:raise RuntimeError("Unexpected Kokoro audio rate")
         pause=np.zeros(3600,dtype=np.float32)
-        segments.extend([samples,pause]);durations.append((len(samples)+len(pause))/24000)
-    target=OUT/"narration.wav";sf.write(target,np.concatenate(segments),24000)
+        segments.extend([samples,pause])
+        durations.append((len(samples)+len(pause))/24000)
+        print("English narration",i+1,"/",len(spoken_scenes),flush=True)
+    target=OUT/"narration.wav"
+    sf.write(target,np.concatenate(segments),24000)
     return target,durations
 
 def clip(src,i,seconds,language="en",edit=None):
@@ -208,10 +235,14 @@ def main():
             "style_id":"handpainted-history-2d-v1"}
            for i,entry in enumerate(edits)]
     # Audio FIRST: duration and spoken language drive the shot timeline.
-    english_audio,english_lengths=audio(scenes)
+    english_manifest=spoken_script.narration_manifest(
+        scenes,OUT/"narration_plan_en.json",lang="en")
+    english_spoken=[row["spoken_text"] for row in english_manifest]
+    english_audio,english_lengths=audio(scenes,spoken_scenes=english_spoken)
     hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
-    hindi_audio=enh.hindi_audio(hindi_scenes,OUT)
-    hindi_lengths=enh.allocate_durations(hindi_scenes,enh.media_duration(hindi_audio))
+    spoken_script.narration_manifest(
+        hindi_scenes,OUT/"narration_plan_hi.json",lang="hi")
+    hindi_audio,hindi_lengths=enh.hindi_audio_with_durations(hindi_scenes,WORK,OUT)
     caption_files={
         "en":captioning.save_srt(scenes,english_lengths,OUT/"captions_en.srt"),
         "hi":captioning.save_srt(hindi_scenes,hindi_lengths,OUT/"captions_hi.srt"),
@@ -248,6 +279,14 @@ def main():
         standards.validate_source_image(pic)
     english_video=render_language(images,english_lengths,english_audio,"en",edits)
     hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits)
+    # Master the final voice/audio mix after the editor and before QC.
+    audio_master_report={
+        "english":audio_engine.master(english_video),
+        "hindi":audio_engine.master(hindi_video)
+    }
+    (OUT/"audio_master_report.json").write_text(
+        json.dumps(audio_master_report,ensure_ascii=False,indent=2),
+        encoding="utf-8")
     burned=os.getenv("BURN_SUBTITLES","false").lower()=="true"
     if burned:
         captioning.burn_into_video(english_video,caption_files["en"])
@@ -255,7 +294,7 @@ def main():
     qa_en=standards.validate_video(english_video,sum(english_lengths),cfg)
     qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg)
     quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
-             "captions":caption_qa,
+             "captions":caption_qa,"audio_mastering":audio_master_report,
              "requires_human_fact_review":True,"requires_human_visual_review":True,
              "captions_are_word_aligned":False,
              "captions_burned_in":burned,
