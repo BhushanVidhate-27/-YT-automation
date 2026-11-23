@@ -8,6 +8,7 @@ import video_editor_agent as editor
 import shot_density
 import free_visual_providers as free_media
 import production_standards as standards
+import captioning
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -203,6 +204,14 @@ def main():
     hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
     hindi_audio=enh.hindi_audio(hindi_scenes,OUT)
     hindi_lengths=enh.allocate_durations(hindi_scenes,enh.media_duration(hindi_audio))
+    caption_files={
+        "en":captioning.save_srt(scenes,english_lengths,OUT/"captions_en.srt"),
+        "hi":captioning.save_srt(hindi_scenes,hindi_lengths,OUT/"captions_hi.srt"),
+    }
+    caption_qa={
+        lang:captioning.validate_srt(path,sum(english_lengths if lang=="en" else hindi_lengths))
+        for lang,path in caption_files.items()
+    }
     images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
     for i,entry in enumerate(plan):
         try:
@@ -234,7 +243,10 @@ def main():
     hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits)
     qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg)
     quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
-             "requires_human_fact_review":True,"requires_human_visual_review":True}
+             "captions":caption_qa,
+             "requires_human_fact_review":True,"requires_human_visual_review":True,
+             "captions_are_word_aligned":False,
+             "i2v_generation_used":False}
     (OUT/"quality_report.json").write_text(json.dumps(quality,ensure_ascii=False,indent=2))
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
             "hindi_audio_seconds":round(sum(hindi_lengths),1),"local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",
