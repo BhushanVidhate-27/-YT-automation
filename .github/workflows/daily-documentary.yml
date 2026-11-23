@@ -117,6 +117,10 @@ jobs:
             output/shot_plan_hi.json
             output/media_credits.json
             output/quality_report.json
+            output/packaging_en.json
+            output/packaging_hi.json
+            output/thumbnail_en_*.jpg
+            output/thumbnail_hi_*.jpg
             output/script_audit.json
             output/narration_plan_en.json
             output/narration_plan_hi.json
