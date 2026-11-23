@@ -128,17 +128,35 @@ def number_words(raw):
         main,decimal=raw.split(".",1)
         return _integer(int(main))+" point "+" ".join(_SMALL[int(c)] for c in decimal)
     n=int(raw)
-    if 2000<=n<=2099:
-        return ("two thousand" if n==2000 else "twenty "+_integer(n%100)
-                if n%100 else "two thousand")
+    if 2000<=n<=2009:
+        return "two thousand"+(" "+_integer(n%100) if n%100 else "")
+    if 2010<=n<=2099:
+        return "twenty "+_integer(n%100) if n%100 else "twenty hundred"
     if 1900<=n<=1999:return "nineteen "+(_integer(n%100) if n%100 else "hundred")
     return _integer(n)
+
+def ordinal_words(value):
+    n=int(value)
+    special={1:"first",2:"second",3:"third",4:"fourth",5:"fifth",
+             6:"sixth",7:"seventh",8:"eighth",9:"ninth",10:"tenth",
+             11:"eleventh",12:"twelfth",13:"thirteenth",20:"twentieth",
+             30:"thirtieth",40:"fortieth",50:"fiftieth"}
+    if n in special:return special[n]
+    if 20<n<100 and n%10:
+        return _TENS[n//10]+"-"+special.get(n%10,_integer(n%10)+"th")
+    if n%100==0 and n<1000:return _integer(n)+"th"
+    return _integer(n)+"th"
+
 
 def normalize_spoken(text,lang="en"):
     """Conservative deterministic normalization: no ambiguous date guessing."""
     if lang!="en":
         return text.strip()
     spoken=text.strip()
+    spoken=re.sub(r"\\bDr\\.\\s+(?=[A-Z])","Doctor ",spoken)
+    # Keep ambiguous MM/DD/YYYY or DD/MM/YYYY unchanged rather than guessing.
+    spoken=re.sub(r"\\b(\\d+)(st|nd|rd|th)\\b",
+                  lambda m:ordinal_words(m.group(1)),spoken,flags=re.IGNORECASE)
     # Conversion is intentionally limited to explicit numeric forms and units.
     def currency(m):
         symbol,raw=m.groups()
