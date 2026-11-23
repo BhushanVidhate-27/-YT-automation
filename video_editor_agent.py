@@ -5,6 +5,7 @@ The model selects shot treatment; it never executes shell commands.
 import json
 from pathlib import Path
 import production_standards as standards
+import editorial_profiles as profiles
 
 SHOT_TYPES = {"illustration", "timeline", "map", "chapter", "detail"}
 CAMERA_TYPES = {"push_in", "pull_out", "pan_left", "pan_right", "hold"}
@@ -99,42 +100,55 @@ def plan_edit(topic, scenes, visuals, ask, out_dir):
 
 
 def camera_filter(camera, frame_count, fps=20, size=(1280,720)):
-    """Produce zoompan args from trusted enum; avoid user/model expression injection."""
-    frames = max(1, int(frame_count))
-    options = {
-        "push_in": ("min(zoom+0.0003,1.13)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
-        "pull_out": ("max(1.13-on*0.0003,1.0)", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
-        "pan_left": ("1.12", "max(0,iw-iw/zoom)*(1-on/" + str(frames) + ")", "ih/2-(ih/zoom/2)"),
-        "pan_right": ("1.12", "max(0,iw-iw/zoom)*on/" + str(frames), "ih/2-(ih/zoom/2)"),
-        "hold": ("1.0", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
-    }
-    z, x, y = options.get(camera, options["push_in"])
-    return ("zoompan=z='" + z + "':x='" + x + "':y='" + y + "':d=1:s="
-            + str(size[0])+"x"+str(size[1])+":fps="+str(fps))
+    """Trusted FFmpeg zoompan filter with cosine eased camera motion.
 
+    Input art should be pre-upscaled to >=2x output resolution. All camera
+    expressions are local trusted constants; no LLM filter text is accepted.
+    """
+    frames=max(1,int(frame_count))
+    n=max(1,frames-1)
+    progress="(1-cos(PI*on/"+str(n)+"))/2"
+    options={
+        "push_in":("1+0.10*"+progress,
+                   "iw/2-(iw/zoom/2)","ih/2-(ih/zoom/2)"),
+        "pull_out":("1.10-0.10*"+progress,
+                    "iw/2-(iw/zoom/2)","ih/2-(ih/zoom/2)"),
+        "pan_left":("1.12","max(0,iw-iw/zoom)*(1-"+progress+")",
+                    "ih/2-(ih/zoom/2)"),
+        "pan_right":("1.12","max(0,iw-iw/zoom)*"+progress,
+                     "ih/2-(ih/zoom/2)"),
+        "hold":("1.0","iw/2-(iw/zoom/2)","ih/2-(ih/zoom/2)"),
+    }
+    z,x,y=options.get(camera,options["push_in"])
+    return ("zoompan=z='"+z+"':x='"+x+"':y='"+y+"':d=1:s="
+            +str(size[0])+"x"+str(size[1])+":fps="+str(fps))
 
 def overlay_image(path, shot, output):
-    """Burn discreet editorial lower-third onto the source still when requested."""
-    if shot.get("overlay_type", "none") == "none":
+    """Safe horizontal lower-third on a previously cropped 16:9 art layer."""
+    if shot.get("overlay_type","none")=="none":
         return path
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image,ImageDraw,ImageFont
     with Image.open(path) as source:
-        im = source.convert("RGB")
-        width, height = im.size
-        d = ImageDraw.Draw(im, "RGBA")
-        bar_h = max(46, height // 10)
-        d.rounded_rectangle((width // 30, height-bar_h-16, width*3//4, height-14),
-                            radius=12, fill=(11, 22, 30, 200))
-        size = max(15, int(height * 0.038))
-        font = None
-        for file in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-                     "/System/Library/Fonts/Supplemental/Arial.ttf"):
+        im=source.convert("RGB")
+        width,height=im.size
+        x1,y1,x2,y2=profiles.lower_third_box(width,height)
+        draw=ImageDraw.Draw(im,"RGBA")
+        draw.rounded_rectangle((x1,y1,x2,y2),radius=max(8,height//75),
+                               fill=(10,22,30,215))
+        size=max(18,round(height*.034))
+        font=None
+        for location in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                         "/System/Library/Fonts/Supplemental/Arial.ttf"):
             try:
-                font = ImageFont.truetype(file, size)
+                font=ImageFont.truetype(location,size)
                 break
             except OSError:
                 pass
-        d.text((width//24, height-bar_h-10), shot["overlay_text"],
-               fill=(248, 229, 192), font=font)
-        im.save(output, quality=91)
+        if font is None:font=ImageFont.load_default()
+        label=str(shot.get("overlay_text") or "").replace("\n"," ")[:55]
+        while label and draw.textbbox((0,0),label,font=font)[2]>x2-x1-round(width*.04):
+            label=label[:-1]
+        draw.text((x1+round(width*.025),y1+round(height*.032)),label,
+                  font=font,fill=(248,233,203))
+        im.save(output,quality=92)
     return output
