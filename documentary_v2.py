@@ -199,6 +199,11 @@ def main():
     standards.validate_storyboard(plan,len(scenes))
     (OUT/"scene_plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2))
     edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
+    # Pass the same grounded subject/action into any renderer's shot JSON.
+    edits=[{**entry,"subject":plan[i]["subject"],
+            "single_action":plan[i]["single_action"],
+            "style_id":"handpainted-history-2d-v1"}
+           for i,entry in enumerate(edits)]
     # Audio FIRST: duration and spoken language drive the shot timeline.
     english_audio,english_lengths=audio(scenes)
     hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
