@@ -79,7 +79,10 @@ class ProductionStandardsTests(unittest.TestCase):
             file.write_bytes(b"ftyp"+b"moov"+b"mdat"+b"x"*60000)
             meta={"format":{"duration":"30.0"},"streams":[
                 {"codec_type":"video","codec_name":"h264","width":1280,
-                 "height":720,"avg_frame_rate":"24/1"},
+                 "height":720,"avg_frame_rate":"24/1",
+                 "pix_fmt":"yuv420p","profile":"High",
+                 "color_space":"bt709","color_primaries":"bt709",
+                 "color_transfer":"bt709"},
                 {"codec_type":"audio","codec_name":"aac"}]}
             with patch.object(standards,"ffprobe",return_value=meta):
                 result=standards.validate_video(file,30.0)
