@@ -130,7 +130,8 @@ class OvernightReadinessTests(unittest.TestCase):
             with patch.object(drive,"drive_client",return_value=FakeService()), \
                  patch.object(drive,"create_folder",return_value="episode_folder"), \
                  patch.object(drive,"list_children",return_value=[]), \
-                 patch.object(drive,"upload_file",side_effect=record_upload):
+                 patch.object(drive,"upload_file",side_effect=record_upload), \
+                 patch.dict(os.environ,{"GOOGLE_DRIVE_FOLDER_ID":"folder_root"}):
                 result=drive.upload_ready(root,"gha_777_1")
             self.assertEqual(result["manifest_id"],"ready_id")
             self.assertEqual(len(result["files"]),len(required))
@@ -163,8 +164,14 @@ class OvernightReadinessTests(unittest.TestCase):
             with patch.dict(os.environ,env), \
                  patch.object(documentary,"OUT",root), \
                  patch.object(documentary,"WORK",work):
-                result=documentary.render_language([img,img],[4.0,4.0],
+                try:
+                    result=documentary.render_language([img,img],[4.0,4.0],
                                                     voice,"en",edits)
+                except ValueError:
+                    movie=root/"documentary_en.mp4"
+                    if movie.exists():
+                        print("ACTUAL_VIDEO_FFPROBE",standards.ffprobe(movie),flush=True)
+                    raise
                 self.assertTrue(result.exists())
                 audio_info=audio_engine.master(result)
                 self.assertTrue(audio_info["enabled"])
