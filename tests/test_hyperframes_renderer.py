@@ -16,6 +16,9 @@ class HyperframesTests(unittest.TestCase):
         self.assertIn("data-start='2.500'",markup)
         self.assertIn("Ancient &lt;Rome&gt;",markup)
         self.assertIn("animation:pan_right",markup)
+        self.assertIn("data-composition-id='documentary'",markup)
+        self.assertIn("window.__timelines.documentary",markup)
+        self.assertIn("id='scene-001'",markup)
 
     def test_rejects_misaligned_scene_lengths(self):
         with self.assertRaises(ValueError):

@@ -22,6 +22,7 @@ def composition_html(images, durations, edits, title="Historical Documentary", f
     lines = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
+        "<script src='https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js'></script>",
         "<style>",
         "*{box-sizing:border-box}html,body{padding:0;margin:0;background:#08141f;color:#f6ecd6}",
         "body{font-family:Georgia,serif;overflow:hidden}",
@@ -37,7 +38,7 @@ def composition_html(images, durations, edits, title="Historical Documentary", f
         "@keyframes pan_left{from{transform:translateX(3%) scale(1.08)}to{transform:translateX(-3%) scale(1.08)}}",
         "@keyframes pan_right{from{transform:translateX(-3%) scale(1.08)}to{transform:translateX(3%) scale(1.08)}}",
         "</style></head><body>",
-        "<div id='stage' data-width='1280' data-height='720' data-fps='%d' data-duration='%.3f'>" % (fps,total),
+        "<div id='stage' class='clip' data-composition-id='documentary' data-width='1280' data-height='720' data-fps='%d' data-duration='%.3f'>" % (fps,total),
     ]
     start = 0.0
     for i, (img, duration, edit) in enumerate(zip(images, durations, edits)):
@@ -50,7 +51,7 @@ def composition_html(images, durations, edits, title="Historical Documentary", f
         # The asset is copied into the composition's assets folder before rendering.
         fname = "assets/scene_%03d.jpg" % i
         lines.extend([
-            "<section class='scene' data-clip data-start='%.3f' data-duration='%.3f' " % (start,duration)
+            "<section id='scene-%03d' class='scene clip' data-clip data-start='%.3f' data-duration='%.3f' " % (i+1,start,duration)
             + "style='z-index:%d'>" % (i+1),
             "<img class='art' src='%s' style='%s'>" % (fname,motion),
             "<div class='shade'></div>",
@@ -58,7 +59,14 @@ def composition_html(images, durations, edits, title="Historical Documentary", f
             "</section>",
         ])
         start += duration
-    lines.append("</div></body></html>")
+    lines.extend([
+        "</div>",
+        "<script>",
+        "window.__timelines=window.__timelines||{};",
+        "window.__timelines.documentary=gsap.timeline({paused:true});",
+        "</script>",
+        "</body></html>",
+    ])
     return "\n".join(lines)
 
 
