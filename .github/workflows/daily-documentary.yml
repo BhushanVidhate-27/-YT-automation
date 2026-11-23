@@ -1,0 +1,85 @@
+name: Daily documentary production to Drive
+on:
+  workflow_dispatch:
+    inputs:
+      renderer:
+        description: 'FFmpeg stable preview or HyperFrames experimental renderer'
+        type: choice
+        options:
+          - ffmpeg
+          - hyperframes
+        default: ffmpeg
+  schedule:
+    - cron: '30 19 * * *' # 01:00 IST next day
+permissions:
+  contents: read
+concurrency:
+  group: daily-documentary-production
+  cancel-in-progress: false
+jobs:
+  produce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+      TARGET_SCENES: '36'
+      MAX_IMAGE_REQUESTS: '45'
+      VIDEO_RENDERER: ${{ inputs.renderer || 'ffmpeg' }}
+      PUBLISH: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
+      - run: pip install -r requirements.txt yt-dlp
+      - name: Check required configuration
+        run: |
+          python - <<'PY'
+          import os
+          required=['MODEL_BASE_URL','MODEL_API_KEY','MODEL_NAME','YOUTUBE_CLIENT_ID',
+             'YOUTUBE_CLIENT_SECRET','YOUTUBE_REFRESH_TOKEN','GOOGLE_CLIENT_ID',
+             'GOOGLE_CLIENT_SECRET','GOOGLE_DRIVE_REFRESH_TOKEN','GOOGLE_DRIVE_FOLDER_ID']
+          missing=[x for x in required if not os.getenv(x)]
+          if missing: raise SystemExit('Missing repository secrets/vars: '+', '.join(missing))
+          PY
+      - name: Discover previously published historical topic and plan original angle
+        run: python discover_documentary.py
+      - name: Render original bilingual documentary
+        run: |
+          python - <<'PY'
+          import json,os,subprocess
+          info=json.load(open('output/discovery.json',encoding='utf-8'))
+          os.environ['DOCUMENTARY_TOPIC']=info['research']['topic']
+          subprocess.run(['python','documentary_v2.py'],check=True,env=os.environ.copy())
+          PY
+      - name: Deliver verified episode to Google Drive
+        run: python drive_handoff.py --production-id "gha_${{ github.run_id }}_${{ github.run_attempt }}"
+      - name: Attach metadata for troubleshooting
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: production-metadata
+          path: |
+            output/discovery.json
+            output/script.json
+            output/render_report.json
+            output/scene_plan.json
+            output/edit_decisions.json
+          if-no-files-found: warn
+          retention-days: 7
