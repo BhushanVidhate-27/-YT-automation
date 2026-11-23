@@ -108,6 +108,66 @@ def upload_private(youtube,path,title,description,metadata=None):
     return response["id"]
 
 
+
+def read_packaging(service,expected,lang,production_id):
+    """Old READY manifests without packaging retain their legacy upload path."""
+    item=expected.get("packaging_"+lang+".json")
+    if not item:return None
+    with tempfile.TemporaryDirectory() as td:
+        path=Path(td)/item["name"]
+        download_media(service,item["drive_id"],path)
+        if path.stat().st_size!=int(item["size"]):
+            raise RuntimeError("Incomplete Drive packaging download")
+        value=json.loads(path.read_text(encoding="utf-8"))
+    if value.get("privacyStatus")!="private" or value.get("language")!=lang:
+        raise ValueError("Invalid or non-private packaging")
+    titles=value.get("title_variants",[])
+    if len(titles)!=3 or value.get("title")!=titles[0]:
+        raise ValueError("Packaging must contain exactly three title candidates")
+    value["description"]=package.replace_marker(value["description"],production_id,lang)
+    if len(value["title"])>100 or len(value["description"].encode("utf-8"))>4500:
+        raise ValueError("Metadata exceeds YouTube limit")
+    if ("YT-AUTO-EPISODE:"+production_id+":"+lang) not in value["description"]:
+        raise ValueError("Upload recovery marker missing from description")
+    return value
+
+
+def upload_thumbnail(youtube,service,expected,lang,video_id):
+    name="thumbnail_"+lang+"_1.jpg"
+    item=expected.get(name)
+    if not item:return False
+    with tempfile.TemporaryDirectory() as td:
+        path=Path(td)/name
+        download_media(service,item["drive_id"],path)
+        if path.stat().st_size!=int(item["size"]) or path.stat().st_size>2_000_000:
+            raise ValueError("Thumbnail missing or exceeds size limit")
+        from PIL import Image
+        with Image.open(path) as image:
+            if image.size!=(1920,1080):
+                raise ValueError("Unexpected thumbnail size")
+            image.verify()
+        youtube.thumbnails().set(videoId=video_id,
+            media_body=MediaFileUpload(str(path),mimetype="image/jpeg")).execute()
+    return True
+
+
+def upload_caption(youtube,service,expected,lang,video_id):
+    name="captions_"+lang+".srt"
+    item=expected.get(name)
+    if not item:raise RuntimeError("Missing timed subtitle file")
+    with tempfile.TemporaryDirectory() as td:
+        path=Path(td)/name
+        download_media(service,item["drive_id"],path)
+        if path.stat().st_size!=int(item["size"]):
+            raise RuntimeError("Incomplete subtitle download")
+        return youtube.captions().insert(
+            part="snippet",
+            body={"snippet":{"videoId":video_id,"language":lang,
+                  "name":("English" if lang=="en" else "Hindi")+" narration (approximate)",
+                  "isDraft":True}},
+            media_body=MediaFileUpload(str(path),mimetype="application/octet-stream"),
+        ).execute().get("id")
+
 def process(service,youtube,folder,manifest_item,manifest,live=False,known=None):
     production_id=manifest["production_id"]
     if not re.fullmatch(r"[A-Za-z0-9_-]+",production_id):
