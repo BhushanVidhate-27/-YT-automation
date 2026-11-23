@@ -15,11 +15,13 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.errors import HttpError
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+import youtube_packaging as package
 from drive_handoff import (drive_client, download_media, pending_manifests,
                            update_manifest)
 
 UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
 READ_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
+CAPTION_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
 
 
 def youtube_client():
@@ -32,7 +34,8 @@ def youtube_client():
         token_uri="https://oauth2.googleapis.com/token",
         client_id=os.environ["YOUTUBE_CLIENT_ID"],
         client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
-        scopes=[UPLOAD_SCOPE, READ_SCOPE],
+        scopes=[UPLOAD_SCOPE, READ_SCOPE]+([CAPTION_SCOPE]
+               if os.getenv("ENABLE_CAPTION_UPLOAD","false").lower()=="true" else []),
     )
     return build("youtube","v3",credentials=creds,cache_discovery=False)
 
@@ -65,16 +68,24 @@ def existing_uploads(youtube):
     return markers
 
 
-def upload_private(youtube,path,title,description):
+def upload_private(youtube,path,title,description,metadata=None):
+    metadata=metadata or {}
+    tags=metadata.get("tags",[])
+    if not isinstance(tags,list) or len(",".join(tags))>500:
+        raise ValueError("Invalid YouTube tags")
+    if len(title)>100 or len(description.encode("utf-8"))>4500:
+        raise ValueError("Invalid title/description size")
     request=youtube.videos().insert(
         part="snippet,status",
         body={
-            "snippet":{"title":title[:100],"description":description[:4900],
+            "snippet":{"title":title,"description":description,"tags":tags,
                        "categoryId":"27","defaultLanguage":"en" if "_en." in str(path) else "hi"},
-            "status":{"privacyStatus":"private","selfDeclaredMadeForKids":False},
+            "status":{"privacyStatus":"private","selfDeclaredMadeForKids":False,
+                      "containsSyntheticMedia":bool(metadata.get("containsSyntheticMedia",True))},
         },
         media_body=MediaFileUpload(str(path),mimetype="video/mp4",
-                                  chunksize=8*1024*1024,resumable=True)
+                                  chunksize=8*1024*1024,resumable=True),
+        notifySubscribers=False,
     )
     response=None
     attempts=0
