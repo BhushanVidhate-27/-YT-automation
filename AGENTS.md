@@ -87,6 +87,48 @@ animation model, agent, plugin or editing backend. Do not bypass the shared
 - Source accuracy, style correctness and rights **cannot** be fully automated:
   human review remains required before public publication.
 
+## 3a. Spoken-first script and audio engineering contract
+
+- Run two LLM passes per section: an original broadcast narrative draft and a
+  separate prose editor. Keep the **AND → BUT → THEREFORE** causal arc, but do
+  not make the transcript mechanically repeat those three words.
+- Open with a verifiable concrete curiosity hook, no greetings or generic
+  "in this video" language. Use active voice and one idea per sentence; vary
+  sentence length. Limit narrative curiosity loops to 2-3 per long documentary
+  and resolve them before the ending; do not enforce a loop every 45 seconds.
+- Report/source attribution precedes a claim **only when a real source was
+  verified or supplied**. Never invent attributions to sound journalistic.
+  All generated history is still UNREVIEWED until human/source checking.
+- Run an automatic slop/cliche check and an actual revision pass. The editor
+  must not change numbers or fabricate supporting facts. Keep segment lengths
+  appropriate to ~140-160 spoken words per minute, then measure actual audio.
+- Keep distinct per-scene `display_text` and `spoken_text`. Normalize
+  unambiguous numbers, percentages, currency and units conservatively, without
+  guessing ambiguous dates or translating factual captions.
+- Kokoro and Edge TTS do not implement ElevenLabs-specific request stitching
+  (`previous_text`/`next_text`) or universal SSML. Never emit unsupported
+  speech markup into a provider. Keep a stable voice and rate; English
+  `ENGLISH_TTS_SPEED` must be 0.7-1.2.
+- Cache each local scene audio file by SHA-256 of spoken text, engine, voice
+  and voice settings; a cache hit is valid only if bytes exist. **GitHub-hosted
+  runners are ephemeral**, so cross-run reuse requires explicit persistent
+  cache or storage (not promised by this per-scene cache).
+- Prefer **measured per-scene Hindi durations**, instead of allocating them
+  by proportional character count. Still distinguish these from true
+  word-level forced alignment. Use WhisperX only after providing suitable
+  compute, model artifacts and per-language tests; do not invent word timing.
+- Normalize the **final** combined audio to a configurable project loudness
+  target (currently -14 LUFS/-1.5 dBTP, not a formal YouTube rule).
+  Record measured final-audio loudness in `audio_master_report.json`.
+- Optional background music needs an explicit **licensed local file** and
+  `MUSIC_LICENSE_CONFIRMED=true`. Match audio formats, use voice-triggered
+  FFmpeg sidechain compression with a smooth release, and master after mixing.
+  Never fetch an arbitrary copyrighted soundtrack or assume it is free.
+- Never mark Drive READY without `script_audit.json`,
+  `narration_plan_en.json`, `narration_plan_hi.json` and
+  `audio_master_report.json`. These are technical/editorial checks,
+  NOT independent factual or originality verification.
+
 ## 4. Provider implementation checklist
 
 Before enabling any newly plugged-in image, video, audio or editing provider:
