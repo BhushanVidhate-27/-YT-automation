@@ -239,13 +239,18 @@ def main():
     for pic in images:
         standards.validate_source_image(pic)
     english_video=render_language(images,english_lengths,english_audio,"en",edits)
-    qa_en=standards.validate_video(english_video,sum(english_lengths),cfg)
     hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits)
+    burned=os.getenv("BURN_SUBTITLES","false").lower()=="true"
+    if burned:
+        captioning.burn_into_video(english_video,caption_files["en"])
+        captioning.burn_into_video(hindi_video,caption_files["hi"])
+    qa_en=standards.validate_video(english_video,sum(english_lengths),cfg)
     qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg)
     quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
              "captions":caption_qa,
              "requires_human_fact_review":True,"requires_human_visual_review":True,
              "captions_are_word_aligned":False,
+             "captions_burned_in":burned,
              "i2v_generation_used":False}
     (OUT/"quality_report.json").write_text(json.dumps(quality,ensure_ascii=False,indent=2))
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
