@@ -1,5 +1,7 @@
 name: Documentary Python checks
 on:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - 'documentary_v2.py'
