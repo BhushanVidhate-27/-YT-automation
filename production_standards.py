@@ -1,0 +1,172 @@
+"""Enforceable documentary production standards shared by director, editor and QA.
+
+Important: source illustrations != video frames != editorial shots. We target
+>=10 meaningful camera/asset beats per minute but do not claim that reusing an
+image generates independent animation.
+"""
+import json
+import math
+import os
+import subprocess
+from pathlib import Path
+
+STYLE_BLOCK = (
+    "CONSISTENT ORIGINAL VISUAL STYLE: 2D hand-painted historical storybook "
+    "illustration, clean expressive ink contours, restrained watercolor textures "
+    "and cel shading, ochre/parchment/indigo/rust palette, consistent character "
+    "proportions, readable silhouettes, historically plausible material details, "
+    "foreground/middle/background depth layers, cinematic natural light, "
+    "16:9 landscape, no typography or logos, no embedded captions or watermarks; "
+    "non-photographic, non-3D."
+)
+CAMERAS=("push_in","pull_out","pan_left","pan_right","hold")
+SHOT_KINDS=("illustration","timeline","map","chapter","detail")
+ALLOWED_TRANSITIONS=("cut","fade")
+ALLOWED_OVERLAYS=("none","date","location","chapter")
+
+
+def setting(name,default,cast):
+    raw=os.getenv(name,str(default))
+    try: value=cast(raw)
+    except (ValueError,TypeError) as exc:
+        raise ValueError("Invalid production setting "+name+"="+repr(raw)) from exc
+    return value
+
+
+def policy():
+    min_rate=setting("MIN_SHOTS_PER_MINUTE",10,int)
+    target_rate=setting("TARGET_SHOTS_PER_MINUTE",12,int)
+    min_length=setting("MIN_SHOT_SECONDS",3,float)
+    max_length=setting("MAX_SHOT_SECONDS",8,float)
+    fps=setting("VIDEO_FPS",24,int)
+    width=setting("VIDEO_WIDTH",1280,int)
+    height=setting("VIDEO_HEIGHT",720,int)
+    if not 6<=min_rate<=target_rate<=24:
+        raise ValueError("Shot rates must satisfy 6 <= min <= target <= 24")
+    if not 1<=min_length<=max_length<=12:
+        raise ValueError("Shot length must satisfy 1 <= min <= max <= 12 seconds")
+    if 60/target_rate>max_length:
+        raise ValueError("Target shots/minute cannot satisfy MAX_SHOT_SECONDS")
+    if not 20<=fps<=60 or width<1280 or height<720 or width%2 or height%2:
+        raise ValueError("Use even HD dimensions and video frame rate 20-60 fps")
+    return {"min_shots_per_minute":min_rate,
+            "target_shots_per_minute":target_rate,
+            "min_shot_seconds":min_length,
+            "max_shot_seconds":max_length,
+            "fps":fps,"width":width,"height":height,
+            "image_reference_width":1920,"image_reference_height":1080,
+            "max_i2v_seconds":5,"max_i2v_runtime_fraction":0.2}
+
+
+def director_rules():
+    """Stable instructions, repeated to each model call, not mythical API memory."""
+    return (
+        "Production brief: STORYBOARD-FIRST. Return original narration and structured "
+        "visual notes; 2D historical illustrated style is locked for the whole episode. "
+        "Depict ONE simple action per shot, period-correct clothing/objects, clear "
+        "foreground, middle ground and background. Avoid long or complex multi-person "
+        "physical interactions. AI image prompts may NEVER request readable text, "
+        "logos or captions: add those in the editor. Make visual changes every 4-8 "
+        "seconds, targeting 12 shots/minute, minimum 10. Reuse a consistent source "
+        "illustration using different crops or camera movement rather than producing "
+        "unnecessary images. Prefer animated diagram/timeline/map treatments for "
+        "causality and chronology. Narration is authoritative for scene timing. "
+        "Use limited animation (holds, parallax-style pans, deliberate cuts), "
+        "not imagined native video motion. Real I2V is optional for no more than "
+        "20 percent of runtime, max 5 seconds per segment, only when an available "
+        "licensed model and compatible reference images have been explicitly configured. "
+        "Never create fabricated historical quotes, flags, dates or misleading archival "
+        "claims. Opening must establish a historically accurate hook in 2-3 seconds. "
+        "Return only the requested JSON schema; do not output code, shell commands, "
+        "FFmpeg expressions or unverified facts."
+    )
+
+
+def validate_storyboard(plan,expected):
+    if len(plan)!=expected:raise ValueError("Storyboard is missing visual scenes")
+    for i,entry in enumerate(plan):
+        if entry.get("index")!=i+1:raise ValueError("Invalid storyboard scene index")
+        prompt=entry.get("image_prompt","")
+        if not prompt or STYLE_BLOCK not in prompt:
+            raise ValueError("Missing verbatim style block for scene "+str(i+1))
+        if len(prompt)>1900:raise ValueError("Image prompt exceeds provider limit")
+        if len(str(entry.get("single_action","")))<8:
+            raise ValueError("No distinct visible action in scene "+str(i+1))
+    return True
+
+
+def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
+    if not durations or len(durations)!=len(edits):
+        raise ValueError("Invalid storyboard timeline length")
+    cfg=policy()
+    min_rate=cfg["min_shots_per_minute"] if min_rate is None else min_rate
+    max_seconds=cfg["max_shot_seconds"] if max_seconds is None else max_seconds
+    seconds=sum(float(t) for t in durations)
+    rate=60*len(durations)/seconds if seconds>0 else 0
+    if rate+1e-6<min_rate:raise ValueError(
+        "Video edit density %.1f below minimum %d shots/minute"%(rate,min_rate))
+    if any(float(t)<=0 or float(t)>max_seconds+1e-5 for t in durations):
+        raise ValueError("Shot exceeds maximum length or has invalid duration")
+    for i,shot in enumerate(edits):
+        if shot.get("camera") not in CAMERAS:
+            raise ValueError("Unsupported camera on shot "+str(i))
+        if i:
+            prior=edits[i-1]
+            if (shot.get("source_scene")==prior.get("source_scene")
+                and shot.get("beat")!=prior.get("beat")
+                and shot.get("camera")==prior.get("camera")):
+                raise ValueError("Reused frame must get a different camera treatment")
+    return {"shots":len(durations),"seconds":round(seconds,2),
+            "shots_per_minute":round(rate,2),
+            "max_shot_seconds":round(max(durations),2),
+            "reused_image_shots":sum(1 for s in edits if s.get("beat",0)>0)}
+
+
+def ffprobe(path):
+    completed=subprocess.run([
+        "ffprobe","-v","error","-show_entries",
+        "format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate",
+        "-of","json",str(path)
+    ],capture_output=True,text=True,check=True,timeout=60)
+    return json.loads(completed.stdout)
+
+
+def _fraction(raw):
+    a,b=(str(raw).split("/",1)+["1"])[:2]
+    return float(a)/float(b) if float(b) else 0.0
+
+
+def validate_video(path,expected_seconds,config=None):
+    cfg=config or policy()
+    file=Path(path)
+    if not file.exists() or file.stat().st_size<50000:
+        raise ValueError("Output video missing or too small: "+str(file))
+    data=ffprobe(file)
+    video=next((s for s in data.get("streams",[]) if s.get("codec_type")=="video"),None)
+    audio=next((s for s in data.get("streams",[]) if s.get("codec_type")=="audio"),None)
+    if not video or not audio:raise ValueError("Missing video or audio stream")
+    if video.get("codec_name")!="h264" or audio.get("codec_name")!="aac":
+        raise ValueError("Output must use H264 video + AAC audio")
+    if int(video.get("width",0))<cfg["width"] or int(video.get("height",0))<cfg["height"]:
+        raise ValueError("Video does not meet required output dimensions")
+    fps=_fraction(video.get("avg_frame_rate","0/1"))
+    if abs(fps-cfg["fps"])>0.45:
+        raise ValueError("Unexpected output FPS: "+str(fps))
+    duration=float(data.get("format",{}).get("duration",0))
+    if abs(duration-float(expected_seconds))>max(3.0,float(expected_seconds)*0.015):
+        raise ValueError("Audio/visual duration mismatch: %.2fs vs %.2fs"%(duration,expected_seconds))
+    return {"path":str(file),"seconds":round(duration,2),
+            "width":video["width"],"height":video["height"],"fps":round(fps,3),
+            "video_codec":"h264","audio_codec":"aac",
+            "faststart_requested":True}
+
+
+def prepare_i2v_keyframe(source,target):
+    """Resize/crop to 1920x1080 for future optional I2V; no I2V is invoked."""
+    from PIL import Image,ImageOps
+    with Image.open(source) as src:
+        fitted=ImageOps.fit(src.convert("RGB"),(1920,1080),
+                            method=Image.Resampling.LANCZOS)
+        Path(target).parent.mkdir(exist_ok=True,parents=True)
+        fitted.save(target,quality=93)
+    return Path(target)
