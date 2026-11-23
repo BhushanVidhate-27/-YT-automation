@@ -3,6 +3,7 @@ import os, json, re, time, math, base64, io, random, subprocess
 from pathlib import Path
 import requests
 from PIL import Image
+import documentary_enhancements as enh
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -62,12 +63,26 @@ def segment(text,target=36):
         else: scenes.append(" ".join(group))
     return scenes
 
-def image(prompt,i):
+def image(prompt,i,topic="",narration="",fallback=False):
     dest=WORK/("image_%03d.jpg"%i)
     if dest.exists() and dest.stat().st_size>1000:return dest
+    if fallback:
+        return enh.local_fallback_card(topic,narration,i,dest)
     account=os.environ["CLOUDFLARE_ACCOUNT_ID"];token=os.environ["CLOUDFLARE_API_TOKEN"]
     url="https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/black-forest-labs/flux-1-schnell"
-    r=post(url,{"Authorization":"Bearer "+token,"Content-Type":"application/json"},{"prompt":prompt[:1900],"steps":6})
+    for attempt in range(3):
+        try:
+            r=requests.post(url,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+                            json={"prompt":prompt[:1900],"steps":6},timeout=110)
+        except (requests.Timeout,requests.ConnectionError):
+            if attempt==2:raise
+            time.sleep(3*(2**attempt));continue
+        if enh.is_quota_response(r):
+            raise ImageQuotaExhausted("Cloudflare free image quota or rate limit reached")
+        if r.status_code in TRANSIENT and attempt<2:
+            time.sleep(3*(2**attempt));continue
+        r.raise_for_status()
+        break
     if r.headers.get("content-type","").startswith("image/"): binary=r.content
     else:
         obj=r.json()
@@ -79,6 +94,11 @@ def image(prompt,i):
         if min(im.size)<256:raise ValueError("Image too small")
         im.convert("RGB").save(dest,quality=91)
     return dest
+
+
+class ImageQuotaExhausted(RuntimeError):
+    """Signal nonfatal switch to local graphic rendering."""
+
 
 def audio(scenes):
     import numpy as np
@@ -100,8 +120,8 @@ def audio(scenes):
     target=OUT/"narration.wav";sf.write(target,np.concatenate(segments),24000)
     return target,durations
 
-def clip(src,i,seconds):
-    dest=WORK/("clip_%03d.mp4"%i)
+def clip(src,i,seconds,language="en"):
+    dest=WORK/("clip_%s_%03d.mp4"%(language,i))
     if dest.exists() and dest.stat().st_size>1000:return dest
     prepared=WORK/("prepared_%03d.jpg"%i)
     with Image.open(src) as im:
@@ -117,28 +137,58 @@ def clip(src,i,seconds):
     subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-framerate","20","-i",str(prepared),"-vf",vf,"-frames:v",str(frames),"-c:v","libx264","-preset","veryfast","-crf","24","-pix_fmt","yuv420p","-an",str(dest)],check=True)
     return dest
 
+def render_language(images,durations,voice_path,language):
+    clips=[]
+    for i,(pic,seconds) in enumerate(zip(images,durations)):
+        clips.append(clip(pic,i,seconds,language))
+        print("Rendered",language,i+1,"/",len(images),flush=True)
+    concat=WORK/("concat_"+language+".txt")
+    concat.write_text("".join("file '"+c.name+"'\\n" for c in clips))
+    result=OUT/("documentary_"+language+".mp4")
+    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y",
+        "-f","concat","-safe","0","-i",str(concat),"-i",str(voice_path),
+        "-c:v","copy","-c:a","aac","-b:a","160k","-shortest",
+        "-movflags","+faststart",str(result)],check=True)
+    if result.stat().st_size<50000:raise RuntimeError("Video file too small")
+    return result
+
+
 def main():
-    if os.getenv("PUBLISH","false").lower()=="true":raise RuntimeError("Unreviewed historical content cannot be published automatically")
+    if os.getenv("PUBLISH","false").lower()=="true":
+        raise RuntimeError("Publishing blocked pending historical and image review")
     topic=os.environ.get("DOCUMENTARY_TOPIC") or random.choice(TOPICS)
     data=script(topic)
     scenes=segment(data["narration"],int(os.getenv("TARGET_SCENES","36")))
-    if len(scenes)>int(os.getenv("MAX_IMAGE_REQUESTS","45")):raise ValueError("Cloudflare image budget exceeded")
-    plan=[{"index":i+1,"narration":text,"image_prompt":(STYLE+"Historical subject: "+topic+". Illustrate this specific moment: "+text[:350])[:1900]} for i,text in enumerate(scenes)]
-    (OUT/"scene_plan.json").write_text(json.dumps(plan,indent=2))
-    images=[]
+    if len(scenes)>int(os.getenv("MAX_IMAGE_REQUESTS","45")):
+        raise ValueError("Image scene budget exceeded")
+    bible=enh.master_profile(topic,llm,OUT)
+    plan=enh.plan_visuals(topic,scenes,bible,llm,OUT)
+    (OUT/"scene_plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2))
+    images=[];fallback_mode=False;fallback_count=0
     for i,entry in enumerate(plan):
-        images.append(image(entry["image_prompt"],i))
-        print("Image",i+1,"/",len(plan),flush=True)
-    narration,lengths=audio(scenes)
-    clips=[]
-    for i,(pic,seconds) in enumerate(zip(images,lengths)):
-        clips.append(clip(pic,i,seconds))
-        print("Rendered",i+1,"/",len(images),flush=True)
-    concat=WORK/"concat.txt";concat.write_text("".join("file '"+c.name+"'\n" for c in clips))
-    result=OUT/"documentary.mp4"
-    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(concat),"-i",str(narration),"-c:v","copy","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",str(result)],check=True)
-    if result.stat().st_size<50000:raise RuntimeError("Video file too small")
-    (OUT/"render_report.json").write_text(json.dumps({"scenes":len(scenes),"audio_seconds":round(sum(lengths),1),"editorial_status":"UNREVIEWED","images_are_artistic_reconstructions":True},indent=2))
-    print("Generated",result,flush=True)
+        try:
+            path=image(entry["image_prompt"],i,topic,entry["narration"],fallback=fallback_mode)
+        except ImageQuotaExhausted:
+            fallback_mode=True
+            print("Image quota exhausted; using local storyboard graphics for remaining scenes.",flush=True)
+            path=image(entry["image_prompt"],i,topic,entry["narration"],fallback=True)
+        images.append(path)
+        if fallback_mode:fallback_count+=1
+        print("Visual",i+1,"/",len(plan),flush=True)
+    english_audio,english_lengths=audio(scenes)
+    english_video=render_language(images,english_lengths,english_audio,"en")
+    hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
+    hindi_audio=enh.hindi_audio(hindi_scenes,OUT)
+    hindi_lengths=enh.allocate_durations(hindi_scenes,enh.media_duration(hindi_audio))
+    hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi")
+    report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
+            "hindi_audio_seconds":round(sum(hindi_lengths),1),"local_fallback_scenes":fallback_count,
+            "video_en":english_video.name,"video_hi":hindi_video.name,
+            "editorial_status":"UNREVIEWED","image_status":"artistic reconstructions",
+            "hindi_alignment":"estimated proportional timing (not forced alignment)",
+            "hindi_tts":"online Edge TTS unofficial service; may fail or change"}
+    (OUT/"render_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
+    print("PREVIEWS READY",english_video,hindi_video,flush=True)
+
 
 if __name__=="__main__":main()
