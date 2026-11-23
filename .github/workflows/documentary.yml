@@ -9,7 +9,7 @@ concurrency:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 180
     env:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
@@ -39,7 +39,11 @@ jobs:
         with:
           name: illustrated-documentary-preview
           path: |
-            output/documentary.mp4
+            output/documentary_en.mp4
+            output/documentary_hi.mp4
+            output/narration_hi.mp3
+            output/character_bible.json
+            output/visual_plan.json
             output/narration.wav
             output/script.json
             output/scene_plan.json
