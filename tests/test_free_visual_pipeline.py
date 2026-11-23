@@ -48,13 +48,24 @@ class PipelineImprovementsTests(unittest.TestCase):
     def test_duplicate_drive_file_reused_if_size_matches(self):
         with tempfile.TemporaryDirectory() as td:
             f=Path(td)/"documentary.mp4"
-            f.write_bytes(b"x"*128)
+            f.write_bytes(b"x"*60000)
             service=Mock()
             with patch.object(drive,"list_children",return_value=[
-                {"id":"existing","name":f.name,"size":"128"}]):
+                {"id":"existing","name":f.name,"size":"60000"}]):
                 out=drive.upload_file(service,"folder",f)
             self.assertEqual(out["drive_id"],"existing")
             service.files().create.assert_not_called()
+
+    def test_tiny_valid_json_media_credits_is_accepted(self):
+        with tempfile.TemporaryDirectory() as td:
+            file=Path(td)/"media_credits.json"
+            file.write_text("[]",encoding="utf-8")
+            service=Mock()
+            service.files().create().execute.return_value={
+                "id":"credits","name":file.name,"size":"2"}
+            with patch.object(drive,"list_children",return_value=[]):
+                result=drive.upload_file(service,"folder",file)
+            self.assertEqual(result["size"],2)
 
     def test_dry_run_does_not_upload_anything(self):
         service=Mock()
