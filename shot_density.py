@@ -66,6 +66,7 @@ def expand_shots(images,durations,edits,max_shot_seconds=None,min_shot_seconds=N
             elapsed+=seconds/cuts
             shot["shot_type"]=edit.get("shot_type","illustration")
             if j:
+                shot["transition"]="cut"
                 shot["overlay_type"]="none"
                 shot["overlay_text"]=""
             shots.append(shot)
