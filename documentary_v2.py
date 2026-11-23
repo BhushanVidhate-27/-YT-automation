@@ -143,7 +143,7 @@ def render_language(images,durations,voice_path,language):
         clips.append(clip(pic,i,seconds,language))
         print("Rendered",language,i+1,"/",len(images),flush=True)
     concat=WORK/("concat_"+language+".txt")
-    concat.write_text("".join("file '"+c.name+"'\\n" for c in clips))
+    concat.write_text("".join("file '"+c.name+"'\n" for c in clips))
     result=OUT/("documentary_"+language+".mp4")
     subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y",
         "-f","concat","-safe","0","-i",str(concat),"-i",str(voice_path),
