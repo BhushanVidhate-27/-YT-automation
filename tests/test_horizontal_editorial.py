@@ -63,8 +63,8 @@ class HorizontalVideoEditingTests(unittest.TestCase):
         self.assertEqual(args[args.index("-g")+1],"12")
 
     def test_even_odd_orientation_rejected(self):
-        with unittest.mock.patch.dict("os.environ",{"VIDEO_WIDTH":"1080",
-                          "VIDEO_HEIGHT":"1920"}):
+        with unittest.mock.patch.dict("os.environ",{"VIDEO_WIDTH":"1280",
+                          "VIDEO_HEIGHT":"1280"}):
             with self.assertRaisesRegex(ValueError,"16:9 only"):
                 standards.policy()
 
