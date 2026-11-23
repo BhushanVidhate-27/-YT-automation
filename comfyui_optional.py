@@ -14,6 +14,7 @@ from pathlib import Path
 
 import requests
 from PIL import Image
+import production_standards as standards
 
 
 def inject_prompt(workflow,prompt,seed):
@@ -27,6 +28,9 @@ def inject_prompt(workflow,prompt,seed):
 
 
 def generate_image(prompt,index,destination):
+    # Same style contract used by Cloudflare, independent of the provider.
+    if standards.STYLE_BLOCK not in prompt:
+        prompt=standards.STYLE_BLOCK+" "+prompt
     base=os.getenv("COMFYUI_URL","").rstrip("/")
     preset=os.getenv("COMFYUI_WORKFLOW_JSON","")
     if not base or not preset:
@@ -60,6 +64,7 @@ def generate_image(prompt,index,destination):
                     if min(im.size)<256:raise ValueError("ComfyUI image too small")
                     Path(destination).parent.mkdir(parents=True,exist_ok=True)
                     im.convert("RGB").save(destination,quality=90)
+                standards.validate_source_image(destination)
                 return Path(destination)
         if item.get("status",{}).get("completed") and not outputs:
             raise RuntimeError("ComfyUI job completed without image output")
