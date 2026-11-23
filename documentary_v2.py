@@ -1,0 +1,144 @@
+"""Illustrated history documentary generator. Publishing is deliberately disabled."""
+import os, json, re, time, math, base64, io, random, subprocess
+from pathlib import Path
+import requests
+from PIL import Image
+
+OUT=Path("output"); OUT.mkdir(exist_ok=True)
+WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
+TOPICS=["The engineering behind Roman aqueducts","How the Indus Valley cities managed water","The rise and decline of the Mali Empire","The history of the Silk Road trade networks"]
+TRANSIENT={429,500,502,503,504,524}
+STYLE="Cinematic hand-painted 2D history documentary illustration, storybook animation background, clear foreground and background, detailed period clothing and architecture, soft atmospheric lighting, muted rich colors, natural human figures, historically plausible scene, no writing, no logos, no watermark. "
+
+def post(url,headers,payload,attempts=3):
+    for i in range(attempts):
+        try:
+            r=requests.post(url,headers=headers,json=payload,timeout=110)
+            if r.status_code not in TRANSIENT:
+                r.raise_for_status()
+                return r
+            problem="HTTP "+str(r.status_code)
+        except (requests.ConnectionError,requests.Timeout) as e:
+            problem=type(e).__name__
+        if i==attempts-1: raise RuntimeError("API failed after retries: "+problem)
+        print(problem,"retrying",flush=True)
+        time.sleep(3*2**i)
+
+def llm(prompt):
+    r=post(os.environ["MODEL_BASE_URL"].rstrip("/")+"/chat/completions",{"Authorization":"Bearer "+os.environ["MODEL_API_KEY"]},{"model":os.environ["MODEL_NAME"],"messages":[{"role":"user","content":prompt}],"response_format":{"type":"json_object"}})
+    content=r.json()["choices"][0]["message"]["content"].strip()
+    if content.startswith("```"):
+        content=re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",content,flags=re.I)
+    return json.loads(content)
+
+def script(topic):
+    sections=[]
+    for i in range(5):
+        cached=OUT/("section_%02d.json"%(i+1))
+        if cached.exists(): data=json.loads(cached.read_text())
+        else:
+            prompt=("Write part "+str(i+1)+" of five consecutive parts of an ORIGINAL accurate history documentary about "+topic+". Return JSON with ONLY the narration string: {\"narration\":\"...\"}. Write 240-290 words of engaging spoken prose. No headings, false quotations, unsupported precise figures or copied scripts. Continue chronologically, avoiding repeats. Prior ending: "+(sections[-1][-450:] if sections else "Start with an intriguing historically grounded introduction."))
+            data=llm(prompt)
+            if len(data.get("narration","").split())<145: raise ValueError("Script part too short")
+            cached.write_text(json.dumps(data))
+        sections.append(data["narration"].strip())
+        print("Script",i+1,"/5",flush=True)
+    words=len(" ".join(sections).split())
+    if not 900<=words<=1750: raise ValueError("Unexpected script length: "+str(words))
+    result={"title":topic,"narration":" ".join(sections),"word_count":words,"editorial_status":"UNREVIEWED"}
+    (OUT/"script.json").write_text(json.dumps(result,indent=2))
+    return result
+
+def segment(text,target=36):
+    sentences=[x.strip() for x in re.split(r"(?<=[.!?])\s+",text) if x.strip()]
+    size=max(22,math.ceil(len(text.split())/max(1,target)))
+    scenes=[]; group=[]
+    for s in sentences:
+        group.append(s)
+        if len(" ".join(group).split())>=size:
+            scenes.append(" ".join(group)); group=[]
+    if group:
+        if scenes and len(" ".join(group).split())<12: scenes[-1]+=" "+" ".join(group)
+        else: scenes.append(" ".join(group))
+    return scenes
+
+def image(prompt,i):
+    dest=WORK/("image_%03d.jpg"%i)
+    if dest.exists() and dest.stat().st_size>1000:return dest
+    account=os.environ["CLOUDFLARE_ACCOUNT_ID"];token=os.environ["CLOUDFLARE_API_TOKEN"]
+    url="https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    r=post(url,{"Authorization":"Bearer "+token,"Content-Type":"application/json"},{"prompt":prompt[:1900],"steps":6})
+    if r.headers.get("content-type","").startswith("image/"): binary=r.content
+    else:
+        obj=r.json()
+        if obj.get("success") is False:raise RuntimeError("Cloudflare API error")
+        encoded=obj.get("result",{}).get("image") or obj.get("image")
+        if not encoded:raise RuntimeError("Cloudflare did not return an image")
+        binary=base64.b64decode(encoded)
+    with Image.open(io.BytesIO(binary)) as im:
+        if min(im.size)<256:raise ValueError("Image too small")
+        im.convert("RGB").save(dest,quality=91)
+    return dest
+
+def audio(scenes):
+    import numpy as np
+    import soundfile as sf
+    from kokoro import KPipeline
+    voice=KPipeline(lang_code="a")
+    segments=[];durations=[]
+    for i,scene in enumerate(scenes):
+        file=WORK/("audio_%03d.wav"%i)
+        if file.exists(): samples,rate=sf.read(file,dtype="float32")
+        else:
+            chunks=[a for _,_,a in voice(scene,voice="af_heart",speed=1)]
+            if not chunks:raise RuntimeError("TTS returned silence")
+            samples=np.concatenate(chunks);rate=24000
+            sf.write(file,samples,rate)
+        if rate!=24000:raise RuntimeError("Unexpected audio rate")
+        pause=np.zeros(3600,dtype=np.float32)
+        segments.extend([samples,pause]);durations.append((len(samples)+len(pause))/24000)
+    target=OUT/"narration.wav";sf.write(target,np.concatenate(segments),24000)
+    return target,durations
+
+def clip(src,i,seconds):
+    dest=WORK/("clip_%03d.mp4"%i)
+    if dest.exists() and dest.stat().st_size>1000:return dest
+    prepared=WORK/("prepared_%03d.jpg"%i)
+    with Image.open(src) as im:
+        im=im.convert("RGB");w,h=im.size
+        if w/h>16/9:
+            nw=int(h*16/9);im=im.crop(((w-nw)//2,0,(w+nw)//2,h))
+        else:
+            nh=int(w*9/16);im=im.crop((0,(h-nh)//2,w,(h+nh)//2))
+        im.resize((1408,792),Image.Resampling.LANCZOS).save(prepared,quality=90)
+    frames=max(1,round(seconds*20))
+    zoom="min(zoom+0.0002,1.11)" if i%2==0 else "max(1.11-on*0.0002,1.0)"
+    vf="zoompan=z='"+zoom+"':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1280x720:fps=20,format=yuv420p"
+    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-framerate","20","-i",str(prepared),"-vf",vf,"-frames:v",str(frames),"-c:v","libx264","-preset","veryfast","-crf","24","-pix_fmt","yuv420p","-an",str(dest)],check=True)
+    return dest
+
+def main():
+    if os.getenv("PUBLISH","false").lower()=="true":raise RuntimeError("Unreviewed historical content cannot be published automatically")
+    topic=os.environ.get("DOCUMENTARY_TOPIC") or random.choice(TOPICS)
+    data=script(topic)
+    scenes=segment(data["narration"],int(os.getenv("TARGET_SCENES","36")))
+    if len(scenes)>int(os.getenv("MAX_IMAGE_REQUESTS","45")):raise ValueError("Cloudflare image budget exceeded")
+    plan=[{"index":i+1,"narration":text,"image_prompt":(STYLE+"Historical subject: "+topic+". Illustrate this specific moment: "+text[:350])[:1900]} for i,text in enumerate(scenes)]
+    (OUT/"scene_plan.json").write_text(json.dumps(plan,indent=2))
+    images=[]
+    for i,entry in enumerate(plan):
+        images.append(image(entry["image_prompt"],i))
+        print("Image",i+1,"/",len(plan),flush=True)
+    narration,lengths=audio(scenes)
+    clips=[]
+    for i,(pic,seconds) in enumerate(zip(images,lengths)):
+        clips.append(clip(pic,i,seconds))
+        print("Rendered",i+1,"/",len(images),flush=True)
+    concat=WORK/"concat.txt";concat.write_text("".join("file '"+c.name+"'\n" for c in clips))
+    result=OUT/"documentary.mp4"
+    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(concat),"-i",str(narration),"-c:v","copy","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",str(result)],check=True)
+    if result.stat().st_size<50000:raise RuntimeError("Video file too small")
+    (OUT/"render_report.json").write_text(json.dumps({"scenes":len(scenes),"audio_seconds":round(sum(lengths),1),"editorial_status":"UNREVIEWED","images_are_artistic_reconstructions":True},indent=2))
+    print("Generated",result,flush=True)
+
+if __name__=="__main__":main()
