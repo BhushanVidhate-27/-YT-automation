@@ -11,6 +11,7 @@ from pathlib import Path
 import requests
 from PIL import Image, ImageDraw, ImageFont
 import production_standards as standards
+import audio_engine
 
 PALETTE = [(19, 31, 44), (28, 38, 50), (35, 42, 52), (21, 45, 51)]
 ACCENT = (211, 166, 102)
@@ -217,6 +218,64 @@ def hindi_audio(scenes, out_dir):
     if path.stat().st_size < 1000:
         raise RuntimeError("Hindi TTS returned empty audio")
     return path
+
+
+
+def hindi_audio_with_durations(scenes,work_dir,out_dir):
+    """Generate separately timed Hindi phrases and concatenate without guessing length.
+
+    Edge TTS offers no supported request-stitching parameters. Same speaker and
+    settings are used across all segments; timestamps are utterance-level, not
+    word-level alignment.
+    """
+    work_dir=Path(work_dir)
+    out_dir=Path(out_dir)
+    work_dir.mkdir(parents=True,exist_ok=True)
+    out_dir.mkdir(parents=True,exist_ok=True)
+    speaker=os.getenv("HINDI_VOICE","hi-IN-SwaraNeural")
+    speed=os.getenv("HINDI_SPEECH_RATE","+0%")
+    match=re.fullmatch(r"([+-]?)(\\d+)%",speed)
+    if match and int(match.group(2))>20:
+        raise ValueError("Hindi TTS rate must be between -20% and +20%")
+    if not scenes:raise ValueError("No Hindi scenes")
+    files=[];durations=[]
+    for i,scene in enumerate(scenes):
+        dest=work_dir/("audio_hi_%03d.mp3"%i)
+        key=audio_engine.fingerprint(scene,"edge-tts",speaker,{"rate":speed})
+        if not audio_engine.cached_audio(dest,key):
+            # Retry only transient errors; if the unofficial endpoint fails,
+            # fail clearly instead of silently emitting an English-only episode.
+            for attempt in range(3):
+                try:
+                    asyncio.run(_synthesize_hindi(scene,dest))
+                    if dest.stat().st_size<1000:
+                        raise RuntimeError("Empty Hindi narration")
+                    audio_engine.mark_cached(dest,key,"edge-tts",speaker)
+                    break
+                except Exception as error:
+                    if attempt==2:
+                        raise RuntimeError("Hindi TTS failed for scene "+str(i+1)) from error
+                    import time
+                    time.sleep(2**attempt)
+        files.append(dest)
+        durations.append(media_duration(dest))
+        print("Hindi narration",i+1,"/",len(scenes),flush=True)
+    playlist=work_dir/"hindi_concat.txt"
+    playlist.write_text("".join("file '"+file.name+"'\\n" for file in files),
+                        encoding="utf-8")
+    target=out_dir/"narration_hi.mp3"
+    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y",
+        "-f","concat","-safe","0","-i",str(playlist),
+        "-c:a","libmp3lame","-q:a","2",str(target)],
+        check=True,timeout=900)
+    if target.stat().st_size<1000:
+        raise RuntimeError("Hindi combined narration missing")
+    # Make scene durations sum to the actual encoded final track (tiny MP3 padding
+    # differences), without discarding per-scene measured segment proportions.
+    actual=media_duration(target)
+    scale=actual/sum(durations)
+    durations=[seconds*scale for seconds in durations]
+    return target,durations
 
 
 def media_duration(path):
