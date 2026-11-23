@@ -1,6 +1,14 @@
 name: Illustrated history documentary (preview)
 on:
   workflow_dispatch:
+    inputs:
+      renderer:
+        description: 'Video editor (start with ffmpeg, use hyperframes after smoke test)'
+        type: choice
+        options:
+          - ffmpeg
+          - hyperframes
+        default: ffmpeg
 permissions:
   contents: read
 concurrency:
@@ -19,16 +27,23 @@ jobs:
       TARGET_SCENES: '36'
       MAX_IMAGE_REQUESTS: '45'
       PUBLISH: 'false'
+      VIDEO_RENDERER: ${{ inputs.renderer || 'ffmpeg' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Install media dependencies
         run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
       - name: Install Python requirements
         run: pip install -r requirements.txt
+      - name: Verify HyperFrames renderer (when requested)
+        if: ${{ inputs.renderer == 'hyperframes' }}
+        run: npx --yes hyperframes doctor
       - name: Validate scene-planning helpers
         run: python -m unittest discover -s tests -v
       - name: Generate illustrated documentary (preview only)
@@ -44,6 +59,7 @@ jobs:
             output/narration_hi.mp3
             output/character_bible.json
             output/visual_plan.json
+            output/edit_decisions.json
             output/narration.wav
             output/script.json
             output/scene_plan.json
