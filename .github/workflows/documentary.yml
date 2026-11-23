@@ -57,7 +57,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install media dependencies
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-noto-core
       - name: Install Python requirements
         run: pip install -r requirements.txt
       - name: Verify HyperFrames renderer (when requested)
