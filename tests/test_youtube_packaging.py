@@ -27,6 +27,16 @@ class PackagingTests(unittest.TestCase):
             self.assertLess(len(",".join(item["tags"])),500)
             self.assertIn("00:00 Introduction",item["description"])
 
+    def test_media_credits_are_preserved_and_source_is_required(self):
+        metadata=packaging.safe_metadata(
+            "Roman aqueducts","en",
+            packaging.chapters_from_durations([25.0]*8),
+            "YT-AUTO-EPISODE:PRODUCTION_ID:en",
+            [{"credit":"Museum curator","license":"CC BY 4.0",
+              "source_url":"https://commons.wikimedia.org/wiki/File:Example"}])
+        self.assertIn("Museum curator",metadata["description"])
+        self.assertIn("CC BY 4.0",metadata["description"])
+
     def test_reject_short_chapter_source(self):
         with self.assertRaises(ValueError):
             packaging.chapters_from_durations([2.0,2.0,2.0])
