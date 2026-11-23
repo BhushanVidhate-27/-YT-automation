@@ -141,6 +141,11 @@ def clip(src,i,seconds,language="en",edit=None):
     return dest
 
 def render_language(images,durations,voice_path,language,edits):
+    if os.getenv("VIDEO_RENDERER", "ffmpeg").lower()=="hyperframes":
+        import hyperframes_renderer
+        return hyperframes_renderer.render_hyperframes(
+            images,durations,edits,voice_path,OUT/("documentary_"+language+".mp4"),
+            "Historical Documentary",OUT/("hyperframes_"+language))
     clips=[]
     for i,(pic,seconds) in enumerate(zip(images,durations)):
         clips.append(clip(pic,i,seconds,language,edits[i]))
