@@ -32,11 +32,12 @@ jobs:
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
       ENABLE_PRIVATE_UPLOAD: ${{ inputs.upload_private || vars.ENABLE_PRIVATE_UPLOAD || 'false' }}
+      ENABLE_CAPTION_UPLOAD: ${{ vars.ENABLE_CAPTION_UPLOAD || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: pip install google-api-python-client google-auth-oauthlib google-auth-httplib2
+      - run: pip install google-api-python-client google-auth-oauthlib google-auth-httplib2 Pillow
       - name: Process READY episodes from Drive (dry-run unless private uploads enabled)
         run: python youtube_uploader.py
