@@ -186,10 +186,16 @@ def process(service,youtube,folder,manifest_item,manifest,live=False,known=None)
             lang for lang in ("en","hi") if not manifest.get("youtube",{}).get(lang)
         ]}
     youtube_map=manifest.setdefault("youtube",{})
+    caption_on=os.getenv("ENABLE_CAPTION_UPLOAD","false").lower()=="true"
     for lang in ("en","hi"):
-        if youtube_map.get(lang):continue
+        entry=youtube_map.get(lang)
+        if entry and "id" not in entry:
+            raise ValueError("Malformed YouTube upload checkpoint")
+        pack=read_packaging(service,expected,lang,production_id)
         marker="YT-AUTO-EPISODE:"+production_id+":"+lang
-        if marker in (known or {}):
+        if entry:
+            video_id=entry["id"]
+        elif marker in (known or {}):
             video_id=known[marker]
         else:
             with tempfile.TemporaryDirectory() as temp:
@@ -198,14 +204,30 @@ def process(service,youtube,folder,manifest_item,manifest,live=False,known=None)
                 if movie.stat().st_size!=int(expected[movie.name]["size"]):
                     raise RuntimeError("Incomplete Drive download")
                 topic=manifest.get("source",{}).get("research",{}).get("topic","Historical documentary")
-                title=(topic + (" | Hindi Documentary" if lang=="hi" else " | History Documentary"))
-                desc=("An original historical overview. Illustrated depictions are artistic reconstructions. "
-                      "Review before publishing.\n\n"+marker)
-                video_id=upload_private(youtube,movie,title,desc)
-        youtube_map[lang]={"id":video_id,"privacy":"private"}
-        manifest["status"]="PARTIAL"
-        update_manifest(service,manifest_item["id"],manifest)
-        print("Uploaded PRIVATE",lang,video_id,flush=True)
+                title=(pack["title"] if pack else topic+
+                       (" | Hindi Documentary" if lang=="hi" else " | History Documentary"))
+                desc=(pack["description"] if pack else
+                      "Original history overview; artistic reconstruction, review before publishing.\n\n"+marker)
+                video_id=upload_private(youtube,movie,title,desc,metadata=pack)
+        if not entry:
+            entry=youtube_map[lang]={"id":video_id,"privacy":"private"}
+            manifest["status"]="PARTIAL"
+            update_manifest(service,manifest_item["id"],manifest)
+            print("Uploaded PRIVATE",lang,video_id,flush=True)
+
+        # Persist each API effect independently: retry must NEVER re-upload MP4.
+        if pack and not entry.get("thumbnail_set"):
+            if not upload_thumbnail(youtube,service,expected,lang,video_id):
+                raise RuntimeError("Packaged thumbnail is missing")
+            entry["thumbnail_set"]=True
+            update_manifest(service,manifest_item["id"],manifest)
+            print("Applied custom thumbnail",lang,flush=True)
+        if caption_on and not entry.get("caption_uploaded"):
+            caption_id=upload_caption(youtube,service,expected,lang,video_id)
+            entry["caption_uploaded"]=True
+            entry["caption_id"]=caption_id
+            update_manifest(service,manifest_item["id"],manifest)
+            print("Uploaded draft caption track",lang,flush=True)
     # Confirm both IDs still exist and are PRIVATE before marking delivery complete.
     ids=[youtube_map[lang]["id"] for lang in ("en","hi")]
     data=youtube.videos().list(part="status",id=",".join(ids)).execute()
