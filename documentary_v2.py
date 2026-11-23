@@ -44,6 +44,9 @@ def script(topic):
         if cached.exists(): data=json.loads(cached.read_text())
         else:
             prompt=("Write part "+str(i+1)+" of five consecutive parts of an ORIGINAL accurate history documentary about "+topic+". Return JSON with ONLY the narration string: {\"narration\":\"...\"}. Write 240-290 words of engaging spoken prose. No headings, false quotations, unsupported precise figures or copied scripts. Continue chronologically, avoiding repeats. Prior ending: "+(sections[-1][-450:] if sections else "Start with an intriguing historically grounded introduction."))
+            if i==0:
+                prompt += " Open with a factual 2-3 second narrative hook, not an invented claim."
+            prompt += " ORIGINAL RESEARCH AND STYLE STANDARD: " + standards.director_rules()
             data=llm(prompt)
             if len(data.get("narration","").split())<145: raise ValueError("Script part too short")
             cached.write_text(json.dumps(data))
