@@ -35,7 +35,7 @@ def composition_html(images, durations, edits, title="Historical Documentary", f
         ".scene{position:absolute;inset:0;overflow:hidden}",
         ".art{position:absolute;inset:-7%;width:114%;height:114%;object-fit:cover;transform-origin:center}",
         ".shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(4,14,23,.70),transparent 44%)}",
-        ".tag{position:absolute;top:61%;left:12%;right:27%;font-size:%dpx;padding:14px 18px;letter-spacing:.02em;" % max(24,round(height*.034)),
+        ".tag{position:absolute;top:61%%;left:12%%;right:27%%;font-size:%dpx;padding:14px 18px;letter-spacing:.02em;" % max(24,round(height*.034)),
         "background:rgba(10,22,30,.84);border-radius:10px;color:#f2dbad;text-shadow:0 2px 8px #07131c}",
         ".rule{position:absolute;top:74%;left:12%;width:12%;height:3px;background:#c2a16c}",
         "@keyframes push_in{from{transform:scale(1)}to{transform:scale(1.105)}}",
