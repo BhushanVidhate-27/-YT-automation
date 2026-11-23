@@ -33,6 +33,8 @@ jobs:
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
       ENABLE_PRIVATE_UPLOAD: ${{ inputs.upload_private || vars.ENABLE_PRIVATE_UPLOAD || 'false' }}
       ENABLE_CAPTION_UPLOAD: ${{ vars.ENABLE_CAPTION_UPLOAD || 'false' }}
+      YOUTUBE_PLAYLIST_EN: ${{ vars.YOUTUBE_PLAYLIST_EN || '' }}
+      YOUTUBE_PLAYLIST_HI: ${{ vars.YOUTUBE_PLAYLIST_HI || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
