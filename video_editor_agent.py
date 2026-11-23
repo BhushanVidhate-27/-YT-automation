@@ -4,6 +4,7 @@ The model selects shot treatment; it never executes shell commands.
 """
 import json
 from pathlib import Path
+import production_standards as standards
 
 SHOT_TYPES = {"illustration", "timeline", "map", "chapter", "detail"}
 CAMERA_TYPES = {"push_in", "pull_out", "pan_left", "pan_right", "hold"}
@@ -71,6 +72,7 @@ def plan_edit(topic, scenes, visuals, ask, out_dir):
             })
         prompt = (
             "Act as a documentary video editor and animation director. "
+            + standards.director_rules() + " "
             "You control ONLY declarative metadata, not rendering code. "
             "Select visually motivated camera direction, shot type and overlays for six "
             "consecutive scenes in an educational documentary on " + topic + ". "
@@ -96,7 +98,7 @@ def plan_edit(topic, scenes, visuals, ask, out_dir):
     return collected
 
 
-def camera_filter(camera, frame_count):
+def camera_filter(camera, frame_count, fps=20, size=(1280,720)):
     """Produce zoompan args from trusted enum; avoid user/model expression injection."""
     frames = max(1, int(frame_count))
     options = {
@@ -107,7 +109,8 @@ def camera_filter(camera, frame_count):
         "hold": ("1.0", "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"),
     }
     z, x, y = options.get(camera, options["push_in"])
-    return "zoompan=z='" + z + "':x='" + x + "':y='" + y + "':d=1:s=1280x720:fps=20"
+    return ("zoompan=z='" + z + "':x='" + x + "':y='" + y + "':d=1:s="
+            + str(size[0])+"x"+str(size[1])+":fps="+str(fps))
 
 
 def overlay_image(path, shot, output):
