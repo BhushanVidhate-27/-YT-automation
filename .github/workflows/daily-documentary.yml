@@ -18,6 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   produce:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.ENABLE_DAILY_PRODUCTION == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
