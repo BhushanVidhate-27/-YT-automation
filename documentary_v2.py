@@ -190,7 +190,9 @@ def clip(src,i,seconds,language="en",edit=None):
     source_with_label=editor.overlay_image(prepared,edit,decorated)
     frames=max(1,round(seconds*fps))
     vf=editor.camera_filter(edit.get("camera","push_in"),frames,
-                           fps=fps,size=(width,height))+",format=yuv420p"
+                           fps=fps,size=(width,height))+(
+        ",scale=in_range=full:out_range=limited,format=yuv420p,"
+        "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709")
     cfg_name="delivery" if width>=1920 else "draft"
     cmd=["ffmpeg","-hide_banner","-loglevel","error","-y",
          "-loop","1","-framerate",str(fps),"-i",str(source_with_label),

@@ -58,6 +58,7 @@ def export_video_args(fps=24,quality="draft"):
             "-crf","23" if quality=="draft" else "20",
             "-g",str(max(1,fps//2)),"-bf","2","-flags","+cgop",
             "-pix_fmt","yuv420p",
+            "-color_range","tv",
             "-colorspace","bt709","-color_primaries","bt709",
             "-color_trc","bt709"]
 

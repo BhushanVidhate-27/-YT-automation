@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'hyperframes_renderer.py'
+      - 'production_preflight.py'
+      - 'tests/test_overnight_readiness.py'
       - '.github/workflows/hyperframes-smoke.yml'
 permissions:
   contents: read
@@ -47,7 +49,7 @@ jobs:
       - name: Lint HyperFrames HTML
         run: npx --yes hyperframes lint ./hf-smoke/composition
       - name: Render HyperFrames actual MP4
-        run: npx --yes hyperframes render ./hf-smoke/composition --fps 20 --output "$GITHUB_WORKSPACE/hf-smoke/video.mp4"
+        run: npx --yes hyperframes render ./hf-smoke/composition --fps 24 --output "$GITHUB_WORKSPACE/hf-smoke/video.mp4"
       - name: Validate output duration
         run: |
           test -s hf-smoke/video.mp4

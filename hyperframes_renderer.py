@@ -111,7 +111,10 @@ def render_hyperframes(images, durations, edits, narration_path, output_path, ti
     ffmpeg=["ffmpeg","-hide_banner","-loglevel","error","-y",
             "-i",str(raw),"-i",str(narration_path),
             "-map","0:v:0","-map","1:a:0",
-            "-vf","scale=%d:%d:flags=lanczos,setsar=1,format=yuv420p" % (cfg["width"],cfg["height"]),
+            "-vf",("scale=%d:%d:flags=lanczos:in_range=auto:out_range=limited,"
+                   "setsar=1,format=yuv420p,"
+                   "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709")
+                   % (cfg["width"],cfg["height"]),
             "-r",str(cfg["fps"])]
     ffmpeg+=profiles.export_video_args(
         cfg["fps"],"delivery" if cfg["width"]>=1920 else "draft")
