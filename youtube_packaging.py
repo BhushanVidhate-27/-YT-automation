@@ -80,7 +80,7 @@ def timestamp(seconds):
     return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
-def description(topic,lang,chapters,marker):
+def description(topic,lang,chapters,marker,credits=None):
     subject=clean(topic,115)
     summary=(f"Explore {subject} through an original illustrated historical documentary. "
              "Discover the background, major developments and consequences."
@@ -92,14 +92,24 @@ def description(topic,lang,chapters,marker):
           "This video uses stylized illustrations, narration and editorial reconstructions. "
           "It is not original archival footage.\n"
           +FOOTER+"\n\n#History #Documentary #Education\n\n"+marker)
+    if credits:
+        rows=[]
+        for item in credits:
+            attribution=clean(item.get("credit","Media contributor"),100)
+            license_name=clean(item.get("license","License needs review"),75)
+            url=str(item.get("source_url",""))
+            if not url.startswith("https://"):
+                raise ValueError("Media attribution lacks a source URL")
+            rows.append(attribution+" ("+license_name+"): "+url)
+        text+="\\n\\nMedia credits (review license terms):\\n"+"\\n".join(rows)
     if len(text.encode("utf-8"))>4500:
-        raise ValueError("YouTube description exceeds safe byte budget")
+        raise ValueError("YouTube description exceeds safe byte budget, including image attributions")
     return text
 
 
-def safe_metadata(topic,lang,chapters,marker):
+def safe_metadata(topic,lang,chapters,marker,credits=None):
     variants=titles(topic,lang)
-    desc=description(topic,lang,chapters,marker)
+    desc=description(topic,lang,chapters,marker,credits)
     subject=_short_topic(topic)
     tags=list(dict.fromkeys([clean(x,60) for x in [
         subject,"history", "history documentary", "historical overview",
@@ -177,14 +187,14 @@ def render_thumbnail(source,destination,topic,variant=0):
     return destination
 
 
-def create_pack(topic,images,english_durations,hindi_durations,out):
+def create_pack(topic,images,english_durations,hindi_durations,out,credits=None):
     """Called after script, imagery, actual per-language narration durations."""
     if not images:raise ValueError("Packaging requires source illustrations")
     out=Path(out)
     packages={}
     for lang,durations in [("en",english_durations),("hi",hindi_durations)]:
         chapters=chapters_from_durations(durations)
-        payload=safe_metadata(topic,lang,chapters,"YT-AUTO-EPISODE:PRODUCTION_ID:"+lang)
+        payload=safe_metadata(topic,lang,chapters,"YT-AUTO-EPISODE:PRODUCTION_ID:"+lang,credits)
         payload["marker_template"]=True
         payload["thumbnail_variants"]=[]
         for variant in range(3):
