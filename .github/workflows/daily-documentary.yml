@@ -56,6 +56,11 @@ jobs:
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      AUDIO_MASTERING: ${{ vars.AUDIO_MASTERING || 'true' }}
+      ENGLISH_TTS_SPEED: '1.0'
+      ENGLISH_VOICE: 'af_heart'
+      LICENSED_MUSIC_FILE: ${{ vars.LICENSED_MUSIC_FILE || '' }}
+      MUSIC_LICENSE_CONFIRMED: ${{ vars.MUSIC_LICENSE_CONFIRMED || 'false' }}
       PUBLISH: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -66,6 +71,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Restore Kokoro / Hugging Face model downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/torch
+          key: kokoro-model-weights-${{ runner.os }}-py311-v1
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-noto-core
       - run: pip install -r requirements.txt yt-dlp
       - name: Check required configuration
@@ -105,6 +117,10 @@ jobs:
             output/shot_plan_hi.json
             output/media_credits.json
             output/quality_report.json
+            output/script_audit.json
+            output/narration_plan_en.json
+            output/narration_plan_hi.json
+            output/audio_master_report.json
             output/captions_en.srt
             output/captions_hi.srt
           if-no-files-found: warn
