@@ -69,8 +69,12 @@ def create_folder(service, parent, name):
 def upload_file(service, folder_id, source, name=None):
     path = Path(source)
     name = name or path.name
-    if not path.exists() or not path.is_file() or path.stat().st_size < 100:
+    if not path.exists() or not path.is_file() or path.stat().st_size == 0:
         raise RuntimeError("Missing or empty production artifact: " + str(path))
+    if path.suffix==".mp4" and path.stat().st_size<50000:
+        raise RuntimeError("Video is unexpectedly small: "+str(path))
+    if path.suffix==".json":
+        json.loads(path.read_text(encoding="utf-8"))
     matches = list_children(service, folder_id, name)
     if matches:
         # Retry after an interrupted upload: reuse only a fully sized existing file.
