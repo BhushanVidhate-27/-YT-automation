@@ -101,7 +101,7 @@ def description(topic,lang,chapters,marker,credits=None):
             if not url.startswith("https://"):
                 raise ValueError("Media attribution lacks a source URL")
             rows.append(attribution+" ("+license_name+"): "+url)
-        text+="\\n\\nMedia credits (review license terms):\\n"+"\\n".join(rows)
+        text+="\n\nMedia credits (review license terms):\n"+"\n".join(rows)
     if len(text.encode("utf-8"))>4500:
         raise ValueError("YouTube description exceeds safe byte budget, including image attributions")
     return text
