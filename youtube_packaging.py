@@ -127,23 +127,27 @@ def safe_metadata(topic,lang,chapters,marker,credits=None):
             "thumbnail_reviewed":False}
 
 
-def _font(size):
-    for name in ("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
-                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-                 "/System/Library/Fonts/Supplemental/Arial Bold.ttf"):
+def _font(size,lang="en"):
+    normal=["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf"]
+    hindi=list(Path("/usr/share/fonts/truetype/noto").glob("*Devanagari*Bold*.ttf"))
+    hindi+=list(Path("/usr/share/fonts/truetype/noto").glob("*Devanagari*Regular*.ttf"))
+    choices=([str(x) for x in hindi]+normal if lang=="hi" else normal)
+    for name in choices:
         try:return ImageFont.truetype(name,size)
         except OSError:continue
     return ImageFont.load_default()
 
 
-def _thumb_label(topic,variant):
+def _thumb_label(topic,variant,lang="en"):
+    if lang=="hi":
+        return ["इतिहास की कहानी","क्या हुआ?","अतीत को समझें"][variant]
     words=_short_topic(topic).split()
-    if variant==0: return " ".join(words[:4]).upper()
-    if variant==1:return "HISTORY REVEALED"
-    return "WHAT CHANGED?"
+    if variant==0:return " ".join(words[:4]).upper()
+    if variant==1:return "THE REAL STORY"
+    return "WHAT HAPPENED?"
 
-
-def render_thumbnail(source,destination,topic,variant=0):
+def render_thumbnail(source,destination,topic,variant=0,lang='en'):
     """2-4 word hook at left; never add text to bottom-right timestamp area."""
     source=Path(source);destination=Path(destination)
     with Image.open(source) as pic:
@@ -156,13 +160,11 @@ def render_thumbnail(source,destination,topic,variant=0):
         overlay.line((i,0,i,1080),fill=(5,14,24,opacity))
     result=Image.alpha_composite(background.convert("RGBA"),layer)
     draw=ImageDraw.Draw(result)
-    label=_thumb_label(topic,variant)
-    if variant==1:label="THE REAL STORY"
-    if variant==2:label="WHAT HAPPENED?"
-    font=_font(112)
+    label=_thumb_label(topic,variant,lang)
+    font=_font(112,lang)
     # Keep text to top/middle-left and well away from bottom-right badge.
     while draw.textbbox((0,0),label,font=font)[2]>800 and getattr(font,"size",18)>40:
-        font=_font(font.size-4)
+        font=_font(font.size-4,lang)
     # Separate into no more than 2 words per line, up to 3 lines.
     parts=label.split()
     lines=[" ".join(parts[i:i+2]) for i in range(0,len(parts),2)][:3]
@@ -200,7 +202,7 @@ def create_pack(topic,images,english_durations,hindi_durations,out,credits=None)
         for variant in range(3):
             image=images[min(len(images)-1,round(variant*(len(images)-1)/2))]
             path=out/f"thumbnail_{lang}_{variant+1}.jpg"
-            render_thumbnail(image,path,topic,variant)
+            render_thumbnail(image,path,topic,variant,lang)
             payload["thumbnail_variants"].append(path.name)
         path=out/f"packaging_{lang}.json"
         path.write_text(json.dumps(payload,indent=2,ensure_ascii=False),encoding="utf-8")
