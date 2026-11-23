@@ -78,7 +78,8 @@ def upload_file(service, folder_id, source, name=None):
         if len(matches)==1 and len(matching)==1:
             return {"name":name,"drive_id":matching[0]["id"],"size":path.stat().st_size}
         raise RuntimeError("Existing Drive artifact has different size or duplicates: "+name)
-    mime = "video/mp4" if path.suffix == ".mp4" else "application/json"
+    mime = ("video/mp4" if path.suffix == ".mp4"
+            else "text/plain" if path.suffix == ".srt" else "application/json")
     response = service.files().create(
         body={"name":name,"parents":[folder_id]},
         media_body=MediaFileUpload(str(path), mimetype=mime, resumable=True),
@@ -101,7 +102,8 @@ def upload_ready(output, production_id, source_info=None):
     if manifests:
         return {"folder_id":folder_id,"already_ready":True}
     required = ["documentary_en.mp4","documentary_hi.mp4","script.json",
-                "render_report.json","scene_plan.json"]
+                "render_report.json","scene_plan.json","quality_report.json",
+                "captions_en.srt","captions_hi.srt","media_credits.json"]
     for fname in required:
         if not (output/fname).exists():
             raise RuntimeError("Episode is incomplete: missing " + fname)
