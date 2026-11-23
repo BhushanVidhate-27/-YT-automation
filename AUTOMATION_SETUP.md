@@ -1,0 +1,53 @@
+# Daily history documentary automation
+
+The producer and uploader are independent GitHub Actions workflows:
+
+1. `.github/workflows/daily-documentary.yml`: scheduled **01:00 IST** (19:30 UTC previous day) if `ENABLE_DAILY_PRODUCTION=true`. Finds an unused history video; tries publicly available captions; asks Mercury for an **independent** angle; generates an original bilingual documentary with Cloudflare and FFmpeg/HyperFrames; uploads deliverables to Drive.
+2. `.github/workflows/drive-to-youtube.yml`: starts on successful producer completion and retries on schedule at 05:30 IST. Scans Drive episode folders containing `READY.json`. Defaults to **dry run**; after explicitly enabling private upload, uploads both languages as **PRIVATE**, records IDs in manifest, and searches recent YouTube uploads to minimize duplicates after a crash.
+
+## Required GitHub repository Secrets
+
+Already likely present from the previous prototype:
+- `MODEL_BASE_URL`, `MODEL_API_KEY`, `MODEL_NAME` (Mercury 2.5 or another OpenAI-compatible JSON text model)
+- `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`
+- `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`
+
+New Drive authorization secrets:
+- `GOOGLE_CLIENT_ID` — OAuth desktop client ID (may match YouTube client if scopes and consent are properly configured)
+- `GOOGLE_CLIENT_SECRET` — corresponding OAuth client secret
+- `GOOGLE_DRIVE_REFRESH_TOKEN` — **new refresh token** obtained with user consent for Google Drive API scope `https://www.googleapis.com/auth/drive`
+
+Required GitHub Actions **Variable**:
+- `GOOGLE_DRIVE_FOLDER_ID` — ID of a folder owned by that authorized Google account. Enable the Google Drive API in the Google Cloud project.
+
+Optional GitHub Actions **Variables** (safe defaults are false):
+- `ENABLE_DAILY_PRODUCTION=true` — enables the 01:00 IST cron job. Keep false until Drive and YouTube permissions work.
+- `ENABLE_PRIVATE_UPLOAD=true` — permits automatic **private-only** YouTube uploads. Keep false until tested.
+
+YouTube OAuth refresh token must have consent to both `youtube.readonly` and `youtube.upload`. Refresh tokens cannot silently acquire new scopes. Obtain a new token with the necessary permissions if your existing refresh token only grants `youtube.upload`. With OAuth apps in **Testing** and external users, refresh tokens can expire in ~7 days. Obtain the correct scopes using the Google Cloud console and consent flow; do not paste secrets in GitHub issues or chat.
+
+## Safety and current limitations
+
+- No public publication is implemented. Uploads remain private. Historical content, video rights, licensed imagery and accuracy must be reviewed before public release.
+- Video transcripts are **background research only**: use distinct original narrative structure and commentary, not reused narration or close paraphrasing. The job can use title/description when no caption file is available. `yt-dlp` caption fetching can fail or be restricted.
+- Research currently **does not independently check cited historical claims**; editorial output is UNREVIEWED. Do not assume LLM-generated accuracy.
+- Drive `READY.json` is uploaded last, after verifying Drive file sizes. It is not a guarantee that uploaded historical claims or visuals are publishable.
+- Episode folders are keyed by unique GitHub run ID and attempt. Used source IDs are recovered from Drive manifests. If the upload to Drive fails before READY, that run may select the same source again; partial folders may remain for manual cleanup.
+- The uploader is idempotent for normal retries using Drive manifest YouTube IDs and recovery markers in the most recent ~250 channel uploads; very old uploads beyond that window cannot be fully deduplicated automatically.
+- YouTube uploads consume API quota. Two uploads daily may be subject to service limits and unverified-project restrictions; these workflows do not bypass them.
+- The video render may take longer than the schedule buffer; use the workflow run status to monitor. Scheduled GitHub workflows can run late.
+- Video render remains 720p, with English Kokoro, Hindi Edge TTS and approximate Hindi scene alignment. HyperFrames remains selectable, FFmpeg default.
+- `workflow_run` triggers after production completes; Drive folders themselves don't invoke a webhook. The uploader cron is a recovery mechanism.
+- If daily production lacks configuration, the job is skipped. An on-demand manual run will validate missing configuration and fail with an explanatory error.
+
+## Safe launch sequence
+
+1. Verify `Documentary Python checks` and `HyperFrames 5-second smoke test` succeed.
+2. Create a Drive folder and authorize Drive OAuth; add the new secrets and folder variable.
+3. Reauthorize YouTube with the two scopes as needed.
+4. Manually run **Daily documentary production to Drive**, selecting `ffmpeg` initially.
+5. Inspect both videos and metadata on Drive. Use **Google Drive to YouTube uploader** in dry-run mode first.
+6. Set `ENABLE_PRIVATE_UPLOAD=true`; run uploader and verify both YouTube videos are PRIVATE and the Drive manifest contains IDs.
+7. After validation, set `ENABLE_DAILY_PRODUCTION=true`.
+
+To deliver at exactly 06:00 IST, introduce a separate approved scheduling/publication stage after editorial review; current pipeline intentionally does not auto-publicize unreviewed videos.
