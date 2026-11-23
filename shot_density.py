@@ -1,46 +1,82 @@
-"""Narration-aligned visual beats without spending 3x more image quota.
+"""Narration-aligned edit schedule and reusable source-frame policy.
 
-Every source artwork can yield several short editorial shots with distinct
-crop/camera treatment. These are camera edits, not newly generated illustrations.
+A source illustration can be reused as multiple differently framed *shots*,
+not distinct AI frames. Visual variation and original image count are reported
+separately to avoid misrepresenting a slideshow as native animation.
 """
 import json
 import math
 import os
 from pathlib import Path
 
-CAMERAS=("push_in","pan_right","pull_out","pan_left","hold")
+import production_standards as standards
+
+CAMERAS=standards.CAMERAS
 
 
-def expand_shots(images,durations,edits,max_shot_seconds=8.0,min_shot_seconds=3.0):
+def _cameras(scene,beat,last_camera):
+    """Cycle trusted moves; no two consecutive cuts have the same camera."""
+    preferred=CAMERAS[(scene+beat)%len(CAMERAS)]
+    if preferred==last_camera:
+        preferred=CAMERAS[(scene+beat+1)%len(CAMERAS)]
+    return preferred
+
+
+def _cut_count(seconds,ideal,max_length,min_length):
+    """Choose a cut count nearest the target length without clips < min length."""
+    if seconds<=min_length:
+        return 1  # preserve short spoken hooks
+    upper=max(1,math.floor(seconds/min_length))
+    lower=max(1,math.ceil(seconds/max_length))
+    if lower>upper:
+        # Tiny final remainder can occur near a boundary: prefer no >max shots.
+        return lower
+    desired=max(1,round(seconds/ideal))
+    return max(lower,min(upper,desired))
+
+
+def expand_shots(images,durations,edits,max_shot_seconds=None,min_shot_seconds=None):
+    cfg=standards.policy()
+    maximum=cfg["max_shot_seconds"] if max_shot_seconds is None else float(max_shot_seconds)
+    minimum=cfg["min_shot_seconds"] if min_shot_seconds is None else float(min_shot_seconds)
+    # Minimum cuts per minute is enforceable even if max_shot_seconds is relaxed.
+    strict_max=min(maximum,60.0/cfg["min_shots_per_minute"])
+    ideal=60.0/cfg["target_shots_per_minute"]
     if not (len(images)==len(durations)==len(edits)):
         raise ValueError("Images, durations and edits must align")
-    pictures=[];lengths=[];shots=[]
+    if not images:raise ValueError("No source illustrations")
+    pictures=[];lengths=[];shots=[];last_camera=None
     for scene,(image,seconds,edit) in enumerate(zip(images,durations,edits)):
         seconds=float(seconds)
         if seconds<=0:raise ValueError("Scene duration must be positive")
-        cuts=max(1,math.ceil(seconds/max_shot_seconds))
-        # Do not create unnaturally brief cuts.
-        cuts=min(cuts,max(1,int(seconds/min_shot_seconds)))
+        cuts=_cut_count(seconds,ideal,strict_max,minimum)
         for j in range(cuts):
             pictures.append(image)
             lengths.append(seconds/cuts)
-            camera=CAMERAS[(scene+j)%len(CAMERAS)]
+            camera=_cameras(scene,j,last_camera)
+            last_camera=camera
             shot=dict(edit)
             shot["camera"]=camera
             shot["source_scene"]=scene
             shot["beat"]=j
+            shot["source_asset"]=str(image)
             shot["shot_type"]=edit.get("shot_type","illustration")
-            # Title overlay once per narration segment, not every few seconds.
-            if j:shot["overlay_type"]="none";shot["overlay_text"]=""
+            if j:
+                shot["overlay_type"]="none"
+                shot["overlay_text"]=""
             shots.append(shot)
+    standards.validate_timeline(lengths,shots)
     return pictures,lengths,shots
 
 
 def write_plan(out,language,images,durations,edits):
+    """Save ACTUAL rendered shot list; never expand an already expanded timeline."""
+    if not (len(images)==len(durations)==len(edits)):
+        raise ValueError("Shot-plan arrays differ")
+    stats=standards.validate_timeline(durations,edits)
     path=Path(out)/("shot_plan_"+language+".json")
-    _,lengths,shots=expand_shots(images,durations,edits,
-        max_shot_seconds=float(os.getenv("MAX_SHOT_SECONDS","8")))
-    path.write_text(json.dumps({"language":language,"shot_count":len(shots),
-        "mean_shot_seconds":round(sum(lengths)/max(1,len(shots)),2),
-        "shots":shots},indent=2,ensure_ascii=False))
-    return len(shots)
+    path.write_text(json.dumps({"language":language,**stats,
+        "mean_shot_seconds":round(sum(durations)/len(durations),2),
+        "unique_source_images":len({str(p) for p in images}),
+        "shots":edits},indent=2,ensure_ascii=False))
+    return stats["shots"]
