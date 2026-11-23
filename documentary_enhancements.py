@@ -1,0 +1,215 @@
+"""Prompt, quota fallback, Hindi translation and bilingual narration helpers."""
+import asyncio
+import json
+import math
+import os
+import random
+import re
+import subprocess
+from pathlib import Path
+
+import requests
+from PIL import Image, ImageDraw, ImageFont
+
+PALETTE = [(19, 31, 44), (28, 38, 50), (35, 42, 52), (21, 45, 51)]
+ACCENT = (211, 166, 102)
+STYLE = (
+    "2D animated-history documentary storybook frame, carefully illustrated environment, "
+    "expressive clean ink outlines, layered watercolor and flat cel shading, consistent "
+    "limited palette of ochre, midnight teal, rust red and parchment gold, natural cinematic "
+    "lighting, realistic historical props, visually readable composition, wide establishing shot, "
+    "16:9 landscape, no writing, no lettering, no watermark, not a photograph, not 3D. "
+)
+
+
+def master_profile(topic, ask, out_dir):
+    """Persist a text-only character bible, not imaginary model memory."""
+    path = Path(out_dir) / "character_bible.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    prompt = (
+        "Design one recurring 2D illustrated guide suitable for a history documentary about "
+        + topic + ". This is a symbolic narrator, not a fabricated depiction of a named historical person. "
+        "Specify age range, distinctive face shape, consistent hair, one historically neutral outfit, "
+        "three recognizable colors, and visual style. Keep the character respectful and context appropriate. "
+        'Return JSON only: {"name":"Guide","visual_description":"...","style_rules":"..."}'
+    )
+    data = ask(prompt)
+    if not isinstance(data, dict) or len(data.get("visual_description", "")) < 30:
+        raise ValueError("Invalid character bible")
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return data
+
+
+def plan_visuals(topic, scenes, character, ask, out_dir):
+    """Ask Mercury for actual cinematography prompts in small batches."""
+    dest = Path(out_dir) / "visual_plan.json"
+    if dest.exists():
+        result = json.loads(dest.read_text(encoding="utf-8"))
+        if len(result) == len(scenes):
+            return result
+    visuals = []
+    for start in range(0, len(scenes), 5):
+        batch = scenes[start:start + 5]
+        numbered = [{"index": start + i, "narration": s[:500]} for i, s in enumerate(batch)]
+        prompt = (
+            "You are an experienced storyboard artist for an ORIGINAL hand-illustrated 2D history video. "
+            "Topic: " + topic + ". Use visual storytelling rather than generic background imagery. "
+            "For EVERY numbered narration segment, create a highly specific image prompt that depicts "
+            "one visible historical action with an identifiable subject, correct-era location, "
+            "foreground, middle ground, background, shot scale, framing, atmosphere, and lighting. "
+            "Vary scenes between wide views, medium character scenes, and close-ups of meaningful objects. "
+            "Avoid anachronisms, invented exact faces of named people, fake documents, text inside the image, "
+            "modern gadgets and inaccurate national flags. No copyrighted visual imitation. "
+            "Include this recurring symbolic guide only where helpful, in at most one scene per five: "
+            + character["visual_description"] + ". Style: " + STYLE
+            + ' Return JSON: {"scenes":[{"index":0,"prompt":"...","visual_kind":"environment"}]}. '
+            "The scenes array must match every index exactly. Input: " + json.dumps(numbered, ensure_ascii=False)
+        )
+        data = ask(prompt)
+        by_index = {int(v["index"]): v for v in data.get("scenes", []) if isinstance(v, dict) and "index" in v}
+        for offset, narration in enumerate(batch):
+            idx = start + offset
+            entry = by_index.get(idx, {})
+            p = str(entry.get("prompt", "")).strip()
+            if len(p) < 35:
+                p = f"Historical context: {topic}. Illustrate the following distinct moment: {narration[:350]}"
+            visuals.append({
+                "index": idx + 1,
+                "narration": narration,
+                "image_prompt": (STYLE + p)[:1900],
+                "visual_kind": str(entry.get("visual_kind", "illustration")),
+            })
+    dest.write_text(json.dumps(visuals, ensure_ascii=False, indent=2), encoding="utf-8")
+    return visuals
+
+
+def is_quota_response(response):
+    """Only use fallback for quota/rate limits, not invalid authentication."""
+    status = getattr(response, "status_code", 0)
+    if status == 429:
+        return True
+    if status not in (400, 402, 403):
+        return False
+    try:
+        details = json.dumps(response.json()).lower()
+    except (ValueError, AttributeError):
+        details = getattr(response, "text", "").lower()
+    return any(word in details for word in ("quota", "neurons", "daily limit", "rate limit", "insufficient credits", "exceeded"))
+
+
+def _font(size):
+    for name in [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+    ]:
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def _wrap(text, width=38, max_lines=5):
+    words = re.sub(r"\s+", " ", text).split()
+    lines = []
+    for word in words:
+        if lines and len(lines[-1] + " " + word) <= width:
+            lines[-1] += " " + word
+        else:
+            lines.append(word)
+        if len(lines) > max_lines:
+            return lines[:max_lines]
+    return lines
+
+
+def local_fallback_card(topic, narration, index, destination):
+    """Honest attractive 2D motion-card fallback, NOT AI-generated video."""
+    randomizer = random.Random(index * 1907)
+    w, h = 1280, 720
+    im = Image.new("RGB", (w, h), PALETTE[index % len(PALETTE)])
+    d = ImageDraw.Draw(im, "RGBA")
+    for layer in range(12):
+        x = randomizer.randint(-150, 1200)
+        y = randomizer.randint(210, 680)
+        rw = randomizer.randint(170, 540)
+        color = (98 + layer * 4, 91 + layer * 3, 70 + layer * 2, 35)
+        d.ellipse((x, y, x + rw, y + rw // 3), fill=color)
+    # Subtle map/chart motif, with an illustrated parchment window and travel path.
+    d.rounded_rectangle((70, 105, 1210, 625), radius=26, fill=(238, 221, 183, 239))
+    d.rounded_rectangle((89, 125, 1191, 605), radius=20, fill=(34, 49, 58, 255))
+    points = [(160 + j * 185, 478 - int(50 * math.sin((index + j) * 0.9))) for j in range(6)]
+    d.line(points, fill=ACCENT + (180,), width=7, joint="curve")
+    for x, y in points:
+        d.ellipse((x - 9, y - 9, x + 9, y + 9), fill=ACCENT + (255,))
+    d.text((150, 165), topic[:60].upper(), font=_font(29), fill=ACCENT)
+    d.line((150, 220, 1100, 220), fill=ACCENT + (130,), width=2)
+    for i, line in enumerate(_wrap(narration, 52, 4)):
+        d.text((150, 270 + i * 46), line, font=_font(29), fill=(235, 227, 210))
+    d.text((150, 560), "ILLUSTRATED HISTORY  /  SCENE %02d" % (index + 1),
+           font=_font(20), fill=(191, 187, 176))
+    Path(destination).parent.mkdir(parents=True, exist_ok=True)
+    im.save(destination, quality=91)
+    return Path(destination)
+
+
+def translate_scenes(scenes, ask, out_dir):
+    """Translate small batches preserving indexing, avoiding a massive gateway request."""
+    dest = Path(out_dir) / "hindi_scenes.json"
+    if dest.exists():
+        data = json.loads(dest.read_text(encoding="utf-8"))
+        if len(data) == len(scenes):
+            return data
+    translated = []
+    for start in range(0, len(scenes), 4):
+        batch = scenes[start:start + 4]
+        items = [{"index": start + i, "text": text} for i, text in enumerate(batch)]
+        prompt = (
+            "Translate each English documentary narration into natural spoken Hindi in Devanagari. "
+            "Keep historical facts, names and nuance exactly the same. No new claims, no headings, "
+            "no explanations. Return JSON with one item for each original index: "
+            '{"items":[{"index":0,"hindi":"..."}]}. Source: '
+            + json.dumps(items, ensure_ascii=False)
+        )
+        data = ask(prompt)
+        by_idx = {int(v["index"]): v["hindi"] for v in data.get("items", [])
+                  if isinstance(v, dict) and "index" in v and "hindi" in v}
+        for i in range(len(batch)):
+            value = str(by_idx.get(start + i, "")).strip()
+            if len(value) < 15 or not re.search("[\u0900-\u097f]", value):
+                raise ValueError("Missing or invalid Hindi translation for scene " + str(start + i))
+            translated.append(value)
+    dest.write_text(json.dumps(translated, ensure_ascii=False, indent=2), encoding="utf-8")
+    return translated
+
+
+async def _synthesize_hindi(text, filename):
+    import edge_tts
+    synth = edge_tts.Communicate(text, voice=os.getenv("HINDI_VOICE", "hi-IN-SwaraNeural"),
+                                 rate=os.getenv("HINDI_SPEECH_RATE", "+0%"))
+    await synth.save(str(filename))
+
+
+def hindi_audio(scenes, out_dir):
+    """Edge TTS is an online, unofficial dependency. Failure is explicit."""
+    path = Path(out_dir) / "narration_hi.mp3"
+    if not path.exists() or path.stat().st_size < 1000:
+        asyncio.run(_synthesize_hindi(" ".join(scenes), path))
+    if path.stat().st_size < 1000:
+        raise RuntimeError("Hindi TTS returned empty audio")
+    return path
+
+
+def media_duration(path):
+    res = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+        capture_output=True, text=True, check=True)
+    return float(res.stdout.strip())
+
+
+def allocate_durations(texts, duration):
+    """Approximate Hindi scene timing when word alignment is unavailable."""
+    weights = [max(1, len(text)) for text in texts]
+    total = sum(weights)
+    return [duration * x / total for x in weights]
