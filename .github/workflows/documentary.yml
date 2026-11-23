@@ -61,6 +61,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Restore Kokoro / Hugging Face model downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/torch
+          key: kokoro-model-weights-${{ runner.os }}-py311-v1
       - name: Install media dependencies
         run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-noto-core
       - name: Install Python requirements
