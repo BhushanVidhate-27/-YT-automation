@@ -1,0 +1,138 @@
+"""Idempotent-ish private YouTube upload consumer for completed Drive episodes.
+
+By default this workflow is DRY-RUN. Private uploads need explicit opt-in.
+A stable episode marker in video descriptions lets recovery find prior uploads.
+"""
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
+from drive_handoff import (drive_client, download_media, pending_manifests,
+                           update_manifest)
+
+UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+READ_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
+
+
+def youtube_client():
+    for key in ("YOUTUBE_CLIENT_ID","YOUTUBE_CLIENT_SECRET","YOUTUBE_REFRESH_TOKEN"):
+        if not os.getenv(key):
+            raise RuntimeError("Missing YouTube secret " + key)
+    creds = Credentials(
+        token=None,
+        refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=os.environ["YOUTUBE_CLIENT_ID"],
+        client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
+        scopes=[UPLOAD_SCOPE, READ_SCOPE],
+    )
+    return build("youtube","v3",credentials=creds,cache_discovery=False)
+
+
+def existing_uploads(youtube):
+    """Lookup our own channel's recent uploads for recovery after interrupted uploads."""
+    channel = youtube.channels().list(part="contentDetails",mine=True).execute()
+    channels = channel.get("items", [])
+    if not channels:
+        raise RuntimeError("YouTube OAuth account has no channel")
+    playlist = channels[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+    video_ids=[]
+    token=None
+    for _ in range(5):
+        response = youtube.playlistItems().list(
+            part="contentDetails",playlistId=playlist,maxResults=50,
+            pageToken=token
+        ).execute()
+        video_ids += [x["contentDetails"]["videoId"] for x in response.get("items",[])
+                      if "videoId" in x.get("contentDetails",{})]
+        token=response.get("nextPageToken")
+        if not token:break
+    markers={}
+    for i in range(0,len(video_ids),50):
+        result=youtube.videos().list(part="snippet",id=",".join(video_ids[i:i+50])).execute()
+        for video in result.get("items",[]):
+            desc=video.get("snippet",{}).get("description","")
+            for marker in re.findall(r"YT-AUTO-EPISODE:[A-Za-z0-9_-]+:(?:en|hi)",desc):
+                markers[marker]=video["id"]
+    return markers
+
+
+def upload_private(youtube,path,title,description):
+    request=youtube.videos().insert(
+        part="snippet,status",
+        body={
+            "snippet":{"title":title[:100],"description":description[:4900],
+                       "categoryId":"27","defaultLanguage":"en" if "_en." in str(path) else "hi"},
+            "status":{"privacyStatus":"private","selfDeclaredMadeForKids":False},
+        },
+        media_body=MediaFileUpload(str(path),mimetype="video/mp4",
+                                  chunksize=8*1024*1024,resumable=True)
+    )
+    response=None
+    while response is None:
+        _,response=request.next_chunk()
+    if not response.get("id"):
+        raise RuntimeError("YouTube API returned no video ID")
+    return response["id"]
+
+
+def process(service,youtube,folder,manifest_item,manifest,live=False,known=None):
+    production_id=manifest["production_id"]
+    if not re.fullmatch(r"[A-Za-z0-9_-]+",production_id):
+        raise ValueError("Invalid production id")
+    expected={x.get("name"):x for x in manifest.get("files",[])}
+    for lang in ("en","hi"):
+        if "documentary_"+lang+".mp4" not in expected:
+            raise ValueError("Incomplete manifest: missing video " + lang)
+    report=expected.get("render_report.json")
+    if not report:
+        raise ValueError("Missing editorial metadata")
+    # We never automatically set a video public. Production is unreviewed.
+    print("READY",production_id,"private_upload_enabled",live,flush=True)
+    if not live:
+        return {"production_id":production_id,"would_upload":["en","hi"]}
+    youtube_map=manifest.setdefault("youtube",{})
+    for lang in ("en","hi"):
+        if youtube_map.get(lang):continue
+        marker="YT-AUTO-EPISODE:"+production_id+":"+lang
+        if marker in (known or {}):
+            video_id=known[marker]
+        else:
+            with tempfile.TemporaryDirectory() as temp:
+                movie=Path(temp)/("documentary_"+lang+".mp4")
+                download_media(service,expected[movie.name]["drive_id"],movie)
+                if movie.stat().st_size!=int(expected[movie.name]["size"]):
+                    raise RuntimeError("Incomplete Drive download")
+                topic=manifest.get("source",{}).get("research",{}).get("topic","Historical documentary")
+                title=(topic + (" | Hindi Documentary" if lang=="hi" else " | History Documentary"))
+                desc=("An original historical overview. Illustrated depictions are artistic reconstructions. "
+                      "Review before publishing.\n\n"+marker)
+                video_id=upload_private(youtube,movie,title,desc)
+        youtube_map[lang]={"id":video_id,"privacy":"private"}
+        manifest["status"]="PARTIAL"
+        update_manifest(service,manifest_item["id"],manifest)
+        print("Uploaded PRIVATE",lang,video_id,flush=True)
+    manifest["status"]="UPLOADED_PRIVATE"
+    update_manifest(service,manifest_item["id"],manifest)
+    return {"production_id":production_id,"youtube":youtube_map}
+
+
+def main():
+    service=drive_client()
+    root=os.environ["GOOGLE_DRIVE_FOLDER_ID"]
+    live=os.environ.get("ENABLE_PRIVATE_UPLOAD","false").lower()=="true"
+    youtube=youtube_client() if live else None
+    known=existing_uploads(youtube) if live else {}
+    all_results=[]
+    for folder,item,manifest in pending_manifests(service,root):
+        all_results.append(process(service,youtube,folder,item,manifest,live,known))
+    print(json.dumps(all_results,indent=2))
+
+
+if __name__=="__main__":
+    main()
