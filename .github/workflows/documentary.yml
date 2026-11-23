@@ -1,33 +1,48 @@
-name: History documentary prototype
+name: Illustrated history documentary (preview)
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 0 * * *'
 permissions:
   contents: read
+concurrency:
+  group: documentary-preview
+  cancel-in-progress: false
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 110
     env:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       MODEL_NAME: ${{ secrets.MODEL_NAME }}
-      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TARGET_SCENES: '36'
+      MAX_IMAGE_REQUESTS: '45'
       PUBLISH: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
-      - run: pip install -r requirements.txt
-      - run: python pipeline.py
-      - uses: actions/upload-artifact@v4
+          cache: pip
+      - name: Install media dependencies
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
+      - name: Install Python requirements
+        run: pip install -r requirements.txt
+      - name: Validate scene-planning helpers
+        run: python -m unittest discover -s tests -v
+      - name: Generate illustrated documentary (preview only)
+        run: python documentary_v2.py
+      - name: Upload playable preview and metadata
+        uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: documentary-output
-          path: output/
-          if-no-files-found: ignore
+          name: illustrated-documentary-preview
+          path: |
+            output/documentary.mp4
+            output/narration.wav
+            output/script.json
+            output/scene_plan.json
+            output/render_report.json
+          if-no-files-found: warn
+          retention-days: 7
