@@ -7,6 +7,7 @@ import documentary_enhancements as enh
 import video_editor_agent as editor
 import shot_density
 import free_visual_providers as free_media
+import production_standards as standards
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -67,6 +68,8 @@ def segment(text,target=36):
     return scenes
 
 def image(prompt,i,topic="",narration="",fallback=False):
+    if standards.STYLE_BLOCK not in prompt:
+        prompt=standards.STYLE_BLOCK+" "+prompt
     dest=WORK/("image_%03d.jpg"%i)
     if dest.exists() and dest.stat().st_size>1000:return dest
     if fallback:
@@ -132,6 +135,9 @@ def audio(scenes):
     return target,durations
 
 def clip(src,i,seconds,language="en",edit=None):
+    cfg=standards.policy()
+    fps=cfg["fps"]
+    width,height=cfg["width"],cfg["height"]
     dest=WORK/("clip_%s_%03d.mp4"%(language,i))
     if dest.exists() and dest.stat().st_size>1000:return dest
     prepared=WORK/("prepared_%03d.jpg"%i)
@@ -140,14 +146,17 @@ def clip(src,i,seconds,language="en",edit=None):
     src=editor.overlay_image(src,edit,decorated)
     with Image.open(src) as im:
         im=im.convert("RGB");w,h=im.size
-        if w/h>16/9:
-            nw=int(h*16/9);im=im.crop(((w-nw)//2,0,(w+nw)//2,h))
+        aspect=width/height
+        if w/h>aspect:
+            nw=int(h*aspect);im=im.crop(((w-nw)//2,0,(w+nw)//2,h))
         else:
-            nh=int(w*9/16);im=im.crop((0,(h-nh)//2,w,(h+nh)//2))
-        im.resize((1408,792),Image.Resampling.LANCZOS).save(prepared,quality=90)
-    frames=max(1,round(seconds*20))
-    vf=editor.camera_filter(edit.get("camera","push_in"),frames)+",format=yuv420p"
-    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-framerate","20","-i",str(prepared),"-vf",vf,"-frames:v",str(frames),"-c:v","libx264","-preset","veryfast","-crf","24","-pix_fmt","yuv420p","-an",str(dest)],check=True)
+            nh=int(w/aspect);im=im.crop((0,(h-nh)//2,w,(h+nh)//2))
+        im.resize((int(width*1.10),int(height*1.10)),
+                  Image.Resampling.LANCZOS).save(prepared,quality=91)
+    frames=max(1,round(seconds*fps))
+    vf=editor.camera_filter(edit.get("camera","push_in"),frames,
+                           fps=fps,size=(width,height))+",format=yuv420p"
+    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-framerate",str(fps),"-i",str(prepared),"-vf",vf,"-frames:v",str(frames),"-c:v","libx264","-preset","veryfast","-crf","23","-pix_fmt","yuv420p","-an",str(dest)],check=True)
     return dest
 
 def render_language(images,durations,voice_path,language,edits):
@@ -171,6 +180,7 @@ def render_language(images,durations,voice_path,language,edits):
         "-c:v","copy","-c:a","aac","-b:a","160k","-shortest",
         "-movflags","+faststart",str(result)],check=True)
     if result.stat().st_size<50000:raise RuntimeError("Video file too small")
+    standards.validate_video(result,sum(durations))
     return result
 
 
@@ -182,8 +192,10 @@ def main():
     scenes=segment(data["narration"],int(os.getenv("TARGET_SCENES","36")))
     if len(scenes)>int(os.getenv("MAX_IMAGE_REQUESTS","45")):
         raise ValueError("Image scene budget exceeded")
+    cfg=standards.policy()
     bible=enh.master_profile(topic,llm,OUT)
     plan=enh.plan_visuals(topic,scenes,bible,llm,OUT)
+    standards.validate_storyboard(plan,len(scenes))
     (OUT/"scene_plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2))
     edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
     images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
@@ -210,16 +222,25 @@ def main():
         images.append(path)
         print("Visual",i+1,"/",len(plan),flush=True)
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
+    for pic in images:
+        standards.validate_source_image(pic)
     english_audio,english_lengths=audio(scenes)
     english_video=render_language(images,english_lengths,english_audio,"en",edits)
+    qa_en=standards.validate_video(english_video,sum(english_lengths),cfg)
     hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
     hindi_audio=enh.hindi_audio(hindi_scenes,OUT)
     hindi_lengths=enh.allocate_durations(hindi_scenes,enh.media_duration(hindi_audio))
     hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits)
+    qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg)
+    quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
+             "requires_human_fact_review":True,"requires_human_visual_review":True}
+    (OUT/"quality_report.json").write_text(json.dumps(quality,ensure_ascii=False,indent=2))
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
             "hindi_audio_seconds":round(sum(hindi_lengths),1),"local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",
             "video_en":english_video.name,"video_hi":hindi_video.name,
-            "stock_or_archive_images":len(source_credits),"target_max_shot_seconds":int(os.getenv("MAX_SHOT_SECONDS","8")),
+            "stock_or_archive_images":len(source_credits),"target_max_shot_seconds":cfg["max_shot_seconds"],
+            "target_shots_per_minute":cfg["target_shots_per_minute"],
+            "quality_report":"quality_report.json",
             "editorial_status":"UNREVIEWED","image_status":"artistic reconstructions",
             "hindi_alignment":"estimated proportional timing (not forced alignment)",
             "hindi_tts":"online Edge TTS unofficial service; may fail or change"}
