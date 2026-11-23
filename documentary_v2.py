@@ -11,6 +11,7 @@ import production_standards as standards
 import captioning
 import script_narration as spoken_script
 import audio_engine
+import editorial_profiles as profiles
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -174,7 +175,6 @@ def clip(src,i,seconds,language="en",edit=None):
     prepared=WORK/("prepared_%03d.jpg"%i)
     edit=edit or {"camera":"push_in","overlay_type":"none","overlay_text":""}
     decorated=WORK/("overlay_%s_%03d.jpg"%(language,i))
-    src=editor.overlay_image(src,edit,decorated)
     with Image.open(src) as im:
         im=im.convert("RGB");w,h=im.size
         aspect=width/height
@@ -182,12 +182,20 @@ def clip(src,i,seconds,language="en",edit=None):
             nw=int(h*aspect);im=im.crop(((w-nw)//2,0,(w+nw)//2,h))
         else:
             nh=int(w/aspect);im=im.crop((0,(h-nh)//2,w,(h+nh)//2))
-        im.resize((int(width*1.10),int(height*1.10)),
+        # Supersample before camera zoom to reduce integer-pixel jitter.
+        im.resize((width*2,height*2),
                   Image.Resampling.LANCZOS).save(prepared,quality=91)
+    # Crop/resize BEFORE graphics so labels sit inside the final 16:9 safe region.
+    source_with_label=editor.overlay_image(prepared,edit,decorated)
     frames=max(1,round(seconds*fps))
     vf=editor.camera_filter(edit.get("camera","push_in"),frames,
                            fps=fps,size=(width,height))+",format=yuv420p"
-    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-loop","1","-framerate",str(fps),"-i",str(prepared),"-vf",vf,"-frames:v",str(frames),"-c:v","libx264","-preset","veryfast","-crf","23","-pix_fmt","yuv420p","-an",str(dest)],check=True)
+    cfg_name="delivery" if width>=1920 else "draft"
+    cmd=["ffmpeg","-hide_banner","-loglevel","error","-y",
+         "-loop","1","-framerate",str(fps),"-i",str(source_with_label),
+         "-vf",vf+",setsar=1","-frames:v",str(frames)]
+    cmd+=profiles.export_video_args(fps,cfg_name)+["-an",str(dest)]
+    subprocess.run(cmd,check=True)
     return dest
 
 def render_language(images,durations,voice_path,language,edits):
@@ -291,8 +299,10 @@ def main():
     if burned:
         captioning.burn_into_video(english_video,caption_files["en"])
         captioning.burn_into_video(hindi_video,caption_files["hi"])
-    qa_en=standards.validate_video(english_video,sum(english_lengths),cfg)
-    qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg)
+    qa_en=standards.validate_video(english_video,sum(english_lengths),cfg,
+                                   require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
+    qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg,
+                                   require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
     quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
              "captions":caption_qa,"audio_mastering":audio_master_report,
              "requires_human_fact_review":True,"requires_human_visual_review":True,

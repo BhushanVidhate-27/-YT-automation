@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 import production_standards as standards
+import editorial_profiles as profiles
 
 VALID_CAMERAS = {"push_in", "pull_out", "pan_left", "pan_right", "hold"}
 
@@ -34,9 +35,9 @@ def composition_html(images, durations, edits, title="Historical Documentary", f
         ".scene{position:absolute;inset:0;overflow:hidden}",
         ".art{position:absolute;inset:-7%;width:114%;height:114%;object-fit:cover;transform-origin:center}",
         ".shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(4,14,23,.70),transparent 44%)}",
-        ".tag{position:absolute;bottom:58px;left:75px;right:70px;font-size:26px;letter-spacing:.04em;",
-        "color:#f2dbad;text-shadow:0 3px 12px #07131c}",
-        ".rule{position:absolute;bottom:42px;left:75px;width:140px;height:3px;background:#c2a16c}",
+        ".tag{position:absolute;top:61%%;left:12%%;right:27%%;font-size:%dpx;padding:14px 18px;letter-spacing:.02em;" % max(24,round(height*.034)),
+        "background:rgba(10,22,30,.84);border-radius:10px;color:#f2dbad;text-shadow:0 2px 8px #07131c}",
+        ".rule{position:absolute;top:74%;left:12%;width:12%;height:3px;background:#c2a16c}",
         "@keyframes push_in{from{transform:scale(1)}to{transform:scale(1.105)}}",
         "@keyframes pull_out{from{transform:scale(1.11)}to{transform:scale(1)}}",
         "@keyframes pan_left{from{transform:translateX(3%) scale(1.08)}to{transform:translateX(-3%) scale(1.08)}}",
@@ -50,7 +51,7 @@ def composition_html(images, durations, edits, title="Historical Documentary", f
         camera = edit.get("camera", "push_in")
         if camera not in VALID_CAMERAS:
             camera = "hold"
-        motion = "" if camera == "hold" else "animation:%s %.3fs linear both;" % (camera,duration)
+        motion = "" if camera == "hold" else "animation:%s %.3fs ease-in-out both;" % (camera,duration)
         label = html.escape(str(edit.get("overlay_text") or "")[:55])
         # The asset is copied into the composition's assets folder before rendering.
         fname = "assets/scene_%03d.jpg" % i
@@ -107,14 +108,15 @@ def render_hyperframes(images, durations, edits, narration_path, output_path, ti
          "--fps", str(cfg["fps"]), "--output", str(raw.resolve())],
         check=True, timeout=5400,
     )
-    subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(raw),
-         "-i", str(narration_path), "-map", "0:v:0", "-map", "1:a:0",
-         "-vf", "scale=%d:%d:flags=lanczos,setsar=1,format=yuv420p" % (cfg["width"],cfg["height"]),
-         "-r", str(cfg["fps"]), "-c:v", "libx264", "-preset", "veryfast",
-         "-crf", "23", "-c:a", "aac", "-b:a", "160k",
-         "-shortest", "-movflags", "+faststart", str(output_path)],
-        check=True, timeout=5400,
-    )
+    ffmpeg=["ffmpeg","-hide_banner","-loglevel","error","-y",
+            "-i",str(raw),"-i",str(narration_path),
+            "-map","0:v:0","-map","1:a:0",
+            "-vf","scale=%d:%d:flags=lanczos,setsar=1,format=yuv420p" % (cfg["width"],cfg["height"]),
+            "-r",str(cfg["fps"])]
+    ffmpeg+=profiles.export_video_args(
+        cfg["fps"],"delivery" if cfg["width"]>=1920 else "draft")
+    ffmpeg+=["-c:a","aac","-b:a","192k","-ar","48000","-ac","2",
+             "-shortest","-movflags","+faststart",str(output_path)]
+    subprocess.run(ffmpeg,check=True,timeout=5400)
     standards.validate_video(output_path,sum(durations),cfg)
     return Path(output_path)

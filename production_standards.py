@@ -9,6 +9,7 @@ import math
 import os
 import subprocess
 from pathlib import Path
+import editorial_profiles as profiles
 
 STYLE_BLOCK = (
     "CONSISTENT ORIGINAL VISUAL STYLE: 2D hand-painted historical storybook "
@@ -49,7 +50,13 @@ def policy():
         raise ValueError("Target shots/minute cannot satisfy MAX_SHOT_SECONDS")
     if not 20<=fps<=60 or width<1280 or height<720 or width%2 or height%2:
         raise ValueError("Use even HD dimensions and video frame rate 20-60 fps")
-    return {"min_shots_per_minute":min_rate,
+    if abs(width/height-16/9)>0.01:
+        raise ValueError("Current documentary renderer supports 16:9 only")
+    return {"orientation":"16:9",
+            "text_safe_zone":profiles.safe_bounds(width,height),
+            "caption_cpl_limit":profiles.MAX_CAPTION_CPL,
+            "caption_cps_target":profiles.TARGET_CAPTION_CPS,
+            "min_shots_per_minute":min_rate,
             "target_shots_per_minute":target_rate,
             "min_shot_seconds":min_length,
             "max_shot_seconds":max_length,
@@ -107,6 +114,7 @@ def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
         "Video edit density %.1f below minimum %d shots/minute"%(rate,min_rate))
     if any(float(t)<=0 or float(t)>max_seconds+1e-5 for t in durations):
         raise ValueError("Shot exceeds maximum length or has invalid duration")
+    transition_stats=profiles.transition_policy(edits)
     for i,shot in enumerate(edits):
         if shot.get("camera") not in CAMERAS:
             raise ValueError("Unsupported camera on shot "+str(i))
@@ -119,6 +127,7 @@ def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
     return {"shots":len(durations),"seconds":round(seconds,2),
             "shots_per_minute":round(rate,2),
             "max_shot_seconds":round(max(durations),2),
+            "hard_cut_fraction":transition_stats["hard_cut_fraction"],
             "reused_image_shots":sum(1 for s in edits if s.get("beat",0)>0)}
 
 
@@ -140,7 +149,7 @@ def validate_source_image(path):
 def ffprobe(path):
     completed=subprocess.run([
         "ffprobe","-v","error","-show_entries",
-        "format=duration:stream=codec_type,codec_name,width,height,avg_frame_rate",
+        "format=duration:stream=codec_type,codec_name,profile,width,height,avg_frame_rate,pix_fmt,color_space,color_transfer,color_primaries,sample_rate,channels",
         "-of","json",str(path)
     ],capture_output=True,text=True,check=True,timeout=60)
     return json.loads(completed.stdout)
@@ -151,7 +160,7 @@ def _fraction(raw):
     return float(a)/float(b) if float(b) else 0.0
 
 
-def validate_video(path,expected_seconds,config=None):
+def validate_video(path,expected_seconds,config=None,require_mastered=False):
     cfg=config or policy()
     file=Path(path)
     if not file.exists() or file.stat().st_size<50000:
@@ -167,6 +176,16 @@ def validate_video(path,expected_seconds,config=None):
     fps=_fraction(video.get("avg_frame_rate","0/1"))
     if abs(fps-cfg["fps"])>0.45:
         raise ValueError("Unexpected output FPS: "+str(fps))
+    if video.get("pix_fmt")!="yuv420p":
+        raise ValueError("Output must be 8-bit yuv420p")
+    if video.get("color_space")!="bt709" or video.get("color_primaries")!="bt709" or video.get("color_transfer")!="bt709":
+        raise ValueError("Output must carry BT.709 SDR tags")
+    if video.get("profile")!="High":
+        raise ValueError("Output must use H.264 High profile")
+    if require_mastered and (
+        str(audio.get("sample_rate"))!="48000" or int(audio.get("channels",0))!=2
+    ):
+        raise ValueError("Final AAC audio must be 48kHz stereo")
     duration=float(data.get("format",{}).get("duration",0))
     if abs(duration-float(expected_seconds))>max(3.0,float(expected_seconds)*0.015):
         raise ValueError("Audio/visual duration mismatch: %.2fs vs %.2fs"%(duration,expected_seconds))
@@ -177,6 +196,8 @@ def validate_video(path,expected_seconds,config=None):
     if moov_pos<0 or (mdat_pos>=0 and moov_pos>mdat_pos):
         raise ValueError("MP4 lacks faststart atom before media payload")
     return {"path":str(file),"seconds":round(duration,2),
+            "orientation":"16:9","text_safe_zone":profiles.safe_bounds(video["width"],video["height"]),
+            "video_profile":video.get("profile"),"color_space":"bt709",
             "width":video["width"],"height":video["height"],"fps":round(fps,3),
             "video_codec":"h264","audio_codec":"aac",
             "faststart_verified":True}
