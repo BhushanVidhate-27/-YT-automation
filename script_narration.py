@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 BANNED = (
-    r"\bdelve(?:s|d)?\b",r"\btapestry\b",r"\bunleash(?:ed|es|ing)?\b",
+    r"\bdelve(?:s|d)?\b",r"\b(?:rich|intricate|vast)\s+tapestry\b|\btapestry of\b",r"\bunleash(?:ed|es|ing)?\b",
     r"\bgame[ -]changer\b",r"\b(?:leverage|utilize|commence)\b",
     r"\bin today's fast.paced world\b",r"\bwelcome back\b",
     r"\bhey guys\b",r"\bin this video we will\b",
