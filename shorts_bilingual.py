@@ -54,9 +54,14 @@ def research(metadata_only=False):
                 continue
             transcript,provider,errors=fetch(vid,api)
             failures.extend({"id":vid,**e} for e in errors)
+            if any(e.get("category") in ("hosted_auth","hosted_quota","hosted_rate_limit") for e in errors):
+                save("reference_research.json",{"evidence":evidence,"failures":failures})
+                raise RuntimeError("Hosted transcript provider requires configuration or quota review; see reference_research.json")
             if transcript:
                 evidence.append({"channel":channel["url"],"id":vid,"title":video.get("title"),"transcript":transcript,"provider":provider})
-            if sum(x["channel"]==channel["url"] for x in evidence)>=2:
+            if os.getenv("SUPADATA_API_KEY"):
+                time.sleep(1.1)
+            if sum(x["channel"]==channel["url"] for x in evidence)>=(1 if os.getenv("SUPADATA_API_KEY") else 2):
                 break
     save("reference_metadata.json",{"videos":metadata,"failures":failures,"transcript_permission":"Caption downloads require video edit permission"})
     if metadata_only:

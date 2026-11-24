@@ -1,6 +1,9 @@
 """Timestamped public subtitle providers; never fabricate missing captions."""
 import json
 import math
+import os
+import re
+import time
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -37,7 +40,46 @@ def validate_rows(rows):
         last=start
     return rows
 
+class HostedError(RuntimeError):
+    def __init__(self,category):
+        super().__init__(category)
+        self.category=category
+
+def hosted(vid):
+    import requests
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}",vid):
+        raise ValueError("Invalid video ID")
+    headers={"x-api-key":os.environ["SUPADATA_API_KEY"]}
+    url="https://api.supadata.ai/v1/transcript"
+    def get(path,params=None):
+        r=requests.get(path,headers=headers,params=params,timeout=30,allow_redirects=False)
+        if r.status_code not in (200,202):
+            raise HostedError({401:"hosted_auth",403:"hosted_forbidden",402:"hosted_quota",429:"hosted_rate_limit",206:"hosted_no_captions",404:"hosted_not_found"}.get(r.status_code,"hosted_http_error"))
+        return r.json()
+    data=get(url,{"url":"https://www.youtube.com/watch?v="+vid,"text":"false","mode":"native"})
+    if data.get("jobId"):
+        job=data["jobId"]
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",job):
+            raise ValueError("Invalid hosted job ID")
+        for _ in range(15):
+            time.sleep(2)
+            data=get(url+"/"+job)
+            if data.get("status")=="completed":
+                data=data.get("result",data)
+                break
+            if data.get("status")=="failed":
+                raise HostedError("hosted_job_failed")
+        else:
+            raise HostedError("hosted_job_timeout")
+    chunks=data.get("content")
+    if not isinstance(chunks,list):
+        raise ValueError("Expected timestamped hosted transcript")
+    rows=[{"text":c["text"],"start":float(c["offset"])/1000,"duration":float(c["duration"])/1000} for c in chunks]
+    return validate_rows(rows)
+
 def diagnose(exc):
+    if isinstance(exc,HostedError):
+        return exc.category
     # Only emit allowlisted categories, never raw command output or URLs.
     if type(exc).__name__ in ("RequestBlocked","IpBlocked"):
         return "youtube_request_blocked"
@@ -58,10 +100,15 @@ def diagnose(exc):
 
 def fetch(vid,api):
     errors=[]
-    for name,provider in (("youtube-transcript-api",lambda:api.fetch(vid,languages=["en","hi"]).to_raw_data()),("yt-dlp",lambda:subtitles(vid))):
+    # Explicitly configured hosted provider is preferred; native mode only.
+    providers=[("supadata",lambda:hosted(vid))] if os.getenv("SUPADATA_API_KEY") else [
+        ("youtube-transcript-api",lambda:api.fetch(vid,languages=["en","hi"]).to_raw_data()),("yt-dlp",lambda:subtitles(vid))]
+    for name,provider in providers:
         try:
             rows=provider()
             return validate_rows(rows),name,errors
         except Exception as exc:
             errors.append({"provider":name,"error":type(exc).__name__,"category":diagnose(exc)})
+            if name=="supadata" and diagnose(exc) not in ("hosted_auth","hosted_quota","hosted_rate_limit"):
+                time.sleep(1.1)
     return [],None,errors

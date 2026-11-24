@@ -1,7 +1,8 @@
 import subprocess
+import os
 import unittest
-from unittest.mock import patch
-from shorts_transcripts import parse_json3, fetch, validate_rows, diagnose
+from unittest.mock import patch, Mock
+from shorts_transcripts import parse_json3, fetch, validate_rows, diagnose, hosted
 
 class RequestBlocked(Exception):
     pass
@@ -12,6 +13,10 @@ class API:
 VALID=[{"text":"hello","start":0,"duration":1}]
 
 class TranscriptTests(unittest.TestCase):
+    def setUp(self):
+        env=patch.dict(os.environ,{'SUPADATA_API_KEY':''})
+        env.start()
+        self.addCleanup(env.stop)
     def test_timestamp(self):
         self.assertEqual(parse_json3({"events":[{"tStartMs":500,"dDurationMs":1500,"segs":[{"utf8":"hello"}]}]}),[{"text":"hello","start":.5,"duration":1.5}])
     def test_fallback(self):
@@ -51,3 +56,23 @@ class TranscriptTests(unittest.TestCase):
             def to_raw_data(self): return [{"text":"bad","start":-5,"duration":1}]
         with patch("shorts_transcripts.subtitles",return_value=VALID):
             self.assertEqual(fetch("abcdefghijk",Bad())[1],"yt-dlp")
+
+    @patch.dict(os.environ,{"SUPADATA_API_KEY":"test-only"})
+    @patch("requests.get")
+    def test_hosted_timestamps(self,get):
+        get.return_value=Mock(status_code=200)
+        get.return_value.json.return_value={"content":[{"text":"hello","offset":500,"duration":1500}]}
+        rows,provider,errors=fetch("abcdefghijk",API())
+        self.assertEqual(provider,"supadata")
+        self.assertEqual(rows,[{"text":"hello","start":.5,"duration":1.5}])
+        self.assertEqual(get.call_args.kwargs["params"]["mode"],"native")
+        self.assertFalse(errors)
+
+    @patch.dict(os.environ,{"SUPADATA_API_KEY":"test-only"})
+    @patch("requests.get")
+    def test_hosted_quota(self,get):
+        get.return_value=Mock(status_code=402)
+        rows,provider,errors=fetch("abcdefghijk",API())
+        self.assertEqual(rows,[])
+        self.assertIsNone(provider)
+        self.assertEqual(errors[0]["category"],"hosted_quota")
