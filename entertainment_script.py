@@ -4,6 +4,17 @@ Original scripts only. Historical claims remain unverified until review.
 """
 import json
 import re
+import os
+
+
+def section_word_target():
+    """Bounded by the existing five-act spoken-script validation contract."""
+    try:
+        target=int(os.getenv("TARGET_WORDS_PER_ACT","265"))
+    except (ValueError,TypeError):
+        target=265
+    return max(250,min(315,target))
+
 
 ACTS=[
     "Cold open mid-action. Stickman addresses the viewer immediately, surprised or in trouble. Establish his concrete goal.",
@@ -18,8 +29,11 @@ def prompt(topic, act, previous, brief=None):
     if act not in range(1,6):
         raise ValueError("Exactly five acts are required")
     context=[{"act":i+1,"text":str(s)[:1000]} for i,s in enumerate(previous)]
+    target=section_word_target()
+    low=max(220,target-16)
+    high=min(325,target+10)
     return (
-        "ROLE: Lead writer of a funny, fast-paced, ORIGINAL 10-minute 2D "
+        "ROLE: Lead writer of a funny, fast-paced, ORIGINAL ~10-minute 2D "
         "stickman animated adventure. NOT a history lecture, not a classroom "
         "explainer, not an essay. The recurring black stickman talks DIRECTLY "
         "to the audience in FIRST PERSON. Give him a consistent curious, "
@@ -43,7 +57,9 @@ def prompt(topic, act, previous, brief=None):
         "from established facts; do not invent real people, dates, quotes, "
         "victims, crimes or historical evidence. Do not copy or closely "
         "paraphrase any source video or transcript. "
-        "Write 240-290 words of lively FIRST-PERSON dialogue for THIS act, "
+        f"Write {low}-{high} words of lively FIRST-PERSON dialogue for THIS act, "
+        f"aiming at {target} spoken words so total runtime follows the "
+        "reference-derived length within our bounded long-form budget. "
         "as plain narration without headings, lists, or screenplay tags. "
         "Preserve the causal plot and avoid repeating earlier acts. "
         "AUDIENCE-LED EDITING FRAMEWORK: HOOK, VALUE, RESOLUTION, CTA. "
@@ -79,11 +95,17 @@ def prompt(topic, act, previous, brief=None):
 
 def build_section(topic, act, prior, ask, brief=None, attempts=4):
     from script_narration import section_is_clean
+    target=section_word_target()
+    low=max(220,target-16)
+    high=min(325,target+10)
     for attempt in range(attempts):
         text=ask(prompt(topic,act,prior,brief)+(
-            " STRICT REPAIR: 240-290 words, no headings, first person." if attempt else ""))
+            f" STRICT REPAIR: write {low}-{high} spoken words; "
+            "no headings, first person, no repeated filler." if attempt else ""))
         narration=str(text.get("narration","")).strip() if isinstance(text,dict) else ""
-        if (section_is_clean(narration,opening=(act==1))
+        words=len(narration.split())
+        if (low<=words<=high and section_is_clean(narration,opening=(act==1))
                 and len(re.findall(r"\b(?:I|me|my|we|our)\b",narration,re.I))>=4):
-            return narration,{"attempts":attempt+1,"entertainment_mode":True}
+            return narration,{"attempts":attempt+1,"entertainment_mode":True,
+                              "target_words":target,"actual_words":words}
     raise ValueError("Entertainment script failed original first-person quality contract")
