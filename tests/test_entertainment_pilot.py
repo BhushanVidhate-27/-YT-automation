@@ -5,6 +5,7 @@ from pathlib import Path
 
 from stickman_actor import draw_character, generate_frames, RIG_FRAMES
 from entertainment_discovery import original_episode_brief
+from entertainment_quality_gate import assess
 
 
 class StickmanEntertainmentTests(unittest.TestCase):
@@ -18,6 +19,17 @@ class StickmanEntertainmentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             folder=generate_frames(td)
             self.assertEqual(len(list(Path(folder).glob("stick_*.png"))),RIG_FRAMES)
+
+    def test_no_slideshow_gate_rejects_blinking_host_over_still(self):
+        report={"english_audio_seconds":600,"hindi_audio_seconds":600}
+        result=assess(report,{"character_rig_animated":True})
+        self.assertFalse(result["passed"])
+        self.assertIn("animated_environment",result["missing"])
+
+    def test_duration_is_enforced(self):
+        report={"english_audio_seconds":180,"hindi_audio_seconds":600}
+        result=assess(report,{})
+        self.assertFalse(result["duration_ok"])
 
     def test_reference_transcript_not_reused_as_story(self):
         seen=[]
