@@ -47,6 +47,8 @@ could take longer than their minimal installs.
    - `entertainment_style = survival-noir` (or `auto`)
    - `renderer = ffmpeg`
    - `video_quality = draft-720p`
+   - `captions = sidecar-srt` (fastest, .srt files in the READY bundle),
+     or `burned-in` to test always-visible captions at extra CPU cost
    - `kaggle_motion = false`
 4. Wait for the full bilingual render, quality/artifact checks and
    Drive READY handoff. The upload workflow will trigger after the
@@ -102,3 +104,13 @@ GitHub injects secrets only into the runtime job. The package contains
 ordinary redistributable runtime dependencies, not videos or previous
 episodes. Build logs expose package versions but must never echo
 credentials.
+
+### Caption accuracy
+
+The current English/Hindi SRT file timings are segmented from measured
+narration *scene duration* and allocated proportionally to phrases.
+They are **not word-for-word forced-aligned**. The `burned-in` option
+makes these readable captions part of each MP4 without pretending they
+are karaoke-style spoken-word highlights. A true word-aligned
+captions/animation upgrade remains separate from the first-trial
+reliability work.
