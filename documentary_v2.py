@@ -1,5 +1,5 @@
 """Illustrated history documentary generator. Publishing is deliberately disabled."""
-import os, json, re, time, math, base64, io, random, subprocess
+import os, json, re, time, math, base64, io, random, subprocess, hashlib
 from pathlib import Path
 import requests
 from PIL import Image
@@ -43,28 +43,42 @@ def llm(prompt):
 
 def script(topic):
     sections=[]
+    section_checks=[]
     for i in range(5):
+        previous=sections[-1] if sections else ""
+        identity=hashlib.sha256((topic+"\\0"+previous).encode("utf-8")).hexdigest()
         cached=OUT/("section_%02d.json"%(i+1))
         data=None
         if cached.exists():
-            candidate=json.loads(cached.read_text(encoding="utf-8"))
-            if candidate.get("policy_version")==spoken_script.SCHEMA_VERSION:
-                data=candidate
+            try:
+                candidate=json.loads(cached.read_text(encoding="utf-8"))
+                narration=str(candidate.get("narration","")).strip()
+                if (candidate.get("policy_version")==spoken_script.SCHEMA_VERSION
+                        and candidate.get("source_digest")==identity
+                        and spoken_script.section_is_clean(narration,opening=(i==0))):
+                    data=candidate
+                    print("Reusing validated script section",i+1,flush=True)
+            except (ValueError,OSError,TypeError,AttributeError):
+                print("Ignoring incomplete script cache",i+1,flush=True)
         if data is None:
-            prompt=spoken_script.draft_section_prompt(
-                topic,i+1,sections[-1] if sections else "")
-            draft=llm(prompt)
-            polished=spoken_script.polish_section(
-                str(draft.get("narration","")).strip(),topic,i+1,llm)
+            polished,check=spoken_script.build_section(
+                topic,i+1,previous,llm)
             data={"narration":polished,
-                  "policy_version":spoken_script.SCHEMA_VERSION}
+                  "policy_version":spoken_script.SCHEMA_VERSION,
+                  "source_digest":identity,
+                  "qa":check}
             cached.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
         sections.append(data["narration"].strip())
-        print("Written and edited",i+1,"/5",flush=True)
+        section_checks.append(data.get("qa",{"cache_reused":True}))
+        print("Written and validated",i+1,"/5",
+              "words",len(sections[-1].split()),flush=True)
     words=len(" ".join(sections).split())
     if not 900<=words<=1750:
         raise ValueError("Unexpected script length: "+str(words))
-    editorial=spoken_script.finalize_script(sections,OUT/"script_audit.json")
+    report=spoken_script.finalize_script(sections,OUT/"script_audit.json")
+    report["section_checks"]=section_checks
+    (OUT/"script_audit.json").write_text(
+        json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
     result={"title":topic,"narration":" ".join(sections),"word_count":words,
             "editorial_status":"UNREVIEWED","script_audit":"script_audit.json"}
     (OUT/"script.json").write_text(json.dumps(result,indent=2,ensure_ascii=False),
