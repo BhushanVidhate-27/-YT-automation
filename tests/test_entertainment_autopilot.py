@@ -74,6 +74,7 @@ class PrivateUploadIsolationTests(unittest.TestCase):
     @patch("youtube_uploader.drive_client")
     def test_auto_upload_ignores_old_ready_episodes(self,drive,pending,process):
         drive.return_value=Mock()
+        process.return_value={"result":"private_test"}
         pending.return_value=[
             ({"id":"old"},{"id":"o"},{"production_id":"gha_11_1"}),
             ({"id":"new"},{"id":"n"},{"production_id":"gha_12_1"})
