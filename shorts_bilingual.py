@@ -19,7 +19,6 @@ def save(name, obj):
 
 def research(metadata_only=False):
     registry = json.loads((ROOT/"shorts_channels.json").read_text())
-    from shorts_gemini_reference import analyze, GeminiReferenceError
     from shorts_youtube_api import client, discover
     youtube=client()
     metadata=[]
@@ -51,7 +50,7 @@ def research(metadata_only=False):
             if not re.fullmatch(r"[A-Za-z0-9_-]{11}",vid) or any(e["id"]==vid for e in evidence):
                 continue
             from shorts_reference_router import reference
-            item,errors=reference(video,analyze)
+            item,errors=reference(video)
             failures.extend({"id":vid,**e} for e in errors)
             if item:
                 evidence.append({"channel":channel["url"],"id":vid,"title":video.get("title"),**item})
@@ -194,6 +193,14 @@ def render(scripts,timelines):
 def main():
     OUT.mkdir(exist_ok=True)
     from shorts_gemini_reference import generate_json
+    from drive_handoff import drive_client,list_children
+    from shorts_upload import resume
+    service=drive_client()
+    run_id=os.environ["GITHUB_RUN_ID"]
+    folders=list_children(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+run_id)
+    if any(list_children(service,f["id"],"SHORTS_READY.json") for f in folders):
+        resume(run_id)
+        return
     evidence=research()
     data=scripts(evidence,generate_json)
     timeline=voices(data)
@@ -205,14 +212,13 @@ def main():
         from PIL import Image, ImageOps
         with Image.open(src) as im:
             ImageOps.fit(im.convert("RGB"),(720,1280)).save(OUT/f"thumbnail_{lang}.jpg")
-    save("short_report.json",{"languages":["hi","en"],"motion":"all shots GPU generated","human_fact_and_visual_review_required":True,"publication":"private test only"})
+    save("short_report.json",{"languages":["hi","en"],"motion":"all shots GPU generated","human_fact_and_visual_review_required":True,"publication":"public requested; automated technical checks only"})
     from drive_handoff import drive_client,create_folder,upload_file
     service=drive_client()
     folder=create_folder(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+os.environ["GITHUB_RUN_ID"])
     from shorts_upload import deliver, upload
     manifest_id,manifest=deliver(service,folder,OUT,os.environ["GITHUB_RUN_ID"],data)
-    if os.getenv("SHORTS_PRIVATE_UPLOAD","true").lower()=="true":
-        upload(service,manifest_id,manifest,OUT)
+    upload(service,manifest_id,manifest,OUT)
 
 if __name__=="__main__":
     import sys

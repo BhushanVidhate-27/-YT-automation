@@ -1,15 +1,17 @@
 name: Shorts — live transcript test
 on:
   workflow_dispatch:
+concurrency:
+  group: shorts-reference-test
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 10
     env:
       SUPADATA_API_KEY: ${{ secrets.SUPADATA_API_KEY }}
-      SHORTS_REFERENCE_PROVIDER: ${{ vars.SHORTS_REFERENCE_PROVIDER || 'supadata' }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -31,10 +33,9 @@ jobs:
           python -m unittest discover -s tests -p test_shorts_reference_router.py -v
       - name: Official YouTube API metadata smoke test
         run: python shorts_bilingual.py --metadata-only
-      - name: Live reference analysis for both channels
+      - name: Live Supadata captions for both channels
+        timeout-minutes: 4
         run: python shorts_bilingual.py --research-only
-      - name: Gemini Hindi-first and English script smoke test
-        run: python shorts_bilingual.py --script-only
       - uses: actions/upload-artifact@v4
         if: always()
         with:

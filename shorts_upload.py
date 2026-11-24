@@ -1,8 +1,12 @@
-"""Private-only Shorts delivery, separate from documentary READY manifests."""
+"""Public Shorts uploads; durable Drive checkpoints, independent of long-form."""
 import json
 import os
-from pathlib import Path
 import re
+import time
+from pathlib import Path
+
+LANGS=("hi","en")
+REQUIRED=[f"{prefix}_{lang}.{ext}" for lang in LANGS for prefix,ext in (("short","mp4"),("thumbnail","jpg"),("captions","srt"),("script","json"))]+["short_report.json"]
 
 def deliver(service,folder,out,run_id,data):
     from drive_handoff import upload_file,list_children,download_json
@@ -12,45 +16,118 @@ def deliver(service,folder,out,run_id,data):
     if matches:
         if len(matches)!=1: raise RuntimeError("Duplicate Shorts manifest")
         return matches[0]["id"],download_json(service,matches[0]["id"])
-    names=["short_hi.mp4","short_en.mp4","thumbnail_hi.jpg","thumbnail_en.jpg","captions_hi.srt","captions_en.srt","short_report.json","script_hi.json","script_en.json"]
-    files=[upload_file(service,folder,out/name) for name in names]
-    manifest={"version":1,"kind":"shorts","production_id":"shorts-"+run_id,"status":"READY","youtube":{},"files":files,"titles":{lang:str(data[lang]["title"])[:85]+" #Shorts" for lang in ("hi","en")}}
+    files=[upload_file(service,folder,out/name) for name in REQUIRED]
+    titles={lang:(str(data[lang]["title"]).strip()[:85]+" #Shorts") for lang in LANGS}
+    manifest={"version":2,"kind":"shorts","production_id":"shorts-"+run_id,"status":"READY","target_privacy":"public","youtube":{},"files":files,"titles":titles}
     path=out/"SHORTS_READY.json"
     path.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
     item=upload_file(service,folder,path)
     return item["drive_id"],manifest
 
+def upload_public(yt,path,title,lang,marker):
+    from googleapiclient.http import MediaFileUpload
+    from googleapiclient.errors import HttpError
+    request=yt.videos().insert(part="snippet,status",
+        body={"snippet":{"title":title,"description":"Original AI-assisted educational Short. #Shorts\n\n"+marker,"categoryId":"27","defaultLanguage":lang,"tags":["Shorts"]},
+              "status":{"privacyStatus":"public","selfDeclaredMadeForKids":False,"containsSyntheticMedia":True}},
+        media_body=MediaFileUpload(str(path),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True),notifySubscribers=False)
+    failures=0
+    while True:
+        try:
+            _,response=request.next_chunk()
+            failures=0
+            if response is not None:
+                if not response.get("id"):raise RuntimeError("YouTube returned no ID")
+                return response["id"]
+        except (HttpError,OSError,TimeoutError) as exc:
+            if isinstance(exc,HttpError) and exc.resp.status not in (429,500,502,503,504):raise
+            failures+=1
+            if failures>=6:raise
+            time.sleep(min(60,2**failures))
+
+def video_status(yt,vid):
+    items=yt.videos().list(part="status",id=vid).execute().get("items",[])
+    if len(items)!=1:raise RuntimeError("Uploaded video not visible to authenticated account")
+    return items[0]["status"]
+
+def wait_processed(yt,vid):
+    for attempt in range(40):
+        status=video_status(yt,vid)
+        if status.get("privacyStatus")!="public":raise RuntimeError("YouTube did not accept public visibility")
+        state=status.get("uploadStatus")
+        if state=="processed":return
+        if state in ("failed","rejected","deleted"):raise RuntimeError("YouTube processing failed: "+state)
+        if attempt<39:time.sleep(15)
+    raise RuntimeError("Processing pending; resume upload workflow without rendering again")
+
 def upload(service,manifest_id,manifest,out):
-    from youtube_uploader import youtube_client,existing_uploads,upload_private
+    from youtube_uploader import youtube_client,existing_uploads,upload_caption
     from drive_handoff import update_manifest,download_media
-    if manifest.get("kind")!="shorts" or manifest.get("status") not in ("READY","PARTIAL","UPLOADED_PRIVATE"):
-        raise ValueError("Invalid Shorts upload manifest")
+    from googleapiclient.http import MediaFileUpload
+    if manifest.get("kind")!="shorts" or manifest.get("target_privacy")!="public" or manifest.get("status") not in ("READY","PARTIAL","UPLOADED_PUBLIC"):
+        raise ValueError("Invalid public Shorts upload manifest; old private manifests are not republished")
+    if not re.fullmatch(r"shorts-[0-9]+",manifest["production_id"]):raise ValueError("Invalid production ID")
+    expected={f["name"]:f for f in manifest["files"]}
+    if not set(REQUIRED)<=set(expected):raise ValueError("Incomplete Shorts manifest")
     yt=youtube_client()
     known=existing_uploads(yt)
-    expected={f["name"]:f for f in manifest["files"]}
-    for lang in ("hi","en"):
+    def fetch(name):
+        path=out/name
+        download_media(service,expected[name]["drive_id"],path)
+        if path.stat().st_size!=int(expected[name]["size"]):raise RuntimeError("Incomplete Drive download")
+        return path
+    # Confirm both movies and thumbnails exist before any public upload.
+    from shorts_production import verify_final
+    from PIL import Image
+    import subprocess
+    for lang in LANGS:
+        movie=fetch(f"short_{lang}.mp4")
+        duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(movie)],text=True,timeout=30))
+        verify_final(movie,duration)
+        thumb=fetch(f"thumbnail_{lang}.jpg")
+        if thumb.stat().st_size>2_000_000:raise ValueError("Thumbnail too large")
+        with Image.open(thumb) as image:image.verify()
+    for lang in LANGS:
         entry=manifest["youtube"].get(lang)
         marker="YT-AUTO-EPISODE:"+manifest["production_id"]+":"+lang
         if not entry:
-            vid=known.get(marker)
-            if not vid:
-                name=f"short_{lang}.mp4"
-                path=out/name
-                # Always use checkpointed Drive bytes to recover safely after reruns.
-                download_media(service,expected[name]["drive_id"],path)
-                if path.stat().st_size!=int(expected[name]["size"]):
-                    raise RuntimeError("Incomplete Shorts download")
-                vid=upload_private(yt,path,manifest["titles"][lang],"Original AI-assisted short. Private test; review factual accuracy and visuals before publication. #Shorts\n\n"+marker,{"containsSyntheticMedia":True})
-            manifest["youtube"][lang]={"id":vid,"privacy":"private"}
+            vid=known.get(marker) or upload_public(yt,out/f"short_{lang}.mp4",manifest["titles"][lang],lang,marker)
+            entry=manifest["youtube"][lang]={"id":vid}
             manifest["status"]="PARTIAL"
             update_manifest(service,manifest_id,manifest)
-        print("Private Shorts upload:",lang,manifest["youtube"][lang]["id"],flush=True)
-    ids=[manifest["youtube"][l]["id"] for l in ("hi","en")]
-    items=yt.videos().list(part="status",id=",".join(ids)).execute().get("items",[])
-    states={v["id"]:v["status"]["privacyStatus"] for v in items}
-    if any(states.get(i)!="private" for i in ids):
-        raise RuntimeError("Shorts privacy verification failed")
-    manifest["status"]="UPLOADED_PRIVATE"
+        vid=entry["id"]
+        wait_processed(yt,vid)
+        entry["privacy"]="public"
+        if not entry.get("thumbnail_set"):
+            yt.thumbnails().set(videoId=vid,media_body=MediaFileUpload(str(out/f"thumbnail_{lang}.jpg"),mimetype="image/jpeg")).execute()
+            entry["thumbnail_set"]=True
+            update_manifest(service,manifest_id,manifest)
+        if os.getenv("ENABLE_CAPTION_UPLOAD","false").lower()=="true" and not entry.get("caption_uploaded"):
+            entry["caption_id"]=upload_caption(yt,service,expected,lang,vid)
+            entry["caption_uploaded"]=True
+            update_manifest(service,manifest_id,manifest)
+        print("Public Shorts:",lang,"https://www.youtube.com/watch?v="+vid,flush=True)
+    for lang in LANGS:
+        if video_status(yt,manifest["youtube"][lang]["id"]).get("privacyStatus")!="public":
+            raise RuntimeError("Public visibility verification failed")
+    manifest["status"]="UPLOADED_PUBLIC"
     update_manifest(service,manifest_id,manifest)
     (out/"youtube_upload.json").write_text(json.dumps(manifest["youtube"],indent=2))
     return manifest["youtube"]
+
+def resume(run_id):
+    from drive_handoff import drive_client,list_children,download_json
+    if not re.fullmatch(r"[0-9]+",run_id):raise ValueError("Invalid original run ID")
+    service=drive_client()
+    folders=[f for f in list_children(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+run_id) if f.get("mimeType")=="application/vnd.google-apps.folder"]
+    if len(folders)!=1:raise RuntimeError("Expected one completed Shorts folder")
+    items=list_children(service,folders[0]["id"],"SHORTS_READY.json")
+    if len(items)!=1:raise RuntimeError("Expected one completed Shorts manifest")
+    manifest=download_json(service,items[0]["id"])
+    if manifest.get("production_id")!="shorts-"+run_id:raise RuntimeError("Manifest run mismatch")
+    out=Path("short_output")
+    out.mkdir(exist_ok=True)
+    return upload(service,items[0]["id"],manifest,out)
+
+if __name__=="__main__":
+    resume(os.environ["SHORTS_RESUME_RUN_ID"])
