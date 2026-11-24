@@ -6,6 +6,7 @@ from PIL import Image
 import documentary_enhancements as enh
 import video_editor_agent as editor
 import shot_density
+import kaggle_motion
 import free_visual_providers as free_media
 import production_standards as standards
 import captioning
@@ -215,19 +216,31 @@ def clip(src,i,seconds,language="en",edit=None):
     subprocess.run(cmd,check=True)
     return dest
 
-def render_language(images,durations,voice_path,language,edits):
+def render_language(images,durations,voice_path,language,edits,motion=None):
     images,durations,edits=shot_density.expand_shots(images,durations,edits,
         max_shot_seconds=float(os.getenv("MAX_SHOT_SECONDS","8")))
-    shot_density.write_plan(OUT,language,images,durations,edits)
     if os.getenv("VIDEO_RENDERER", "ffmpeg").lower()=="hyperframes":
+        shot_density.write_plan(OUT,language,images,durations,edits)
         import hyperframes_renderer
         return hyperframes_renderer.render_hyperframes(
             images,durations,edits,voice_path,OUT/("documentary_"+language+".mp4"),
             "Historical Documentary",OUT/("hyperframes_"+language))
     clips=[]
+    motion = motion or {}
+    selected = kaggle_motion.select_shots(edits, motion)
     for i,(pic,seconds) in enumerate(zip(images,durations)):
-        clips.append(clip(pic,i,seconds,language,edits[i]))
+        shot = edits[i]
+        scene = shot["source_scene"]
+        if selected.get(scene) == i:
+            rendered = WORK / f"motion_{language}_{i:03d}.mp4"
+            if kaggle_motion.render(motion[scene], rendered, seconds, standards.policy()):
+                clips.append(rendered)
+                shot.update(source_asset=str(motion[scene]), motion_model=kaggle_motion.MODEL)
+                print("Rendered native motion", language, i+1, flush=True)
+                continue
+        clips.append(clip(pic,i,seconds,language,shot))
         print("Rendered",language,i+1,"/",len(images),flush=True)
+    shot_density.write_plan(OUT,language,images,durations,edits)
     concat=WORK/("concat_"+language+".txt")
     concat.write_text("".join("file '"+c.name+"'\n" for c in clips))
     result=OUT/("documentary_"+language+".mp4")
@@ -276,6 +289,7 @@ def main():
         lang:captioning.validate_srt(path,sum(english_lengths if lang=="en" else hindi_lengths))
         for lang,path in caption_files.items()
     }
+    generated_scenes=set()
     images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
     for i,entry in enumerate(plan):
         try:
@@ -287,6 +301,8 @@ def main():
             fallback_mode=True
             print("Image quota reached. Trying properly attributed free media before local graphics.",flush=True)
             path=None
+        if path is not None:
+            generated_scenes.add(i)
         if path is None:
             # Archives first, optionally free stock. Never present sourced media as an AI reconstruction.
             target=WORK/("image_%03d.jpg"%i)
@@ -302,8 +318,22 @@ def main():
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     for pic in images:
         standards.validate_source_image(pic)
-    english_video=render_language(images,english_lengths,english_audio,"en",edits)
-    hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits)
+    motion = {}
+    if (os.getenv("ENABLE_KAGGLE_MOTION") == "true"
+            and os.getenv("VIDEO_RENDERER", "ffmpeg").lower() == "ffmpeg"):
+        eligible = []
+        for lengths in (english_lengths, hindi_lengths):
+            _, _, shots = shot_density.expand_shots(images, lengths, edits)
+            eligible.append(kaggle_motion.select_shots(shots, generated_scenes))
+        scenes_for_motion = sorted(eligible[0].keys() & eligible[1].keys())[:kaggle_motion.MAX_CLIPS]
+        motion = kaggle_motion.generate(images, plan, scenes_for_motion, WORK / "kaggle-motion")
+    english_video=render_language(images,english_lengths,english_audio,"en",edits,motion)
+    hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits,motion)
+    motion_shots = {
+        lang: sum("motion_model" in shot for shot in
+                  json.loads((OUT / f"shot_plan_{lang}.json").read_text())["shots"])
+        for lang in ("en", "hi")
+    }
     # Master the final voice/audio mix after the editor and before QC.
     audio_master_report={
         "english":audio_engine.master(english_video),
@@ -330,7 +360,8 @@ def main():
              "requires_human_fact_review":True,"requires_human_visual_review":True,
              "captions_are_word_aligned":False,
              "captions_burned_in":burned,
-             "i2v_generation_used":False}
+             "i2v_generation_used":any(motion_shots.values()),
+             "i2v_shots":motion_shots}
     (OUT/"quality_report.json").write_text(json.dumps(quality,ensure_ascii=False,indent=2))
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
             "hindi_audio_seconds":round(sum(hindi_lengths),1),"local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",

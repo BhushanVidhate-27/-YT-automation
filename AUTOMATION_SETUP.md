@@ -51,3 +51,18 @@ YouTube OAuth refresh token must have consent to both `youtube.readonly` and `yo
 7. After validation, set `ENABLE_DAILY_PRODUCTION=true`.
 
 To deliver at exactly 06:00 IST, introduce a separate approved scheduling/publication stage after editorial review; current pipeline intentionally does not auto-publicize unreviewed videos.
+
+## Optional Kaggle image-to-video
+
+Set the repository variable `KAGGLE_NOTEBOOK_OWNER` to the Kaggle profile slug
+and the Actions secret `KAGGLE_API_TOKEN` to a current Kaggle API token. The
+Kaggle account needs notebook access, internet access and available GPU quota.
+Dispatch **Daily documentary production to Drive** with FFmpeg and
+`kaggle_motion` enabled. After reviewing that preview, set the repository
+variable `ENABLE_KAGGLE_MOTION=true` to opt scheduled runs into motion generation.
+
+Each enabled run submits a private Kaggle script containing up to three resized
+AI illustrations and their motion prompts. The script remains private in the
+Kaggle account after the run. The workflow waits up to 20 minutes for Kaggle,
+then falls back to stills if the job or downloaded clips are unusable. Check
+`quality_report.json` for the number of motion shots used in each language.
