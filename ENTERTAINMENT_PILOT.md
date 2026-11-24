@@ -50,3 +50,22 @@ repetition before further work.
 **Important:** 1M views on a reference video is no guarantee of channel
 growth or monetization. YouTube's reused/repetitious content policies
 still apply to automatically produced content.
+
+## Integrated production path (opt-in, fail closed)
+The existing `daily-documentary.yml` now accepts manual
+`entertainment_mode=true`, or the scheduled run can opt in with
+`ENABLE_ENTERTAINMENT_PRODUCTION=true` while
+`ENABLE_DAILY_PRODUCTION=true` remains enabled. It discovers an
+original entertainment topic, runs the animated pilot, and calls
+`entertainment_quality_gate.py` **before** the existing
+`drive_handoff.py`. On success the same Drive READY.json manifest
+and unchanged `drive-to-youtube.yml` uploader handle the episode,
+with private-only upload. On gate failure, Drive gets no READY episode
+and YouTube receives nothing.
+
+**Current state:** The strict animation gate is intentionally expected
+to FAIL because the pilot has no independently animated environment,
+no verified prop interactions, and no speech-aligned mouth. This
+prevents a false claim that a moving character over static slides meets
+the zero-slideshow requirement. Do not turn on scheduled entertainment
+production until those features are implemented and validated.
