@@ -117,6 +117,9 @@ jobs:
           os.environ['DOCUMENTARY_TOPIC']=info['research']['topic']
           subprocess.run(['python','documentary_v2.py'],check=True,env=os.environ.copy())
           PY
+      - name: Block entertainment slideshow before any Drive handoff
+        if: env.ENTERTAINMENT_MODE == 'true'
+        run: python entertainment_quality_gate.py
       - name: Deliver verified episode to Google Drive
         run: python drive_handoff.py --production-id "gha_${{ github.run_id }}_${{ github.run_attempt }}"
       - name: Attach metadata for troubleshooting
@@ -135,6 +138,8 @@ jobs:
             output/media_credits.json
             output/visual_source_report.json
             output/quality_report.json
+            output/entertainment_quality_gate.json
+            output/animation_evidence.json
             output/packaging_en.json
             output/packaging_hi.json
             output/thumbnail_en_*.jpg
