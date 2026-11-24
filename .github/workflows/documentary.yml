@@ -2,6 +2,10 @@ name: Illustrated history documentary (preview)
 on:
   workflow_dispatch:
     inputs:
+      provider_check:
+        description: 'Only check configured providers; no generation or publishing'
+        type: boolean
+        default: false
       one_minute:
         description: 'Render the one-minute Roman mortar preview'
         type: boolean
@@ -30,7 +34,38 @@ concurrency:
   group: documentary-preview
   cancel-in-progress: false
 jobs:
+  preflight:
+    if: ${{ inputs.provider_check }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - name: Check provider availability without generation
+        env:
+          MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+          MODEL_NAME: ${{ secrets.MODEL_NAME }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          ZERNIO_YOUTUBE_ACCOUNT_ID: ${{ vars.ZERNIO_YOUTUBE_ACCOUNT_ID }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+        run: python provider_preflight.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: provider-preflight
+          path: output/provider_preflight.json
   generate:
+    if: ${{ !inputs.provider_check }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
