@@ -1,6 +1,7 @@
 """Prompt, quota fallback, Hindi translation and bilingual narration helpers."""
 import asyncio
 import json
+import hashlib
 import math
 import os
 import random
@@ -27,8 +28,15 @@ STYLE = (
 def master_profile(topic, ask, out_dir):
     """Persist a text-only character bible, not imaginary model memory."""
     path = Path(out_dir) / "character_bible.json"
-    if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
+    stamp=Path(out_dir)/"character_bible.inputs.sha256"
+    digest=hashlib.sha256(json.dumps([topic,standards.STYLE_BLOCK],ensure_ascii=False).encode("utf-8")).hexdigest()
+    if path.exists() and stamp.exists() and stamp.read_text().strip()==digest:
+        try:
+            cached=json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(cached,dict) and len(str(cached.get("visual_description","")))>30:
+                return cached
+        except (ValueError,OSError,TypeError):
+            pass
     prompt = (
         standards.director_rules() + " " +
         "Design one recurring 2D illustrated guide suitable for a history documentary about "
@@ -41,28 +49,57 @@ def master_profile(topic, ask, out_dir):
     if not isinstance(data, dict) or len(data.get("visual_description", "")) < 30:
         raise ValueError("Invalid character bible")
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    stamp.write_text(digest,encoding="utf-8")
     return data
 
 
 def plan_visuals(topic, scenes, character, ask, out_dir):
     """Ask Mercury for actual cinematography prompts in small batches."""
     dest = Path(out_dir) / "visual_plan.json"
-    if dest.exists():
-        result = json.loads(dest.read_text(encoding="utf-8"))
-        if len(result) == len(scenes):
-            standards.validate_storyboard(result,len(scenes))
-            return result
+    stamp=Path(out_dir)/"visual_plan.inputs.sha256"
+    digest=hashlib.sha256(json.dumps(
+        [topic,scenes,character,standards.STYLE_BLOCK],sort_keys=True,
+        ensure_ascii=False).encode("utf-8")).hexdigest()
+    if dest.exists() and stamp.exists() and stamp.read_text().strip()==digest:
+        try:
+            result=json.loads(dest.read_text(encoding="utf-8"))
+            if isinstance(result,list) and len(result)==len(scenes):
+                standards.validate_storyboard(result,len(scenes))
+                return result
+        except (ValueError,OSError,TypeError,KeyError):
+            pass
     visuals = []
     for start in range(0, len(scenes), 5):
         batch = scenes[start:start + 5]
-        numbered = [{"index": start + i, "narration": s[:500]} for i, s in enumerate(batch)]
+        numbered = [{
+            "index":start+i,
+            "narration":text[:700],
+            "previous_narration":scenes[start+i-1][-180:] if start+i>0 else "",
+            "next_narration":scenes[start+i+1][:180] if start+i+1<len(scenes) else "",
+            "act_progress_fraction":round((start+i+1)/len(scenes),3),
+        } for i,text in enumerate(batch)]
         prompt = (
             "You are the storyboard director of an ORIGINAL 2D illustrated history documentary. "
             + standards.director_rules() + " "
-            "Topic: " + topic + ". Visualize one grounded action per numbered segment. "
-            "Each scene needs a short subject, a SINGLE visible action, correct-era environment, "
-            "foreground/middle/background layering, lighting and shot size. "
-            "Write original, cinematographic 2D visual instructions; no readable text in images. "
+            "Topic: " + topic + ". You are storyboarding a CAUSAL VISUAL ARGUMENT, "
+            "not a random series of attractive portraits or generic scenery. "
+            "For each indexed narration segment: choose ONE concrete object or person "
+            "clearly implied by the spoken facts, ONE action that can actually be "
+            "shown in one frame, and an environment that supports its time/place. "
+            "Make the very next image advance the narration: use establishing shots "
+            "for setting, tactile close-ups for mechanisms, maps for real geographic "
+            "movement, and visibly different cause/consequence states when relevant. "
+            "Connect consecutive scenes by recurring architectural forms, clothing, "
+            "lighting and design motifs, but vary camera distance meaningfully. "
+            "Include foreground, midground and background layers for 2.5D animation. "
+            "Specify where the primary subject sits in frame, what their hands "
+            "or tools are doing, and what historical detail must be visible. "
+            "Do not invent named historical characters, unsupported machinery, "
+            "battle scenes, flags, quotes, or specific year labels. "
+            "Do not visually contradict the narration or pretend illustrations "
+            "are actual historic photographs. Avoid repetitive central portraits "
+            "and empty text cards. Use readable silhouette and simple ONE action. "
+            "No writing, caption glyphs, logos or watermarks inside generated images. "
             "A recurring symbolic guide may appear in at most one scene per group of five. "
             "Character bible: " + character["visual_description"] + ". "
             "STYLE_BLOCK (mandatory for every provider, inserted unchanged by renderer): "
@@ -101,6 +138,7 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
             })
     standards.validate_storyboard(visuals,len(scenes))
     dest.write_text(json.dumps(visuals, ensure_ascii=False, indent=2), encoding="utf-8")
+    stamp.write_text(digest,encoding="utf-8")
     return visuals
 
 
