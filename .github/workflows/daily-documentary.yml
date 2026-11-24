@@ -41,6 +41,7 @@ on:
     - cron: '30 19 * * *' # 01:00 IST next day
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: daily-documentary-production
   cancel-in-progress: false
@@ -49,6 +50,11 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || vars.ENABLE_DAILY_PRODUCTION == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     env:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
@@ -93,15 +99,13 @@ jobs:
       TRIAL_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.entertainment_mode && inputs.trial_upload && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: pip
+      - name: Verify preinstalled CPU media runtime
+        run: |
+          python -c "import torch, kokoro, PIL, soundfile, googleapiclient, edge_tts; assert not torch.cuda.is_available(); print('CPU runtime OK')"
+          node --version
+          ffprobe -hide_banner -version | head -n 1
       - name: Validate secrets, refresh OAuth and verify Drive/YouTube access (read-only)
         run: python production_preflight.py --live
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - name: Restore Kokoro / Hugging Face model downloads
         uses: actions/cache@v4
         with:
@@ -109,12 +113,6 @@ jobs:
             ~/.cache/huggingface
             ~/.cache/torch
           key: kokoro-model-weights-${{ runner.os }}-py311-v1
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-noto-core
-      - run: pip install -r requirements.txt
-      - name: Install Kaggle CLI
-        if: env.ENABLE_KAGGLE_MOTION == 'true'
-        continue-on-error: true
-        run: pip install 'kaggle==2.2.5' 'six==1.17.0'
       - name: Discover original entertainment episode from million-view reference
         if: env.ENTERTAINMENT_MODE == 'true'
         run: python entertainment_discovery.py
