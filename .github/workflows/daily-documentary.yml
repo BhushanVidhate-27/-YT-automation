@@ -2,6 +2,10 @@ name: Daily documentary production to Drive
 on:
   workflow_dispatch:
     inputs:
+      kaggle_motion:
+        description: 'Generate up to three motion clips with a private Kaggle GPU job'
+        type: boolean
+        default: false
       renderer:
         description: 'FFmpeg stable preview or HyperFrames experimental renderer'
         type: choice
@@ -52,6 +56,7 @@ jobs:
       VIDEO_WIDTH: ${{ inputs.video_quality == 'delivery-1080p' && '1920' || '1280' }}
       VIDEO_HEIGHT: ${{ inputs.video_quality == 'delivery-1080p' && '1080' || '720' }}
       BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
+      ENABLE_KAGGLE_MOTION: ${{ (inputs.kaggle_motion || (github.event_name == 'schedule' && vars.ENABLE_KAGGLE_MOTION == 'true')) && 'true' || 'false' }}
       IMAGE_PROVIDER: 'cloudflare'
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
@@ -61,6 +66,8 @@ jobs:
       ENGLISH_VOICE: 'af_heart'
       LICENSED_MUSIC_FILE: ${{ vars.LICENSED_MUSIC_FILE || '' }}
       MUSIC_LICENSE_CONFIRMED: ${{ vars.MUSIC_LICENSE_CONFIRMED || 'false' }}
+      REQUIRE_VISUAL_SOURCE_GATE: 'true'
+      MAX_PROCEDURAL_FRACTION: '0.40'
       PUBLISH: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -81,10 +88,17 @@ jobs:
             ~/.cache/torch
           key: kokoro-model-weights-${{ runner.os }}-py311-v1
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-noto-core
-      - run: pip install -r requirements.txt yt-dlp
+      - run: pip install -r requirements.txt
+      - name: Install Kaggle CLI
+        if: env.ENABLE_KAGGLE_MOTION == 'true'
+        continue-on-error: true
+        run: pip install 'kaggle==2.2.5' 'six==1.17.0'
       - name: Discover previously published historical topic and plan original angle
         run: python discover_documentary.py
       - name: Render original bilingual documentary
+        env:
+          KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: |
           python - <<'PY'
           import json,os,subprocess
@@ -108,6 +122,7 @@ jobs:
             output/shot_plan_en.json
             output/shot_plan_hi.json
             output/media_credits.json
+            output/visual_source_report.json
             output/quality_report.json
             output/packaging_en.json
             output/packaging_hi.json

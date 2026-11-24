@@ -3,6 +3,7 @@
 The model selects shot treatment; it never executes shell commands.
 """
 import json
+import hashlib
 from pathlib import Path
 import production_standards as standards
 import editorial_profiles as profiles
@@ -57,52 +58,87 @@ def normalize_edit(data, count):
 
 
 def plan_edit(topic, scenes, visuals, ask, out_dir):
-    """Create full episode edit instructions, in short affordable LLM batches."""
-    output = Path(out_dir) / "edit_decisions.json"
-    if output.exists():
-        existing = json.loads(output.read_text(encoding="utf-8"))
-        if len(existing) == len(scenes):
-            return normalize_edit({"edits": existing}, len(scenes))
-    collected = []
-    for start in range(0, len(scenes), 6):
-        rows = []
-        for i in range(start, min(start + 6, len(scenes))):
-            rows.append({
-                "index": i, "narration": scenes[i][:460],
-                "visual_kind": visuals[i].get("visual_kind", "illustration"),
-                "image_prompt": visuals[i].get("image_prompt", "")[:160],
-            })
-        prompt = (
-            "Act as a documentary video editor and animation director. "
-            + standards.director_rules() + " "
-            "You control ONLY declarative metadata, not rendering code. "
-            "Select visually motivated camera direction, shot type and overlays for six "
-            "consecutive scenes in an educational documentary on " + topic + ". "
-            "Use emotion/story/rhythm before ornamental transitions. Default to hard cuts, "
-            "and limit chapter dissolves to a few marked section boundaries. "
-            "Use 16:9 title-safe zones: 10% top and sides, 15% bottom. "
-            "Keep eye-trace and subject screen side consistent when possible. "
-            "Use strong pacing and varied shots. Use map on geographic movement, timeline "
-            "on chronology, detail on historically significant objects, chapter at "
-            "major section changes, otherwise illustration. "
-            "Camera choices: push_in, pull_out, pan_left, pan_right, hold. "
-            "Transitions: cut, fade (reserve fade for major shifts). "
-            "Overlay types: none, date, location, chapter. "
-            "Use date/location ONLY if explicitly supported by narration. "
-            "Do not invent historical dates, labels or quotations. "
-            "Keep overlay text short (55 chars). Return JSON ONLY with "
-            '{"edits":[{"index":0,"shot_type":"illustration","camera":"push_in",'
-            '"transition":"cut","overlay_type":"none","overlay_text":""}]}. '
-            "You MUST return exactly one item per supplied index. Scenes: "
-            + json.dumps(rows, ensure_ascii=False)
-        )
-        reply = ask(prompt)
-        collected.extend(normalize_edit(reply, len(scenes))[start:start + len(rows)])
-    if len(collected) != len(scenes):
-        raise ValueError("Editor plan does not cover every scene")
-    output.write_text(json.dumps(collected, ensure_ascii=False, indent=2), encoding="utf-8")
-    return collected
+    """Direct scenes using actual subject/action/composition, not style boilerplate.
 
+    Every shot choice is grounded in a supplied visual beat. Cache is keyed on
+    all scene text and visual inputs so new scripts cannot inherit stale edits.
+    """
+    if len(visuals)!=len(scenes):
+        raise ValueError("Editor needs the full visual plan for every scene")
+    output=Path(out_dir)/"edit_decisions.json"
+    stamp=Path(out_dir)/"edit_decisions.inputs.sha256"
+    inputs={"version":2,"topic":topic,"scenes":scenes,"visuals":visuals}
+    digest=hashlib.sha256(json.dumps(inputs,sort_keys=True,ensure_ascii=False).encode("utf-8")).hexdigest()
+    if output.exists() and stamp.exists() and stamp.read_text().strip()==digest:
+        try:
+            existing=json.loads(output.read_text(encoding="utf-8"))
+            if isinstance(existing,list) and len(existing)==len(scenes):
+                return normalize_edit({"edits":existing},len(scenes))
+        except (ValueError,OSError,TypeError):
+            pass
+    collected=[]
+    for start in range(0,len(scenes),6):
+        rows=[]
+        for i in range(start,min(start+6,len(scenes))):
+            visual=visuals[i]
+            # The leading STYLE_BLOCK is repetitive. Removing it preserves
+            # SUBJECT and ONE ACTION which old 160-char truncation hid.
+            prompt_body=str(visual.get("image_prompt","")).replace(standards.STYLE_BLOCK,"").strip()
+            rows.append({
+                "index":i,
+                "narration":scenes[i][:650],
+                "preceding_beat":scenes[i-1][-170:] if i else "",
+                "following_beat":scenes[i+1][:170] if i+1<len(scenes) else "",
+                "subject":str(visual.get("subject",""))[:180],
+                "single_action":str(visual.get("single_action",""))[:220],
+                "shot_size":str(visual.get("shot_size","wide"))[:35],
+                "visual_kind":str(visual.get("visual_kind","illustration"))[:50],
+                "composition_and_lighting":prompt_body[:750],
+            })
+        prompt=(
+            "ROLE: Senior picture editor for an original history documentary, "
+            "working with a real storyboard and already recorded voice. "
+            +standards.director_rules()+" "
+            "The six actual visual beats below are your ONLY ground truth; "
+            "do not hallucinate physical actions or camera movement not achievable "
+            "by moving a camera over a single illustrated still. "
+            "Choose cuts and a subtle camera treatment that reveal the specified "
+            "subject, action and consequence in sequence; do NOT just alternate "
+            "camera directions on every beat. Cuts must serve emotion, story and "
+            "narration rhythm before stylistic variety. Avoid cutting away before "
+            "a visually important demonstration finishes. The edit must follow the "
+            "spoken idea; emphasize mechanisms, setting, artifacts and changes "
+            "in time/geography using map/timeline/detail only when relevant. "
+            "Keep the viewer's eye near the same visual area across adjacent cuts. "
+            "Limit lower thirds to date, location or chapter information literally "
+            "supported by supplied narration. If unsupported, choose none. "
+            "Do not obscure the subject with a label and never fake dates or places. "
+            "Default to hard cuts; chapter fade is only declarative metadata "
+            "until the renderer genuinely supports it. "
+            "Use only these camera enum values: push_in,pull_out,pan_left,pan_right,hold; "
+            "shot types: illustration,timeline,map,chapter,detail; "
+            "transition: cut or fade; overlay_type: none,date,location,chapter; "
+            "overlay_text at most 55 characters. "
+            'Return JSON ONLY: {"edits":[{"index":0,"shot_type":"illustration",'
+            '"camera":"push_in","transition":"cut","overlay_type":"none",'
+            '"overlay_text":""}]}. Include one edit for EVERY supplied index. '
+            "Documentary topic: "+topic+". ACTUAL SCRIPT AND VISUAL BEATS: "
+            +json.dumps(rows,ensure_ascii=False)
+        )
+        reply=ask(prompt)
+        if not isinstance(reply,dict):
+            raise ValueError("Editor did not return structured decisions")
+        supplied={int(item["index"]) for item in reply.get("edits",[])
+                  if isinstance(item,dict) and str(item.get("index","")).isdigit()}
+        expected={row["index"] for row in rows}
+        if not expected.issubset(supplied):
+            raise ValueError("Editor omitted scene decisions; refusing generic defaults")
+        collected.extend(normalize_edit(reply,len(scenes))[start:start+len(rows)])
+    if len(collected)!=len(scenes):
+        raise ValueError("Editor plan does not cover every scene")
+    output.write_text(json.dumps(collected,ensure_ascii=False,indent=2),encoding="utf-8")
+    stamp.write_text(digest,encoding="utf-8")
+    return collected
 
 def camera_filter(camera, frame_count, fps=20, size=(1280,720)):
     """Trusted FFmpeg zoompan filter with cosine eased camera motion.
@@ -128,32 +164,35 @@ def camera_filter(camera, frame_count, fps=20, size=(1280,720)):
     return ("zoompan=z='"+z+"':x='"+x+"':y='"+y+"':d=1:s="
             +str(size[0])+"x"+str(size[1])+":fps="+str(fps))
 
-def overlay_image(path, shot, output):
+def overlay_image(path, shot, output, transparent_size=None):
     """Safe horizontal lower-third on a previously cropped 16:9 art layer."""
     if shot.get("overlay_type","none")=="none":
         return path
     from PIL import Image,ImageDraw,ImageFont
-    with Image.open(path) as source:
-        im=source.convert("RGB")
-        width,height=im.size
-        x1,y1,x2,y2=profiles.lower_third_box(width,height)
-        draw=ImageDraw.Draw(im,"RGBA")
-        draw.rounded_rectangle((x1,y1,x2,y2),radius=max(8,height//75),
-                               fill=(10,22,30,215))
-        size=max(18,round(height*.034))
-        font=None
-        for location in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-                         "/System/Library/Fonts/Supplemental/Arial.ttf"):
-            try:
-                font=ImageFont.truetype(location,size)
-                break
-            except OSError:
-                pass
-        if font is None:font=ImageFont.load_default()
-        label=str(shot.get("overlay_text") or "").replace("\n"," ")[:55]
-        while label and draw.textbbox((0,0),label,font=font)[2]>x2-x1-round(width*.04):
-            label=label[:-1]
-        draw.text((x1+round(width*.025),y1+round(height*.032)),label,
-                  font=font,fill=(248,233,203))
-        im.save(output,quality=92)
+    if transparent_size is not None:
+        im = Image.new("RGBA", transparent_size)
+    else:
+        with Image.open(path) as source:
+            im = source.convert("RGB")
+    width,height=im.size
+    x1,y1,x2,y2=profiles.lower_third_box(width,height)
+    draw=ImageDraw.Draw(im,"RGBA")
+    draw.rounded_rectangle((x1,y1,x2,y2),radius=max(8,height//75),
+                           fill=(10,22,30,215))
+    size=max(18,round(height*.034))
+    font=None
+    for location in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                     "/System/Library/Fonts/Supplemental/Arial.ttf"):
+        try:
+            font=ImageFont.truetype(location,size)
+            break
+        except OSError:
+            pass
+    if font is None:font=ImageFont.load_default()
+    label=str(shot.get("overlay_text") or "").replace("\n"," ")[:55]
+    while label and draw.textbbox((0,0),label,font=font)[2]>x2-x1-round(width*.04):
+        label=label[:-1]
+    draw.text((x1+round(width*.025),y1+round(height*.032)),label,
+              font=font,fill=(248,233,203))
+    im.save(output,quality=92)
     return output

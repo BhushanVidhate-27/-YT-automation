@@ -2,7 +2,7 @@
 
 The producer and uploader are independent GitHub Actions workflows:
 
-1. `.github/workflows/daily-documentary.yml`: scheduled **01:00 IST** (19:30 UTC previous day) if `ENABLE_DAILY_PRODUCTION=true`. Finds an unused history video; tries publicly available captions; asks Mercury for an **independent** angle; generates an original bilingual documentary with Cloudflare and FFmpeg/HyperFrames; uploads deliverables to Drive.
+1. `.github/workflows/daily-documentary.yml`: scheduled **01:00 IST** (19:30 UTC previous day) if `ENABLE_DAILY_PRODUCTION=true`. Finds an unused history video at least five years old with at least one million YouTube-reported views; asks Mercury for an **independent** angle using search metadata; generates an original bilingual documentary with Cloudflare and FFmpeg/HyperFrames; uploads deliverables to Drive.
 2. `.github/workflows/drive-to-youtube.yml`: starts on successful producer completion and retries on schedule at 05:30 IST. Scans Drive episode folders containing `READY.json`. Defaults to **dry run**; after explicitly enabling private upload, uploads both languages as **PRIVATE**, records IDs in manifest, and searches recent YouTube uploads to minimize duplicates after a crash.
 
 ## Required GitHub repository Secrets
@@ -51,3 +51,42 @@ YouTube OAuth refresh token must have consent to both `youtube.readonly` and `yo
 7. After validation, set `ENABLE_DAILY_PRODUCTION=true`.
 
 To deliver at exactly 06:00 IST, introduce a separate approved scheduling/publication stage after editorial review; current pipeline intentionally does not auto-publicize unreviewed videos.
+
+## Optional Kaggle image-to-video
+
+Set the repository variable `KAGGLE_NOTEBOOK_OWNER` to the Kaggle profile slug
+and the Actions secret `KAGGLE_API_TOKEN` to a current Kaggle API token. The
+Kaggle account needs notebook access, internet access and available GPU quota.
+Dispatch **Daily documentary production to Drive** with FFmpeg and
+`kaggle_motion` enabled. After reviewing that preview, set the repository
+variable `ENABLE_KAGGLE_MOTION=true` to opt scheduled runs into motion generation.
+
+Each enabled run submits a private Kaggle script containing up to three resized
+AI illustrations and their motion prompts. The script remains private in the
+Kaggle account after the run. The workflow waits up to 20 minutes for Kaggle,
+then falls back to stills if the job or downloaded clips are unusable. Check
+`quality_report.json` for the number of motion shots used in each language. Motion clips are spread across
+the episode with at least one intervening shot. The same source clip can be used
+in both versions, with cuts timed to each language.
+
+## Optional Zernio private YouTube delivery
+
+Connect your YouTube channel in Zernio by choosing its owner or Brand Account
+in the Google consent flow. Copy the connected YouTube account ID from Zernio
+and create a Zernio API key. Store the key in the GitHub Actions secret
+`ZERNIO_API_KEY` and set the repository variables `YOUTUBE_UPLOAD_PROVIDER=zernio`
+and `ZERNIO_YOUTUBE_ACCOUNT_ID=<connected account ID>`. Keep the existing
+YouTube OAuth credentials for duplicate detection, privacy checks, and
+any configured caption and playlist steps. They must access the same channel.
+
+The uploader stays in dry-run mode until private upload is explicitly enabled.
+Zernio's storage supplies fetchable media URLs, so the MP4 and thumbnail leave
+Drive before delivery. The YouTube video itself is submitted as private.
+Zernio's API key does not replace channel authorization. Zernio supports up to
+5 GB per presigned media upload, and channels must be verified for videos
+longer than 15 minutes.
+
+If a post is pending, retry with the same provider and account. The next run
+checks its stored post ID. If submission was interrupted before a post ID was
+saved, it reuses the same idempotency key within its retry window. An expired
+ambiguous submission needs reconciliation in Zernio or YouTube Studio.

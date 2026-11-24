@@ -131,6 +131,31 @@ def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
             "reused_image_shots":sum(1 for s in edits if s.get("beat",0)>0)}
 
 
+def visual_source_quality(total, generated, archive_or_stock, procedural_fallback,
+                          max_fallback_fraction=0.40):
+    """Honest source-mix gate, not an AI metric for artistic quality.
+
+    Prevent a documentary made mostly of plain procedural backup cards from
+    silently reaching the private YouTube handoff.
+    """
+    counts=(int(generated),int(archive_or_stock),int(procedural_fallback))
+    if total<=0 or any(x<0 for x in counts) or sum(counts)!=total:
+        raise ValueError("Visual source counts do not match storyboard")
+    if not 0<=float(max_fallback_fraction)<=1:
+        raise ValueError("Invalid visual fallback threshold")
+    fraction=counts[2]/total
+    return {
+        "scenes":total,"ai_illustrations":counts[0],
+        "attributed_archive_or_stock":counts[1],
+        "procedural_backup_cards":counts[2],
+        "procedural_fraction":round(fraction,3),
+        "minimum_usable_source_fraction":round(1-float(max_fallback_fraction),3),
+        "passes_source_mix_gate":fraction<=float(max_fallback_fraction),
+        "does_not_certify_visual_quality":True,
+        "authentic_i2v_motion_verified":False,
+    }
+
+
 def validate_source_image(path):
     """Validate bytes/dimensions after EVERY image generator or stock provider."""
     from PIL import Image

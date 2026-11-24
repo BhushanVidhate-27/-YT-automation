@@ -225,6 +225,44 @@ animation model, agent, plugin or editing backend. Do not bypass the shared
 - Existing legacy READY manifests without packaging remain supported for
   PRIVATE upload; they do not retroactively gain new thumbnails.
 
+## 3d. Quality-first history documentary directing — hard contract
+
+- One 10-minute documentary = one continuous five-act causal narrative. The
+  previous 1–4 ACTS, not only the last 500 characters, must be passed to
+  the scriptwriter as compact, literal narration context. No synthetic
+  summary that introduces facts not in the script. Act 1 establishes the
+  concrete historical puzzle; Acts 2–4 escalate and explain; Act 5 resolves.
+  Respect historical uncertainty and do not invent people, years, quotes,
+  source attributions or reenacted archival testimony.
+- The storyboard must reference actual narration, adjacent voice beats,
+  specific visible subject, one depictable action, period setting, physical
+  foreground/midground/background, and visual continuity from neighboring
+  images. The editor must consume these fields **explicitly**; never pass
+  only the 160-character start of a STYLE_BLOCK-heavy prompt.
+- An edit's visual type must serve the explanation: maps when geography
+  changes; detail shots when a physical mechanism matters; timelines for
+  verified chronology. Avoid repetitive heroic portraits, empty text cards,
+  generic establishing shots and unsupported dramatic events.
+- Cache the character bible by topic/style; cache visual plans by topic +
+  actual script + character; cache editor decisions by full visual plan and
+  narration. Changes to any source input MUST invalidate the relevant
+  plan. Never reuse a plan simply because scene counts match.
+- Every visual source should be recorded honestly: original generated art,
+  attributed external archive/stock, or procedural backup card. Programmatic
+  camera edits DO NOT transform one still into new generated art.
+- Daily production enables a **source-mix quality gate** by default. If
+  more than 40% of storyboard scenes use plain procedural backup cards,
+  stop BEFORE rendering/Drive READY/PRIVATE upload. This is a minimum
+  anti-slideshow floor, **not** an artistic-quality certificate. Experimental
+  previews can still render to diagnose missing image sources.
+- A generated illustrated still is not true character animation; Kaggle
+  LTX native motion is experimental, private, GPU/quota-dependent and
+  must not be represented as available unless a valid MP4 was produced.
+  Read-only provider discovery does not prove model inference, free quota
+  or usable animation. Do not silently switch to unrelated paid APIs.
+- Keep YouTube PRIVATE only; a successful automated encode/thumbnail job
+  does NOT constitute historical, licensing or editorial review.
+
 ## 4. Provider implementation checklist
 
 Before enabling any newly plugged-in image, video, audio or editing provider:

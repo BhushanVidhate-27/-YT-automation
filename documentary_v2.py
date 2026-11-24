@@ -6,6 +6,7 @@ from PIL import Image
 import documentary_enhancements as enh
 import video_editor_agent as editor
 import shot_density
+import kaggle_motion
 import free_visual_providers as free_media
 import production_standards as standards
 import captioning
@@ -44,9 +45,16 @@ def llm(prompt):
 def script(topic):
     sections=[]
     section_checks=[]
+    discovery_path = OUT / "discovery.json"
+    brief = None
+    if discovery_path.is_file():
+        research = json.loads(discovery_path.read_text(encoding="utf-8")).get("research", {})
+        if research.get("topic") == topic:
+            brief = {key: research.get(key) for key in ("original_angle", "research_questions")}
     for i in range(5):
         previous=sections[-1] if sections else ""
-        identity=hashlib.sha256((topic+"\\0"+previous).encode("utf-8")).hexdigest()
+        identity=hashlib.sha256(json.dumps([topic, sections, brief, spoken_script.SCHEMA_VERSION],
+                                       ensure_ascii=False).encode("utf-8")).hexdigest()
         cached=OUT/("section_%02d.json"%(i+1))
         data=None
         if cached.exists():
@@ -62,7 +70,7 @@ def script(topic):
                 print("Ignoring incomplete script cache",i+1,flush=True)
         if data is None:
             polished,check=spoken_script.build_section(
-                topic,i+1,previous,llm)
+                topic,i+1,previous,llm,brief=brief,prior_sections=sections)
             data={"narration":polished,
                   "policy_version":spoken_script.SCHEMA_VERSION,
                   "source_digest":identity,
@@ -102,13 +110,30 @@ def image(prompt,i,topic="",narration="",fallback=False):
     if standards.STYLE_BLOCK not in prompt:
         prompt=standards.STYLE_BLOCK+" "+prompt
     dest=WORK/("image_%03d.jpg"%i)
-    if dest.exists() and dest.stat().st_size>1000:return dest
+    provenance=dest.with_suffix(".source.json")
+    provider=os.getenv("IMAGE_PROVIDER","cloudflare").lower()
+    fingerprint=hashlib.sha256((prompt+"\\0"+provider).encode("utf-8")).hexdigest()
+    if dest.exists() and dest.stat().st_size>1000 and provenance.exists():
+        try:
+            meta=json.loads(provenance.read_text(encoding="utf-8"))
+            if (meta.get("fingerprint")==fingerprint
+                    and meta.get("kind")=="generated_illustration"):
+                return dest
+        except (ValueError,OSError,TypeError):
+            pass
+    # A previous procedural card must NEVER be counted as a fresh AI image.
+    dest.unlink(missing_ok=True)
+    provenance.unlink(missing_ok=True)
     if fallback:
         return enh.local_fallback_card(topic,narration,i,dest)
     if os.getenv("IMAGE_PROVIDER","cloudflare").lower() in ("comfyui","hybrid"):
         import comfyui_optional
         try:
-            return comfyui_optional.generate_image(prompt,i,dest)
+            path=comfyui_optional.generate_image(prompt,i,dest)
+            provenance.write_text(json.dumps({
+                "kind":"generated_illustration","provider":"comfyui",
+                "fingerprint":fingerprint}),encoding="utf-8")
+            return path
         except (OSError,ValueError,RuntimeError,requests.RequestException,TimeoutError) as error:
             if os.getenv("IMAGE_PROVIDER","cloudflare").lower()=="comfyui":
                 raise
@@ -138,6 +163,9 @@ def image(prompt,i,topic="",narration="",fallback=False):
     with Image.open(io.BytesIO(binary)) as im:
         if min(im.size)<256:raise ValueError("Image too small")
         im.convert("RGB").save(dest,quality=91)
+    provenance.write_text(json.dumps({
+        "kind":"generated_illustration","provider":"cloudflare",
+        "fingerprint":fingerprint}),encoding="utf-8")
     return dest
 
 
@@ -189,7 +217,7 @@ def clip(src,i,seconds,language="en",edit=None):
     if dest.exists() and dest.stat().st_size>1000:return dest
     prepared=WORK/("prepared_%03d.jpg"%i)
     edit=edit or {"camera":"push_in","overlay_type":"none","overlay_text":""}
-    decorated=WORK/("overlay_%s_%03d.jpg"%(language,i))
+    decorated=WORK/("overlay_%s_%03d.png"%(language,i))
     with Image.open(src) as im:
         im=im.convert("RGB");w,h=im.size
         aspect=width/height
@@ -200,8 +228,6 @@ def clip(src,i,seconds,language="en",edit=None):
         # Supersample before camera zoom to reduce integer-pixel jitter.
         im.resize((width*2,height*2),
                   Image.Resampling.LANCZOS).save(prepared,quality=91)
-    # Crop/resize BEFORE graphics so labels sit inside the final 16:9 safe region.
-    source_with_label=editor.overlay_image(prepared,edit,decorated)
     frames=max(1,round(seconds*fps))
     vf=editor.camera_filter(edit.get("camera","push_in"),frames,
                            fps=fps,size=(width,height))+(
@@ -209,25 +235,45 @@ def clip(src,i,seconds,language="en",edit=None):
         "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709")
     cfg_name="delivery" if width>=1920 else "draft"
     cmd=["ffmpeg","-hide_banner","-loglevel","error","-y",
-         "-loop","1","-framerate",str(fps),"-i",str(source_with_label),
-         "-vf",vf+",setsar=1","-frames:v",str(frames)]
+         "-loop","1","-framerate",str(fps),"-i",str(prepared)]
+    if edit.get("overlay_type", "none") != "none":
+        editor.overlay_image(prepared, edit, decorated, transparent_size=(width, height))
+        cmd += ["-loop","1","-framerate",str(fps),"-i",str(decorated),
+                "-filter_complex_threads", "1", "-filter_complex",
+                f"[0:v]{vf}[art];[1:v]format=rgba,fade=t=in:st=0:d=0.35:alpha=1[label];"
+                "[art][label]overlay=0:0,setsar=1[out]", "-map", "[out]"]
+    else:
+        cmd += ["-vf", vf+",setsar=1"]
+    cmd += ["-frames:v", str(frames)]
     cmd+=profiles.export_video_args(fps,cfg_name)+["-an",str(dest)]
     subprocess.run(cmd,check=True)
     return dest
 
-def render_language(images,durations,voice_path,language,edits):
+def render_language(images,durations,voice_path,language,edits,motion=None):
     images,durations,edits=shot_density.expand_shots(images,durations,edits,
         max_shot_seconds=float(os.getenv("MAX_SHOT_SECONDS","8")))
-    shot_density.write_plan(OUT,language,images,durations,edits)
     if os.getenv("VIDEO_RENDERER", "ffmpeg").lower()=="hyperframes":
+        shot_density.write_plan(OUT,language,images,durations,edits)
         import hyperframes_renderer
         return hyperframes_renderer.render_hyperframes(
             images,durations,edits,voice_path,OUT/("documentary_"+language+".mp4"),
             "Historical Documentary",OUT/("hyperframes_"+language))
     clips=[]
+    motion = motion or {}
+    selected = kaggle_motion.select_shots(edits, motion)
     for i,(pic,seconds) in enumerate(zip(images,durations)):
-        clips.append(clip(pic,i,seconds,language,edits[i]))
+        shot = edits[i]
+        scene = shot["source_scene"]
+        if selected.get(scene) == i:
+            rendered = WORK / f"motion_{language}_{i:03d}.mp4"
+            if kaggle_motion.render(motion[scene], rendered, seconds, standards.policy()):
+                clips.append(rendered)
+                shot.update(source_asset=str(motion[scene]), motion_model=kaggle_motion.MODEL)
+                print("Rendered native motion", language, i+1, flush=True)
+                continue
+        clips.append(clip(pic,i,seconds,language,shot))
         print("Rendered",language,i+1,"/",len(images),flush=True)
+    shot_density.write_plan(OUT,language,images,durations,edits)
     concat=WORK/("concat_"+language+".txt")
     concat.write_text("".join("file '"+c.name+"'\n" for c in clips))
     result=OUT/("documentary_"+language+".mp4")
@@ -240,12 +286,54 @@ def render_language(images,durations,voice_path,language,edits):
     return result
 
 
+def one_minute_voice(path, durations):
+    """Fit measured narration and its scene timing to the preview runtime."""
+    factor = sum(durations) / 60
+    if not 0.75 <= factor <= 1.25:
+        raise ValueError("Preview narration is too far from one minute for natural retiming")
+    target = path.with_name(path.stem + "_60s.wav")
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", str(path),
+         "-af", f"atempo={factor:.9f},apad", "-t", "60", str(target)],
+        check=True,
+    )
+    return target, [seconds / factor for seconds in durations]
+
+
+def short_preview_script():
+    """Original narration for the independently researched Roman concrete preview."""
+    scenes = [
+        "A crack in a Roman wall might have brought its own repair material with it. The clue was hiding in plain sight.",
+        "At the ancient town of Privernum, researchers looked closely at white specks embedded in the mortar.",
+        "Those specks were rich in lime. The team found evidence that the builders may have mixed quicklime directly into the mortar.",
+        "That mixing method leaves pockets of reactive calcium. Now picture a crack passing through one of those pockets.",
+        "Water seeps in. It carries calcium into the opening, where new minerals can form and fill part of the gap.",
+        "The researchers tested that idea on modern samples inspired by the old recipe. They cracked the samples and ran water through them.",
+        "In the lime rich mix, the gap sealed during the test. The comparison sample kept leaking.",
+        "That experiment suggests a way to build smaller repairs into the material itself. A tiny white speck can change what happens after a crack forms.",
+    ]
+    result = {"title": "How Roman mortar could seal cracks", "narration": " ".join(scenes),
+              "source": "https://doi.org/10.1126/sciadv.add1602",
+              "editorial_status": "UNREVIEWED"}
+    (OUT / "script.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    (OUT / "script_audit.json").write_text(
+        json.dumps(spoken_script.audit(result["narration"], opening=True), indent=2),
+        encoding="utf-8",
+    )
+    return scenes
+
+
 def main():
     if os.getenv("PUBLISH","false").lower()=="true":
         raise RuntimeError("Publishing blocked pending historical and image review")
-    topic=os.environ.get("DOCUMENTARY_TOPIC") or random.choice(TOPICS)
-    data=script(topic)
-    scenes=segment(data["narration"],int(os.getenv("TARGET_SCENES","36")))
+    short_preview = os.getenv("DOCUMENTARY_ONE_MINUTE") == "true"
+    if short_preview:
+        topic = "How Roman mortar could seal cracks"
+        scenes = short_preview_script()
+    else:
+        topic = os.environ.get("DOCUMENTARY_TOPIC") or random.choice(TOPICS)
+        data = script(topic)
+        scenes = segment(data["narration"], int(os.getenv("TARGET_SCENES", "36")))
     if len(scenes)>int(os.getenv("MAX_IMAGE_REQUESTS","45")):
         raise ValueError("Image scene budget exceeded")
     cfg=standards.policy()
@@ -264,18 +352,23 @@ def main():
         scenes,OUT/"narration_plan_en.json",lang="en")
     english_spoken=[row["spoken_text"] for row in english_manifest]
     english_audio,english_lengths=audio(scenes,spoken_scenes=english_spoken)
-    hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
-    spoken_script.narration_manifest(
-        hindi_scenes,OUT/"narration_plan_hi.json",lang="hi")
-    hindi_audio,hindi_lengths=enh.hindi_audio_with_durations(hindi_scenes,WORK,OUT)
-    caption_files={
-        "en":captioning.save_srt(scenes,english_lengths,OUT/"captions_en.srt"),
-        "hi":captioning.save_srt(hindi_scenes,hindi_lengths,OUT/"captions_hi.srt"),
+    if short_preview:
+        english_audio, english_lengths = one_minute_voice(english_audio, english_lengths)
+    tracks = {"en": (scenes, english_audio, english_lengths)}
+    if not short_preview:
+        hindi_scenes = enh.translate_scenes(scenes, llm, OUT)
+        spoken_script.narration_manifest(hindi_scenes, OUT / "narration_plan_hi.json", lang="hi")
+        hindi_audio, hindi_lengths = enh.hindi_audio_with_durations(hindi_scenes, WORK, OUT)
+        tracks["hi"] = (hindi_scenes, hindi_audio, hindi_lengths)
+    caption_files = {
+        lang: captioning.save_srt(lines, lengths, OUT / f"captions_{lang}.srt")
+        for lang, (lines, _, lengths) in tracks.items()
     }
     caption_qa={
-        lang:captioning.validate_srt(path,sum(english_lengths if lang=="en" else hindi_lengths))
+        lang:captioning.validate_srt(path,sum(tracks[lang][2]))
         for lang,path in caption_files.items()
     }
+    generated_scenes=set()
     images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
     for i,entry in enumerate(plan):
         try:
@@ -287,11 +380,16 @@ def main():
             fallback_mode=True
             print("Image quota reached. Trying properly attributed free media before local graphics.",flush=True)
             path=None
+        if path is not None:
+            generated_scenes.add(i)
         if path is None:
             # Archives first, optionally free stock. Never present sourced media as an AI reconstruction.
             target=WORK/("image_%03d.jpg"%i)
-            path,source=free_media.source_image(topic+" "+entry["narration"][:110],
-                i,target,seen_sources)
+            # Search for the actual depicted subject first, not the
+            # generic beginning of the episode title.
+            subject_query=(entry.get("subject","")+" "+entry.get("single_action","")).strip()
+            path,source=free_media.source_image(
+                subject_query or topic,i,target,seen_sources)
             if path is not None:
                 source_credits.append({"scene":i+1,**source})
             else:
@@ -302,27 +400,53 @@ def main():
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     for pic in images:
         standards.validate_source_image(pic)
-    english_video=render_language(images,english_lengths,english_audio,"en",edits)
-    hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits)
-    # Master the final voice/audio mix after the editor and before QC.
-    audio_master_report={
-        "english":audio_engine.master(english_video),
-        "hindi":audio_engine.master(hindi_video)
+    visual_mix=standards.visual_source_quality(
+        len(images),len(generated_scenes),len(source_credits),fallback_count,
+        max_fallback_fraction=float(os.getenv("MAX_PROCEDURAL_FRACTION","0.40")))
+    (OUT/"visual_source_report.json").write_text(
+        json.dumps(visual_mix,indent=2),encoding="utf-8")
+    if (os.getenv("REQUIRE_VISUAL_SOURCE_GATE","false").lower()=="true"
+            and not visual_mix["passes_source_mix_gate"]):
+        raise RuntimeError(
+            "Visual quality gate blocked this episode: "+
+            str(visual_mix["procedural_backup_cards"])+"/"+str(len(images))+
+            " scenes use plain backup cards. Supply a working image provider, "
+            "license-safe archival images or a compatible motion source. "
+            "No low-quality episode will be marked READY."
+        )
+    motion = {}
+    if (os.getenv("ENABLE_KAGGLE_MOTION") == "true"
+            and os.getenv("VIDEO_RENDERER", "ffmpeg").lower() == "ffmpeg"):
+        eligible = []
+        for _, _, lengths in tracks.values():
+            _, _, shots = shot_density.expand_shots(images, lengths, edits)
+            eligible.append(kaggle_motion.select_shots(shots, generated_scenes))
+        scenes_for_motion = kaggle_motion.spread_scenes(set.intersection(*(set(selection) for selection in eligible)))
+        motion = kaggle_motion.generate(images, plan, scenes_for_motion, WORK / "kaggle-motion")
+    videos = {lang: render_language(images, lengths, voice, lang, edits, motion)
+              for lang, (_, voice, lengths) in tracks.items()}
+    motion_shots = {
+        lang: sum("motion_model" in shot for shot in
+                  json.loads((OUT / f"shot_plan_{lang}.json").read_text())["shots"])
+        for lang in tracks
     }
-    (OUT/"audio_master_report.json").write_text(
-        json.dumps(audio_master_report,ensure_ascii=False,indent=2),
-        encoding="utf-8")
-    burned=os.getenv("BURN_SUBTITLES","false").lower()=="true"
+    language_names = {"en": "english", "hi": "hindi"}
+    audio_master_report = {language_names[lang]: audio_engine.master(video)
+                           for lang, video in videos.items()}
+    (OUT / "audio_master_report.json").write_text(
+        json.dumps(audio_master_report, ensure_ascii=False, indent=2), encoding="utf-8")
+    burned = os.getenv("BURN_SUBTITLES", "false").lower() == "true"
     if burned:
-        captioning.burn_into_video(english_video,caption_files["en"])
-        captioning.burn_into_video(hindi_video,caption_files["hi"])
-    qa_en=standards.validate_video(english_video,sum(english_lengths),cfg,
-                                   require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
-    qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg,
-                                   require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
-    packaging=youtube_package.create_pack(
-        topic,images,english_lengths,hindi_lengths,OUT,credits=source_credits)
-    quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
+        for lang, video in videos.items():
+            captioning.burn_into_video(video, caption_files[lang])
+    qa = {language_names[lang]: standards.validate_video(
+        video, sum(tracks[lang][2]), cfg,
+        require_mastered=os.getenv("AUDIO_MASTERING", "true").lower() != "false")
+        for lang, video in videos.items()}
+    packaging = youtube_package.create_pack(
+        topic, images, english_lengths, tracks["hi"][2] if "hi" in tracks else None,
+        OUT, credits=source_credits, opening={lang: track[0][0] for lang, track in tracks.items()})
+    quality={"policy":cfg,**qa,
              "youtube_packaging":{"status":"generated_unreviewed",
                                   "languages":list(packaging),
                                   "thumbnail_candidates_each":3},
@@ -330,19 +454,23 @@ def main():
              "requires_human_fact_review":True,"requires_human_visual_review":True,
              "captions_are_word_aligned":False,
              "captions_burned_in":burned,
-             "i2v_generation_used":False}
+             "i2v_generation_used":any(motion_shots.values()),
+             "i2v_shots":motion_shots,
+             "visual_source_mix":visual_mix}
     (OUT/"quality_report.json").write_text(json.dumps(quality,ensure_ascii=False,indent=2))
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
-            "hindi_audio_seconds":round(sum(hindi_lengths),1),"local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",
-            "video_en":english_video.name,"video_hi":hindi_video.name,
+            "local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",
             "stock_or_archive_images":len(source_credits),"target_max_shot_seconds":cfg["max_shot_seconds"],
             "target_shots_per_minute":cfg["target_shots_per_minute"],
             "quality_report":"quality_report.json",
             "editorial_status":"UNREVIEWED","image_status":"artistic reconstructions",
             "hindi_alignment":"estimated proportional timing (not forced alignment)",
             "hindi_tts":"online Edge TTS unofficial service; may fail or change"}
+    for lang, video in videos.items():
+        report[f"video_{lang}"] = video.name
+        report[f"{language_names[lang]}_audio_seconds"] = round(sum(tracks[lang][2]), 1)
     (OUT/"render_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
-    print("PREVIEWS READY",english_video,hindi_video,flush=True)
+    print("PREVIEWS READY", *videos.values(), flush=True)
 
 
 if __name__=="__main__":main()
