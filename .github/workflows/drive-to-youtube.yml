@@ -8,7 +8,7 @@ on:
         default: false
   workflow_run:
     workflows:
-      - Daily documentary production to Drive
+      - Run me
     types:
       - completed
   schedule:
