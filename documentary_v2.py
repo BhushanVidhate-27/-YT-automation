@@ -114,8 +114,9 @@ def segment(text,target=36):
     return scenes
 
 def image(prompt,i,topic="",narration="",fallback=False):
-    if standards.STYLE_BLOCK not in prompt:
-        prompt=standards.STYLE_BLOCK+" "+prompt
+    style_block=standards.active_style_block()
+    if style_block not in prompt:
+        prompt=style_block+" "+prompt
     dest=WORK/("image_%03d.jpg"%i)
     provenance=dest.with_suffix(".source.json")
     provider=os.getenv("IMAGE_PROVIDER","cloudflare").lower()
@@ -361,15 +362,29 @@ def main():
     if len(scenes)>int(os.getenv("MAX_IMAGE_REQUESTS","45")):
         raise ValueError("Image scene budget exceeded")
     cfg=standards.policy()
-    bible=enh.master_profile(topic,llm,OUT)
-    plan=enh.plan_visuals(topic,scenes,bible,llm,OUT)
+    entertainment=os.getenv("ENTERTAINMENT_MODE","false").lower()=="true"
+    if entertainment:
+        import entertainment_direction as direction
+        discovery=OUT/"discovery.json"
+        try:
+            info=json.loads(discovery.read_text(encoding="utf-8")) if discovery.exists() else {}
+            genre=str(info.get("research",{}).get("genre",""))
+        except (ValueError,OSError,AttributeError,TypeError):
+            genre=""
+        plan=direction.plan_visuals(
+            topic,scenes,llm,OUT,
+            style=os.getenv("ENTERTAINMENT_VISUAL_STYLE","auto"),genre=genre)
+        edits=direction.plan_edit(plan,OUT)
+    else:
+        bible=enh.master_profile(topic,llm,OUT)
+        plan=enh.plan_visuals(topic,scenes,bible,llm,OUT)
+        edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
     standards.validate_storyboard(plan,len(scenes))
     (OUT/"scene_plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2))
-    edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
     # Pass the same grounded subject/action into any renderer's shot JSON.
     edits=[{**entry,"subject":plan[i]["subject"],
             "single_action":plan[i]["single_action"],
-            "style_id":"handpainted-history-2d-v1"}
+            "style_id":plan[i].get("entertainment_style","handpainted-history-2d-v1")}
            for i,entry in enumerate(edits)]
     # Audio FIRST: duration and spoken language drive the shot timeline.
     english_manifest=spoken_script.narration_manifest(
