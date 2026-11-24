@@ -2,6 +2,10 @@ name: Daily documentary production to Drive
 on:
   workflow_dispatch:
     inputs:
+      entertainment_mode:
+        description: 'Generate original stickman entertainment episode (fails closed on animation gate)'
+        type: boolean
+        default: false
       kaggle_motion:
         description: 'Generate up to three motion clips with a private Kaggle GPU job'
         type: boolean
@@ -69,6 +73,9 @@ jobs:
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
       MAX_PROCEDURAL_FRACTION: '0.40'
       PUBLISH: 'false'
+      ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true') && 'true' || 'false' }}
+      ENABLE_STICKMAN_PILOT: ${{ inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true') && 'true' || 'false' }}
+      REQUIRE_NO_SLIDESHOW_GATE: ${{ inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -93,7 +100,11 @@ jobs:
         if: env.ENABLE_KAGGLE_MOTION == 'true'
         continue-on-error: true
         run: pip install 'kaggle==2.2.5' 'six==1.17.0'
+      - name: Discover original entertainment episode from million-view reference
+        if: env.ENTERTAINMENT_MODE == 'true'
+        run: python entertainment_discovery.py
       - name: Discover previously published historical topic and plan original angle
+        if: env.ENTERTAINMENT_MODE != 'true'
         run: python discover_documentary.py
       - name: Render original bilingual documentary
         env:
