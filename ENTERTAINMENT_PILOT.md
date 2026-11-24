@@ -21,16 +21,25 @@
 - Daily Drive → PRIVATE YouTube production remains on the original
   workflow. No automatic entertainment publishing is enabled.
 
-## Test manually
-After CI passes, on the preview workflow choose:
-`entertainment_mode=true`, `stickman_pilot=true`,
-`one_minute=false`, `renderer=ffmpeg`, `video_quality=draft-720p`.
-Specify an original `entertainment_topic` such as
-"A stickman accidentally lands in ancient Rome and has to escape."
+## One-click manual entertainment trial (no settings)
 
-This is a **10-minute experiment** and may use substantial CPU time.
-Review the MP4 for actual mouth/eye/arm changes and obvious scene
-repetition before further work.
+After the PR is merged and its prebuilt GHCR image has been published,
+open **Actions → Daily documentary production to Drive → Run workflow**,
+select **main**, and click **Run workflow**.
+
+The workflow automatically discovers a 1M+ view YouTube reference,
+inspects duration metadata, derives a bounded 8.5–10.5-minute
+original episode target, selects an episode-long genre-appropriate art
+style, calculates target words/scenes, generates English and Hindi,
+burns readable **phrase-timed** captions into the videos, and hands off
+to Drive. A **successful manually triggered** run automatically
+invokes the existing uploader for just that episode, always with
+**YouTube Private** visibility. Scheduled runs keep their separate
+existing opt-in policy. There is no need to choose `entertainment_mode`,
+`trial_upload`, `renderer`, `video_quality` or other switches.
+
+This remains an experiment: preview the private MP4s for actual actor
+animation, scene repetition, caption pacing and audio quality.
 
 ## Remaining milestones before strict automatic production
 1. Add expressive 2D **scene rigs** and moving props, character walking
@@ -83,17 +92,17 @@ mouth cycle. **It is amplitude-reactive, not phoneme-accurate.**
 The strict delivery gate continues to reject the episode until moving
 environments and independently verified scene interactions exist.
 
-## Explicit private trial uploads
-For a manual experiment, run `Daily documentary production to Drive`
-with `entertainment_mode=true`, `trial_upload=true`,
-`renderer=ffmpeg`, `video_quality=draft-720p`.
-This **reports but bypasses aesthetic no-slideshow and fallback-image
-source-mix gates**, not technical render validation or required artifacts.
-The episode still uses the same Drive READY.json protocol and the
-unchanged PRIVATE-only YouTube uploader. Automatic uploader mode
-requires the existing `ENABLE_PRIVATE_UPLOAD=true` repository variable;
-otherwise uploader runs dry-run. Daily scheduled runs never use the
-trial bypass. The trial may look repetitive and is not monetization-ready.
+## Private trial upload policy
+
+Successful **manually triggered** entertainment runs use the trial
+bypass for unverified artistic no-slideshow and fallback-image
+quality checks; they still require technically valid media and the
+complete Drive READY.json artifact set. The separate, otherwise
+unchanged private uploader is now triggered **automatically for that
+single production ID** after successful Drive handoff. It uploads
+English and Hindi as **Private**, not public. Other old READY videos
+are excluded by `ONLY_PRODUCTION_ID`. Scheduled runs retain their
+previous conservative opt-in; trials are not monetization-ready.
 
 ## New directing skills, styles, and reusable prompts
 
@@ -155,3 +164,18 @@ scene; this remains editorial metadata rather than a guarantee of video
 retention. The actual graphics/captions/sound still need visual review.
 These changes do not alter legacy documentary mode or the Drive
 READY-to-PRIVATE YouTube handoff.
+
+## Reference-aware unattended decisions
+
+`entertainment_autopilot.py` inspects the discovered YouTube video
+`contentDetails.duration` (not the video media), then caps a
+reference-derived target to **510–630 seconds** for predictable CPU
+cost. It automatically selects `TARGET_WORDS_PER_ACT`,
+`TARGET_SCENES`, style, FFmpeg renderer, 720p encoding and
+burned-in SRT captions. The target and real audio/video lengths are
+reported separately: YouTube metadata is a pacing signal, not a
+promise to reproduce or match a reference video exactly.
+
+The runtime decisions are stored in
+`output/entertainment_autopilot.json` for debugging. Any missing
+reference length falls back to 600 seconds, with the reason reported.
