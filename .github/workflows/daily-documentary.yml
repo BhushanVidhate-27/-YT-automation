@@ -3,7 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       entertainment_mode:
-        description: 'Generate original stickman entertainment episode (fails closed on animation gate)'
+        description: 'Generate original stickman entertainment episode'
+        type: boolean
+        default: false
+      trial_upload:
+        description: 'Allow experimental entertainment video to Drive and PRIVATE YouTube after technical checks (not strict animation quality)'
         type: boolean
         default: false
       kaggle_motion:
@@ -70,12 +74,13 @@ jobs:
       ENGLISH_VOICE: 'af_heart'
       LICENSED_MUSIC_FILE: ${{ vars.LICENSED_MUSIC_FILE || '' }}
       MUSIC_LICENSE_CONFIRMED: ${{ vars.MUSIC_LICENSE_CONFIRMED || 'false' }}
-      REQUIRE_VISUAL_SOURCE_GATE: 'true'
+      REQUIRE_VISUAL_SOURCE_GATE: ${{ inputs.entertainment_mode && inputs.trial_upload && 'false' || 'true' }}
       MAX_PROCEDURAL_FRACTION: '0.40'
       PUBLISH: 'false'
       ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true') && 'true' || 'false' }}
       ENABLE_STICKMAN_PILOT: ${{ inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true') && 'true' || 'false' }}
-      REQUIRE_NO_SLIDESHOW_GATE: ${{ inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true') && 'true' || 'false' }}
+      REQUIRE_NO_SLIDESHOW_GATE: ${{ (inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true')) && !inputs.trial_upload && 'true' || 'false' }}
+      TRIAL_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.entertainment_mode && inputs.trial_upload && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -117,9 +122,14 @@ jobs:
           os.environ['DOCUMENTARY_TOPIC']=info['research']['topic']
           subprocess.run(['python','documentary_v2.py'],check=True,env=os.environ.copy())
           PY
-      - name: Block entertainment slideshow before any Drive handoff
+      - name: Assess animation and duration before Drive handoff
         if: env.ENTERTAINMENT_MODE == 'true'
-        run: python entertainment_quality_gate.py
+        run: |
+          if [ "$TRIAL_UPLOAD" = "true" ]; then
+            python entertainment_quality_gate.py --trial
+          else
+            python entertainment_quality_gate.py
+          fi
       - name: Deliver verified episode to Google Drive
         run: python drive_handoff.py --production-id "gha_${{ github.run_id }}_${{ github.run_attempt }}"
       - name: Attach metadata for troubleshooting
