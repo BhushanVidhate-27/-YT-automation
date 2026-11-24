@@ -34,7 +34,8 @@ def original_episode_brief(source, ask=llm):
         "transcript, scenes, title or distinctive narrative sequence. "
         "No educational lectures, textbook definitions, repetitive stock slides, "
         "or generic B-roll. The reference duration is a LENGTH SIGNAL only, "
-        "clamped to the series' 8.5-10.5 minute budget, never a script template. "
+        "clamped to the series' 8.5-10.5 minute budget (roughly ten minutes), "
+        "never a script template. "
         "Adapt pacing, genre and stakes to our original actor and renderer. "
         'Return JSON: {"topic":"...","original_angle":"...",'
         '"research_questions":["..."],"genre":"...",'
