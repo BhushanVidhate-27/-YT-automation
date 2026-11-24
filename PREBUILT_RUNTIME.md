@@ -28,40 +28,41 @@ and the small Drive-to-YouTube uploader still use the lightweight host
 runner because downloading the heavier PyTorch image for those tasks
 could take longer than their minimal installs.
 
-### Before running your first trial
+### Your one-click first trial
 
-1. **Merge PR #11 into `main`** after its unit checks and
-   `Build preinstalled video runtime image` PR test succeed.
-2. GitHub Actions automatically runs **Build preinstalled video runtime
-   image** on `main`. Wait until its build and final image smoke test
-   **succeed**. It will publish the GHCR image. Do not start daily
-   production before this; the first pull will fail while it is absent.
-3. In **Actions → Daily documentary production to Drive → Run workflow**,
-   choose branch **main**, then:
-   - `entertainment_mode = true`
-   - `trial_upload = true` (allows imperfect animation, but preserves
-     technical and required-file checks)
-   - `entertainment_topic = A stickman gets trapped inside an ancient
-     clock tower and must escape before midnight` (optional; it skips
-     million-view discovery for a reproducible trial)
-   - `entertainment_style = survival-noir` (or `auto`)
-   - `renderer = ffmpeg`
-   - `video_quality = draft-720p`
-   - `captions = sidecar-srt` (fastest, .srt files in the READY bundle),
-     or `burned-in` to test always-visible captions at extra CPU cost
-   - `kaggle_motion = false`
-4. Wait for the full bilingual render, quality/artifact checks and
-   Drive READY handoff. The upload workflow will trigger after the
-   successful production run, but remains **dry-run** unless the
-   existing `ENABLE_PRIVATE_UPLOAD` repository variable is true.
-5. For a **single explicit private upload without changing that
-   repository variable**, run
-   **Google Drive to YouTube uploader → Run workflow → upload_private=true**
-   after the Drive handoff succeeds. The uploader sets privacy
-   `private` and uses the existing idempotent Drive READY protocol.
-6. Inspect English and Hindi videos in YouTube Studio, check captions,
-   visual story progression, timing, and any repeated/free fallback cards.
-   These trial videos are **not** automatically made public.
+1. Merge PR #11 after its CI checks pass.
+2. Wait for the **Build preinstalled video runtime image** action on
+   `main` to publish the initial GHCR image (after merging).
+3. Open **Actions → Daily documentary production to Drive → Run workflow**.
+   Select **main** and click **Run workflow**. **There are no manual
+   technical inputs**. This single click starts the whole private trial:
+   - Discover a 1M+ view reference, research an original topic, and fetch
+     the video's real YouTube duration metadata.
+   - Choose target runtime automatically, **bounded to 8.5–10.5 minutes**.
+     A reference longer/shorter than that is capped for CPU budget, not
+     copied. Without duration data, the default is 10 minutes.
+   - Infer `minimal-ink`, `survival-noir` or `meme-adventure` from
+     genre; set narration words per act and number of scenes from
+     target duration.
+   - Use stable FFmpeg/CPU 720p with the original animated stickman.
+     Avoid optional Kaggle GPUs and experimental renderers.
+   - Generate both English/Hindi narration, SRT subtitle files,
+     and readable **burned-in captions** (phrase timed, not word-aligned).
+   - Render, validate technical output, report artistic limitations,
+     and upload the finished package to Google Drive READY.json.
+   - On successful manually triggered production, the existing
+     `Google Drive to YouTube uploader` automatically uploads
+     **only this new episode** as **PRIVATE** videos (both languages).
+4. Watch both private videos in YouTube Studio. They are **not** made
+   Public or Unlisted. Report visual problems so we can improve scenes,
+   voice, captions and narrative pacing. Code CI does not prove quality.
+
+The auto-private uploader is tightly scoped by
+`ONLY_PRODUCTION_ID=gha_<run_id>_<run_attempt>`, so a newly finished
+manual trial cannot silently upload old READY episodes. Scheduled
+production retains its existing explicit opt-in behavior.
+If the automatic uploader fails, the output remains in Drive and can
+be retried through its separate advanced/manual workflow.
 
 ### What's intentionally not baked into the image
 
@@ -90,9 +91,11 @@ Wait for success before trying the new environment.
   `production-metadata` artifacts; provider credentials, quotas,
   network services and the mutable Kokoro model cache are separate
   from runtime dependencies.
-- **YouTube stays empty:** default upload is a dry run.
-  Manually run the uploader with `upload_private=true`; do not
-  enable public uploads.
+- **YouTube stays empty:** automatic PRIVATE upload happens only after
+  a successful **manually started** production run. Check that the
+  `Google Drive to YouTube uploader` workflow followed the Drive READY
+  handoff; inspect OAuth scopes/quota if it failed. Scheduled runs
+  remain dry-run unless explicitly enabled.
 - **Entertainment production fails strict gate:** use explicit
   `trial_upload=true` for the imperfect private test. Strict no-
   slideshow animation/prop contacts are not yet certified.
