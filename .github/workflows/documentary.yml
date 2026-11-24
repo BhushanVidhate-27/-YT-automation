@@ -42,6 +42,7 @@ on:
         default: draft-720p
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: documentary-preview
   cancel-in-progress: false
@@ -80,6 +81,11 @@ jobs:
     if: ${{ !inputs.provider_check }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     env:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
@@ -115,13 +121,10 @@ jobs:
       VIDEO_RENDERER: ${{ inputs.renderer || 'ffmpeg' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: pip
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+      - name: Verify preinstalled runtime
+        run: |
+          python -c "import torch,kokoro,PIL,googleapiclient,edge_tts; assert not torch.cuda.is_available(); print('CPU video runtime OK')"
+          ffmpeg -hide_banner -version | head -n 1
       - name: Restore Kokoro / Hugging Face model downloads
         uses: actions/cache@v4
         with:
@@ -129,22 +132,11 @@ jobs:
             ~/.cache/huggingface
             ~/.cache/torch
           key: kokoro-model-weights-${{ runner.os }}-py311-v1
-      - name: Install media dependencies
-        timeout-minutes: 4
-        run: sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update && sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 install -y ffmpeg espeak-ng fonts-noto-core
-      - name: Install Python requirements
-        run: |
-          pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0"
-          pip install --no-cache-dir -r requirements.txt
       - name: Verify HyperFrames renderer (when requested)
         if: ${{ inputs.renderer == 'hyperframes' }}
         run: npx --yes hyperframes doctor
       - name: Validate scene-planning helpers
         run: python -m unittest discover -s tests -v
-      - name: Install Kaggle CLI
-        if: ${{ inputs.kaggle_motion }}
-        continue-on-error: true
-        run: pip install 'kaggle==2.2.5' 'six==1.17.0'
       - name: Generate illustrated documentary (preview only)
         env:
           KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
