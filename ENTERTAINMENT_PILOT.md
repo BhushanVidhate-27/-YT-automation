@@ -78,3 +78,15 @@ structured action. This replaces the pilot's unrelated free-running
 mouth cycle. **It is amplitude-reactive, not phoneme-accurate.**
 The strict delivery gate continues to reject the episode until moving
 environments and independently verified scene interactions exist.
+
+## Explicit private trial uploads
+For a manual experiment, run `Daily documentary production to Drive`
+with `entertainment_mode=true`, `trial_upload=true`,
+`renderer=ffmpeg`, `video_quality=draft-720p`.
+This **reports but bypasses aesthetic no-slideshow and fallback-image
+source-mix gates**, not technical render validation or required artifacts.
+The episode still uses the same Drive READY.json protocol and the
+unchanged PRIVATE-only YouTube uploader. Automatic uploader mode
+requires the existing `ENABLE_PRIVATE_UPLOAD=true` repository variable;
+otherwise uploader runs dry-run. Daily scheduled runs never use the
+trial bypass. The trial may look repetitive and is not monetization-ready.
