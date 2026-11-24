@@ -454,6 +454,28 @@ def main():
                   json.loads((OUT / f"shot_plan_{lang}.json").read_text())["shots"])
         for lang in tracks
     }
+    if os.getenv("ENTERTAINMENT_MODE","false").lower()=="true":
+        # Report only objectively established capabilities; never mark the
+        # full no-slideshow requirement passed from a blinking host alone.
+        import animated_environment
+        from speech_actor import action_for_shot
+        planned_shots=json.loads((OUT/"shot_plan_en.json").read_text())["shots"]
+        world_motion=all(animated_environment.motion_verified(shot) for shot in planned_shots)
+        distinct_actions=sorted({action_for_shot(shot) for shot in planned_shots})
+        evidence={
+            "character_rig_animated":os.getenv("ENABLE_STICKMAN_PILOT","false").lower()=="true",
+            "speech_amplitude_reactive_mouth":os.getenv("ENABLE_STICKMAN_PILOT","false").lower()=="true",
+            "phoneme_aligned_mouth":False,
+            "environment_animation_verified":world_motion and bool(planned_shots),
+            "scene_interactions_verified":False,
+            "all_scenes_have_independent_motion":False,
+            "environment_effects":["rain","snow","embers","sparks","leaves","dust"],
+            "actor_actions":distinct_actions,
+            "shots_checked":len(planned_shots),
+            "note":"Animated effects are not full independently animated environments; scene prop interactions and no-slideshow production remain unverified."
+        }
+        (OUT/"animation_evidence.json").write_text(
+            json.dumps(evidence,indent=2),encoding="utf-8")
     language_names = {"en": "english", "hi": "hindi"}
     audio_master_report = {language_names[lang]: audio_engine.master(video)
                            for lang, video in videos.items()}
