@@ -203,8 +203,9 @@ def composite(input_video,output_video,seconds,workdir,*,energies,
          "-stream_loop","-1","-framerate",str(fps),
          "-i",str(env_folder/"env_%03d.png"),
          "-filter_complex",filters,"-map","[out]","-map","0:a?",
-         "-t",str(seconds),"-c:v","libx264","-preset","veryfast",
-         "-crf","21","-pix_fmt","yuv420p","-c:a","copy",
+         "-t",str(seconds),"-r","24","-c:v","libx264","-profile:v","high","-preset","veryfast",
+         "-crf","21","-pix_fmt","yuv420p","-color_range","tv",
+         "-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709","-c:a","copy",
          "-movflags","+faststart",str(dest)]
     subprocess.run(cmd,check=True)
     if not dest.exists() or dest.stat().st_size<1000:

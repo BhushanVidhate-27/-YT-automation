@@ -8,6 +8,7 @@ import math
 import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -75,6 +76,28 @@ def media_pacing(path):
         "method":"licensed local media; approximate pixel-change cut detection"}
 
 
+def drive_reference(source, service=None):
+    """Fetch only an explicitly designated, licensed Drive file matching the reference ID."""
+    if os.getenv("REFERENCE_MEDIA_LICENSE_CONFIRMED","false").lower()!="true":
+        return None
+    folder=os.getenv("REFERENCE_MEDIA_DRIVE_FOLDER_ID","").strip()
+    video_id=str(source.get("video_id",""))
+    if not folder or not re.fullmatch(r"[A-Za-z0-9_-]{11}",video_id):
+        return None
+    from drive_handoff import drive_client,list_children,download_media
+    service=service if service is not None else drive_client()
+    items=list_children(service,folder,video_id+".mp4")
+    matching=[item for item in items if item.get("mimeType")=="video/mp4"
+              and str(item.get("size","")).isdigit() and 0<int(item["size"])<=300_000_000]
+    if len(matching)!=1:
+        return None
+    with tempfile.TemporaryDirectory(prefix="licensed-reference-") as tmp:
+        path=download_media(service,matching[0]["id"],Path(tmp)/"source.mp4")
+        data=media_pacing(path)
+        data["method"]="authorized Drive media; approximate pixel-change cut detection"
+        return data
+
+
 def analyze(source):
     try:
         duration=int(source.get("duration_seconds"))
@@ -90,4 +113,14 @@ def analyze(source):
             summary.update(media_pacing(clip))
         except (OSError,ValueError,subprocess.SubprocessError):
             summary["media_analysis_error"]="licensed clip analysis failed; metadata fallback"
+    elif os.getenv("REFERENCE_MEDIA_DRIVE_FOLDER_ID"):
+        try:
+            result=drive_reference(source)
+            if result:
+                summary.update(result)
+            else:
+                summary["media_analysis_note"]="No unique eligible authorized reference file"
+        except Exception as error:
+            # Discovery remains useful without Drive media. Never record OAuth or raw service errors.
+            summary["media_analysis_error"]="authorized Drive analysis failed: "+type(error).__name__
     return summary

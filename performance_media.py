@@ -97,5 +97,14 @@ def rendered_motion(path):
         return {"samples":0,"mean_change":0.0,"changed_fraction":0.0}
     frames=pixels.reshape(-1,96*54).astype(np.int16)
     deltas=np.abs(np.diff(frames,axis=0)).mean(axis=1)
+    black=(frames.max(axis=1)<20)
+    longest=0
+    current=0
+    for value in deltas:
+        current=current+1 if value<.08 else 0
+        longest=max(longest,current)
     return {"samples":len(frames),"mean_change":round(float(deltas.mean()),3),
-            "changed_fraction":round(float((deltas>.35).mean()),3)}
+            "changed_fraction":round(float((deltas>.35).mean()),3),
+            "black_frame_fraction":round(float(black.mean()),3),
+            "longest_near_freeze_seconds":longest/2,
+            "suspected_internal_cuts":int((deltas>25).sum())}

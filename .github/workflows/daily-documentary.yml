@@ -57,6 +57,7 @@ jobs:
       MAX_PROCEDURAL_FRACTION: '0.40'
       PUBLISH: 'false'
       ENTERTAINMENT_MODE: ${{ github.event_name == 'workflow_dispatch' && 'true' || (vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true' && 'true' || 'false') }}
+      REFERENCE_MEDIA_DRIVE_FOLDER_ID: ${{ vars.REFERENCE_MEDIA_DRIVE_FOLDER_ID || '' }}
       REFERENCE_MEDIA_ROOT: ${{ vars.REFERENCE_MEDIA_ROOT || '' }}
       REFERENCE_MEDIA_LICENSE_CONFIRMED: ${{ vars.REFERENCE_MEDIA_LICENSE_CONFIRMED || 'false' }}
       ENTERTAINMENT_VISUAL_STYLE: 'auto' # style inferred after YouTube discovery

@@ -356,6 +356,8 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
             import performance_media
             metric=performance_media.rendered_motion(rendered)
             shot["decoded_motion"]=metric
+            if metric.get("black_frame_fraction",0)>.1 or metric.get("longest_near_freeze_seconds",0)>=2:
+                raise RuntimeError(f"Decoded animation QA rejected {language} shot {i+1}")
             import scene_rig
             shot["rigged_prop"]=speech_actor.prop_for_shot(shot)
             shot["rendered_interaction"]=scene_rig.interaction_for(shot)
@@ -583,6 +585,7 @@ def main():
             "environment_animation_verified":world_motion and bool(planned_shots),
             "scene_interactions_verified":False,
             "procedural_prop_interactions":sum(bool(shot.get("rigged_prop")) for shot in planned_shots),
+            "hindi_predicted_visemes":len(json.loads((OUT/"speech_timing_hi.json").read_text(encoding="utf-8")).get("visemes",[])) if (OUT/"speech_timing_hi.json").exists() else 0,
             "english_predicted_visemes":len(json.loads((OUT/"speech_timing_en.json").read_text(encoding="utf-8")).get("visemes",[])) if (OUT/"speech_timing_en.json").exists() else 0,
             "physical_rig_shots":sum(shot.get("rendered_interaction","none")!="none" for shot in planned_shots),
             "rendered_caption_emphasis_shots":sum(bool(shot.get("rendered_emphasis")) for shot in planned_shots),
