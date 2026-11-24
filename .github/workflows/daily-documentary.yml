@@ -149,6 +149,9 @@ jobs:
           name: production-metadata
           path: |
             output/discovery.json
+            output/audience_strategy.json
+            output/entertainment_visual_plan.json
+            output/entertainment_style.json
             output/script.json
             output/render_report.json
             output/scene_plan.json
