@@ -83,6 +83,21 @@ def main():
     history=Path("discovery_history.json")
     if history.exists():
         used.update(json.loads(history.read_text()).get("used_video_ids",[]))
+    # GitHub Actions runners are ephemeral. Respect durable READY metadata
+    # in Drive so the autopilot does not rediscover the same viral reference.
+    if os.getenv("GOOGLE_DRIVE_FOLDER_ID") and os.getenv("GOOGLE_DRIVE_REFRESH_TOKEN"):
+        from drive_handoff import drive_client, list_children, download_json
+        service=drive_client()
+        root=os.environ["GOOGLE_DRIVE_FOLDER_ID"]
+        for folder in list_children(service,root):
+            if (folder.get("mimeType")!="application/vnd.google-apps.folder"
+                    or not folder.get("name","").startswith("episode_")):
+                continue
+            for item in list_children(service,folder["id"],"READY.json"):
+                manifest=download_json(service,item["id"])
+                video_id=manifest.get("source",{}).get("source",{}).get("video_id")
+                if video_id:
+                    used.add(video_id)
     source=select_source(youtube,SEARCH_QUERIES,used,min_views=1_000_000)
     if not source:
         raise RuntimeError("No unused 1M+ entertainment reference found")
