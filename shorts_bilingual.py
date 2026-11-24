@@ -1,5 +1,7 @@
 """Reference-first bilingual Shorts; errors stop publication, never substitute stills."""
 import asyncio
+import math
+import time
 import json
 import os
 import re
@@ -45,6 +47,8 @@ def research():
 
 def validate_script(data, lang):
     beats=data["beats"]
+    if not isinstance(data.get("visual_bible"),str) or not data["visual_bible"].strip():
+        raise ValueError("Missing visual continuity bible")
     if not 6<=len(beats)<=12:
         raise ValueError("Expected 6–12 action beats")
     for b in beats:
@@ -62,9 +66,15 @@ def scripts(evidence, ask):
     save("short_brief.json",brief)
     result={}
     for lang in ("hi","en"):
-        prompt="Write an independent native "+("Hindi Devanagari" if lang=="hi" else "English")+" original 30–55 second short using this brief. No copying or translating reference narration. JSON with title and beats (6–12), each narration (max 14 words), image_prompt (portrait cinematic shot, no letters), action (concrete physical movement synchronized to speech). Avoid invented facts. "+json.dumps(brief,ensure_ascii=False)
-        data=ask(prompt)
-        validate_script(data,lang)
+        prompt="Write an independent native "+("Hindi Devanagari" if lang=="hi" else "English")+" original 30–55 second short using this brief. No copying or translating reference narration. JSON with title, visual_bible (fixed detailed subject appearance, materials, palette, lighting, environment), and beats (6–12), each narration (max 14 words), image_prompt (portrait cinematic shot, no letters), action (concrete physical movement synchronized to speech). Avoid invented facts. "+json.dumps(brief,ensure_ascii=False)
+        for attempt in range(3):
+            data=ask(prompt)
+            try:
+                validate_script(data,lang)
+                break
+            except (ValueError,KeyError,TypeError) as exc:
+                if attempt==2: raise
+                prompt+=" Correct schema and shorten every beat. "+str(exc)
         save("script_"+lang+".json",data)
         result[lang]=data
     return result
@@ -75,10 +85,12 @@ def duration(path):
 def voices(scripts):
     import edge_tts
     from shorts_pipeline import synthesize, RATE
+    import numpy as np
     import soundfile as sf
     timelines={}
     for lang in ("hi","en"):
         timeline=[]
+        english = iter(synthesize(scripts[lang]["beats"])) if lang=="en" else None
         for i,b in enumerate(scripts[lang]["beats"]):
             wav=OUT/f"{lang}_{i}.wav"
             if lang=="hi":
@@ -86,8 +98,14 @@ def voices(scripts):
                 asyncio.run(edge_tts.Communicate(b["narration"],"hi-IN-MadhurNeural").save(str(mp3)))
                 run("ffmpeg","-v","error","-y","-i",str(mp3),"-ar","24000","-ac","1",str(wav))
             else:
-                sf.write(wav,next(synthesize([b])),RATE)
-            seconds=duration(wav)
+                sf.write(wav,next(english),RATE)
+            samples, rate = sf.read(wav,dtype="float32")
+            if rate != RATE or not len(samples) or not np.isfinite(samples).all() or np.max(np.abs(samples))<0.001:
+                raise RuntimeError("Invalid narration audio")
+            frames=math.ceil(len(samples)/(RATE//24))
+            samples=np.pad(samples,(0,frames*(RATE//24)-len(samples)))
+            sf.write(wav,samples,RATE)
+            seconds=frames/24
             if not 0.5<=seconds<=5:
                 raise ValueError(f"{lang} beat {i} duration {seconds}; revise script")
             timeline.append(seconds)
@@ -109,43 +127,41 @@ def render(scripts,timelines):
     import documentary_v2 as doc
     import kaggle_motion
     from PIL import Image, ImageOps
-    from captioning import timestamp
-    import textwrap
+    from captioning import save_srt, validate_srt
+    from shorts_production import generate_motion, make_keyframe, verify_final, sound_mix
     for lang in ("hi","en"):
         beats=scripts[lang]["beats"]
         images={}
         plan={}
         for i,b in enumerate(beats):
-            src=doc.image(b["image_prompt"]+" Vertical 9:16 composition, centered subject, no text.",i+(100 if lang=="hi" else 200))
+            src=make_keyframe(b["image_prompt"],scripts[lang]["visual_bible"],OUT/f"source_{lang}_{i}.jpg")
             dest=OUT/f"key_{lang}_{i}.jpg"
             with Image.open(src) as im:
                 ImageOps.fit(im.convert("RGB"),(288,512)).save(dest)
             images[i]=dest
             plan[i]={"single_action":b["action"]}
-        motion=kaggle_motion.generate(images,plan,list(images),OUT,portrait=True)
-        if set(motion)!=set(images):
-            raise RuntimeError("Missing GPU motion; still fallback forbidden")
-        lines=[];offset=0;clips=[]
+        motion=generate_motion(images,plan,OUT,lang,kaggle_motion.generate,motion_check)
+        clips=[]; video_durations=[]
         for i,b in enumerate(beats):
             seconds=timelines[lang][i]
             motion_check(motion[i])
             path=OUT/f"edit_{lang}_{i}.mp4"
             frames=round(seconds*24)
             seconds=frames/24
-            run("ffmpeg","-v","error","-y","-i",str(motion[i]),"-i",str(OUT/f"{lang}_{i}.wav"),"-vf","scale=720:1280,fps=24,setsar=1,format=yuv420p","-af","apad","-t",str(seconds),"-c:v","libx264","-preset","fast","-c:a","aac","-ar","48000","-ac","2",str(path))
+            run("ffmpeg","-v","error","-y","-i",str(motion[i]),"-vf","scale=720:1280,fps=24,setsar=1,format=yuv420p","-t",str(seconds),"-c:v","libx264","-preset","fast","-an",str(path))
             if abs(duration(path)-seconds)>.12:
                 raise RuntimeError("Shot duration mismatch")
             clips.append(path)
-            lines.extend([str(i+1),timestamp(offset)+" --> "+timestamp(offset+seconds),"\n".join(textwrap.wrap(b["narration"],36)),""])
-            offset+=seconds
+            video_durations.append(seconds)
         srt=OUT/f"captions_{lang}.srt"
-        srt.write_text("\n".join(lines)+"\n",encoding="utf-8")
+        save_srt([b["narration"] for b in beats],video_durations,srt)
+        validate_srt(srt,sum(video_durations))
+        mixed=sound_mix(OUT,lang,beats)
         listing=OUT/f"concat_{lang}.txt"
         listing.write_text("\n".join("file '"+p.name+"'" for p in clips))
         final=OUT/f"short_{lang}.mp4"
-        run("ffmpeg","-v","error","-y","-f","concat","-safe","0","-i",str(listing),"-vf",f"subtitles={srt}:force_style='FontName=Noto Sans Devanagari,FontSize=18,MarginV=45,Outline=2'","-c:v","libx264","-pix_fmt","yuv420p","-af","loudnorm=I=-14:TP=-1.5:LRA=11","-c:a","aac","-movflags","+faststart",str(final))
-        if not 24<=duration(final)<=60:
-            raise RuntimeError("Final duration gate failed")
+        run("ffmpeg","-v","error","-y","-f","concat","-safe","0","-i",str(listing),"-i",str(mixed),"-map","0:v:0","-map","1:a:0","-vf",f"subtitles={srt}:force_style='FontName=Noto Sans Devanagari,FontSize=18,MarginV=45,Outline=2'","-c:v","libx264","-pix_fmt","yuv420p","-af","loudnorm=I=-14:TP=-1.5:LRA=11","-c:a","aac","-movflags","+faststart","-shortest",str(final))
+        verify_final(final,sum(video_durations))
 
 def main():
     OUT.mkdir(exist_ok=True)
@@ -156,7 +172,8 @@ def main():
     render(data,timeline)
     for lang in ("hi","en"):
         # Thumbnail generated only after BOTH videos have rendered.
-        src=doc.image("Vertical thumbnail, striking clear visual hook, no text: "+data[lang]["beats"][0]["image_prompt"],300+(lang=="en"))
+        from shorts_production import make_keyframe
+        src=make_keyframe("Striking thumbnail visual hook: "+data[lang]["beats"][0]["image_prompt"],data[lang]["visual_bible"],OUT/f"thumb_source_{lang}.jpg")
         from PIL import Image, ImageOps
         with Image.open(src) as im:
             ImageOps.fit(im.convert("RGB"),(720,1280)).save(OUT/f"thumbnail_{lang}.jpg")
