@@ -266,6 +266,10 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
             images,durations,edits,voice_path,OUT/("documentary_"+language+".mp4"),
             "Historical Documentary",OUT/("hyperframes_"+language))
     clips=[]
+    speech_energy=None
+    if os.getenv("ENABLE_STICKMAN_PILOT","false").lower()=="true":
+        import speech_actor
+        speech_energy=speech_actor.voice_activity(voice_path)
     motion = motion or {}
     selected = kaggle_motion.select_shots(edits, motion)
     for i,(pic,seconds) in enumerate(zip(images,durations)):
@@ -280,12 +284,16 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
                 continue
         rendered=clip(pic,i,seconds,language,shot)
         if os.getenv("ENABLE_STICKMAN_PILOT","false").lower()=="true":
-            import stickman_actor
+            import speech_actor
             actor_clip=WORK/(f"actor_{language}_{i:03d}.mp4")
-            # Every output frame has animated eyes, mouth, hands and legs.
-            # This pilot is not yet phoneme-synced and background art may be static.
-            stickman_actor.composite(rendered,actor_clip,seconds,WORK,
-                side="right" if i%2 else "left")
+            # Audio energy drives mouth; scene action drives limb gestures.
+            # Phoneme-level alignment and independent background animation remain unverified.
+            speech_actor.composite(
+                rendered,actor_clip,seconds,
+                WORK/(f"actor_frames_{language}_{i:03d}"),
+                energies=speech_energy,start_seconds=shot["start_seconds"],
+                side="right" if i%2 else "left",
+                action=speech_actor.action_for_shot(shot))
             rendered=actor_clip
         clips.append(rendered)
         print("Rendered",language,i+1,"/",len(images),flush=True)
