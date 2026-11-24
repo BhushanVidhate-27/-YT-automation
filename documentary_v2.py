@@ -48,13 +48,25 @@ def script(topic):
     section_checks=[]
     discovery_path = OUT / "discovery.json"
     brief = None
+    research = {}
     if discovery_path.is_file():
         research = json.loads(discovery_path.read_text(encoding="utf-8")).get("research", {})
         if research.get("topic") == topic:
-            brief = {key: research.get(key) for key in ("original_angle", "research_questions")}
+            brief = {key: research.get(key) for key in
+                     ("original_angle","research_questions","character_goal",
+                      "story_conflict","ending_payoff","genre")}
+    audience = None
+    if entertainment:
+        import entertainment_audience
+        audience=entertainment_audience.build(topic,
+                    research if research.get("topic")==topic else {},llm,OUT)
     for i in range(5):
         previous=sections[-1] if sections else ""
-        identity=hashlib.sha256(json.dumps([topic, sections, brief, spoken_script.SCHEMA_VERSION, entertainment],
+        act_brief=brief
+        if entertainment:
+            act_brief={**(brief or {}),
+                       "audience_context":entertainment_audience.for_act(audience,i+1)}
+        identity=hashlib.sha256(json.dumps([topic, sections, act_brief, spoken_script.SCHEMA_VERSION, entertainment],
                                        ensure_ascii=False).encode("utf-8")).hexdigest()
         cached=OUT/("section_%02d.json"%(i+1))
         data=None
@@ -73,7 +85,7 @@ def script(topic):
             if entertainment:
                 import entertainment_script
                 polished,check=entertainment_script.build_section(
-                    topic,i+1,sections,llm,brief=brief)
+                    topic,i+1,sections,llm,brief=act_brief)
             else:
                 polished,check=spoken_script.build_section(
                     topic,i+1,previous,llm,brief=brief,prior_sections=sections)
