@@ -28,6 +28,16 @@ class DocumentaryTests(unittest.TestCase):
         self.assertEqual(mocked.call_count, 2)
         sleep.assert_called_once()
 
+    @patch("documentary_v2.time.sleep")
+    @patch("documentary_v2.requests.post")
+    def test_post_retries_429_with_retry_after(self, mocked, sleep):
+        limited = Mock(status_code=429, headers={"Retry-After": "17"})
+        success = Mock(status_code=200)
+        mocked.side_effect = [limited, success]
+        self.assertEqual(d.post("https://example.org", {}, {}).status_code, 200)
+        self.assertEqual(mocked.call_count, 2)
+        sleep.assert_called_once_with(17)
+
     @patch("documentary_v2.requests.post")
     def test_authentication_failure_is_not_retried(self, mocked):
         result = Mock(status_code=401)

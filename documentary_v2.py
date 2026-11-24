@@ -20,7 +20,7 @@ TOPICS=["The engineering behind Roman aqueducts","How the Indus Valley cities ma
 TRANSIENT={429,500,502,503,504,524}
 STYLE="Cinematic hand-painted 2D history documentary illustration, storybook animation background, clear foreground and background, detailed period clothing and architecture, soft atmospheric lighting, muted rich colors, natural human figures, historically plausible scene, no writing, no logos, no watermark. "
 
-def post(url,headers,payload,attempts=3):
+def post(url,headers,payload,attempts=6):
     for i in range(attempts):
         try:
             r=requests.post(url,headers=headers,json=payload,timeout=110)
@@ -32,7 +32,15 @@ def post(url,headers,payload,attempts=3):
             problem=type(e).__name__
         if i==attempts-1: raise RuntimeError("API failed after retries: "+problem)
         print(problem,"retrying",flush=True)
-        time.sleep(3*2**i)
+        if problem=="HTTP 429":
+            retry_after=getattr(r,"headers",{}).get("Retry-After")
+            try:
+                delay=min(120,max(10,int(retry_after)))
+            except (TypeError,ValueError):
+                delay=min(120,10*2**i)
+        else:
+            delay=min(60,3*2**i)
+        time.sleep(delay)
 
 def llm(prompt):
     r=post(os.environ["MODEL_BASE_URL"].rstrip("/")+"/chat/completions",{"Authorization":"Bearer "+os.environ["MODEL_API_KEY"]},{"model":os.environ["MODEL_NAME"],"messages":[{"role":"user","content":prompt}],"response_format":{"type":"json_object"}})

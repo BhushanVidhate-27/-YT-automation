@@ -50,6 +50,17 @@ class OvernightScriptRecoveryTests(unittest.TestCase):
         self.assertGreaterEqual(len(text.split()),190)
         self.assertEqual(report["draft_attempts"],3)
 
+    def test_transient_api_failure_retries_the_draft(self):
+        calls=[]
+        def ask(prompt):
+            calls.append(prompt)
+            if len(calls)==1:
+                raise RuntimeError("API failed after retries: HTTP 429")
+            return {"narration":valid_260_words()}
+        text,report=spoken.build_section("Ancient canals",3,"prior",ask)
+        self.assertGreaterEqual(len(text.split()),190)
+        self.assertEqual(report["draft_attempts"],2)
+
     def test_failed_editor_falls_back_to_clean_draft_without_changing_numbers(self):
         draft=("The aqueduct had 40 supports built along a hilltop route. " * 23).strip()
         calls=[]

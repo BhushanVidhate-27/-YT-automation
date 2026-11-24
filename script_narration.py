@@ -136,10 +136,10 @@ def build_section(topic,part,previous,ask,log=print):
             )
         try:
             value=ask(prompt)
-        except (ValueError,TypeError,KeyError) as error:
-            last_problem="invalid structured model response"
+        except (RuntimeError,ValueError,TypeError,KeyError) as error:
+            last_problem="model/API failure: "+str(error)[:110]
             log("Script section",part,"draft",attempt,
-                "invalid model response; retrying",flush=True)
+                "transient or invalid model response; retrying",flush=True)
             continue
         text=str(value.get("narration","")).strip() if isinstance(value,dict) else ""
         words=section_word_count(text)
@@ -159,7 +159,7 @@ def build_section(topic,part,previous,ask,log=print):
                                  "editor_attempts":edit_attempts,
                                  "editor_fallback_used":False,
                                  "final_words":section_word_count(polished)}
-            except (ValueError,KeyError,TypeError) as error:
+            except (RuntimeError,ValueError,KeyError,TypeError) as error:
                 last_problem=type(error).__name__+": "+str(error)[:110]
                 log("Script section",part,"editor",edit_attempt,"rejected:",
                     last_problem,flush=True)
