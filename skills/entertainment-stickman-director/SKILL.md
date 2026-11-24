@@ -21,6 +21,32 @@ action the installed renderer can actually perform. If an intended contact,
 walk-cycle, prop movement or lip-sync operation is not implemented, describe
 the limitation rather than marking it as animated.
 
+## Audience empathy, hook, value and payoff (implemented)
+
+Start from the user-provided audience framework in
+`prompts/AUDIENCE_RETENTION_FRAMEWORK.md` and its implementation in
+`entertainment_audience.py`. For each episode, the model hypothesizes
+ten distinct audience concerns, frustrations, desired outcomes, repeated
+questions, mistakes, objections, emotional drivers and likely phrases.
+These are **unverified creative hypotheses**, not measured audience
+analytics or customer quotations. Fail openly rather than invent
+evidence, and cache validated episode profiles.
+
+For the five-act script, pass two fresh items from each dimension to
+each act instead of dumping all eighty into every prompt. Give the
+viewer a visible 0–3s **HOOK**, then meaningful story **VALUE** through
+causal discoveries, an earned **RESOLUTION** and at most **ONE optional
+CTA** at the very end. An enjoyable fictional adventure is not a sales
+funnel; do not force advice or a subscription appeal. Comments should
+ask a real question; follows should promise only what the channel
+actually offers; saves/shares require real reasons.
+
+User-supplied animation/marketing skills were reviewed in
+`SKILL_MATERIAL_REVIEW.md`. They do **not** provide a free standalone
+renderer or a license to redistribute their full original instructions.
+Only appropriate general pacing, readable emphasis and sound-taste
+principles inform our original prompt logic.
+
 ## Choose one visual treatment for the entire episode
 
 - **minimal-ink**: crisp irregular dark outlines on warm off-white with
