@@ -271,7 +271,16 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
                 shot.update(source_asset=str(motion[scene]), motion_model=kaggle_motion.MODEL)
                 print("Rendered native motion", language, i+1, flush=True)
                 continue
-        clips.append(clip(pic,i,seconds,language,shot))
+        rendered=clip(pic,i,seconds,language,shot)
+        if os.getenv("ENABLE_STICKMAN_PILOT","false").lower()=="true":
+            import stickman_actor
+            actor_clip=WORK/(f"actor_{language}_{i:03d}.mp4")
+            # Every output frame has animated eyes, mouth, hands and legs.
+            # This pilot is not yet phoneme-synced and background art may be static.
+            stickman_actor.composite(rendered,actor_clip,seconds,WORK,
+                side="right" if i%2 else "left")
+            rendered=actor_clip
+        clips.append(rendered)
         print("Rendered",language,i+1,"/",len(images),flush=True)
     shot_density.write_plan(OUT,language,images,durations,edits)
     concat=WORK/("concat_"+language+".txt")
