@@ -79,7 +79,7 @@ class OvernightScriptRecoveryTests(unittest.TestCase):
         def ask(prompt):
             if "Revise section" in prompt:
                 count["edit"]+=1
-                return {"narration":draft}
+                return {"narration":draft if count["draft"]==1 else valid_260_words()}
             count["draft"]+=1
             return {"narration":draft if count["draft"]==1 else valid_260_words()}
         text,report=spoken.build_section("Ancient history",1,"",ask)
