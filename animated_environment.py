@@ -13,6 +13,9 @@ FPS=12
 
 
 def scene_kind(shot):
+    directed=str(shot.get("world_motion","")).strip().lower()
+    if directed in ("dust","rain","snow","embers","sparks","leaves"):
+        return directed
     words=" ".join(str(shot.get(k,"")) for k in
         ("subject","single_action","shot_type")).lower()
     if any(x in words for x in ("fire","flame","burn","torch","volcano")):
