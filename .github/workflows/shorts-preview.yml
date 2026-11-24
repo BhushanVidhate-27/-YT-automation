@@ -35,6 +35,27 @@ jobs:
         run: |
           mkdir -p short_output
           python -c 'import json,os; from pathlib import Path; Path("short_output/reference.json").write_text(json.dumps({"url":os.environ["SHORTS_REFERENCE_URL"],"video_id":"7f35Pgcb8B0","visual_analysis":"pending_authorized_media","style_match_verified":False},indent=2))'
+      - name: Fetch reference transcript using youtube-transcript-api
+        continue-on-error: true
+        run: |
+          python -m pip install 'youtube-transcript-api==1.2.3'
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from youtube_transcript_api import YouTubeTranscriptApi
+          p = Path("short_output/reference.json")
+          data = json.loads(p.read_text())
+          try:
+              transcript = YouTubeTranscriptApi().fetch(data["video_id"], languages=["en", "hi"])
+              Path("short_output/reference_transcript.json").write_text(json.dumps(transcript.to_raw_data(), ensure_ascii=False, indent=2))
+              data["transcript_status"] = "retrieved"
+          except Exception as exc:
+              data["transcript_status"] = "unavailable"
+              data["transcript_error"] = type(exc).__name__
+          data["transcript_tool"] = "https://github.com/jdepoix/youtube-transcript-api"
+          p.write_text(json.dumps(data, indent=2))
+          print("Transcript status:", data["transcript_status"])
+          PY
       - name: Render researched portrait mechanism with timed narration
         run: python shorts_pipeline.py
       - name: Save preview in Google Drive (no auto-upload manifest)
@@ -56,4 +77,5 @@ jobs:
             short_output/captions.srt
             short_output/ffmpeg.log
             short_output/reference.json
+            short_output/reference_transcript.json
           retention-days: 7
