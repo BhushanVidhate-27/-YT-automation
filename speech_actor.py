@@ -116,21 +116,27 @@ def generate_performance(directory, energies, *, start_seconds, duration_seconds
 
 
 def composite(input_video,output_video,seconds,workdir,*,energies,
-              start_seconds=0.0,side="left",action="talk",fps=12):
+              start_seconds=0.0,side="left",action="talk",fps=12,shot=None):
     """Overlay scene-timed speaking and gesturing character over the clip."""
     source=Path(input_video)
     dest=Path(output_video)
     folder,count=generate_performance(
         workdir,energies,start_seconds=start_seconds,
         duration_seconds=seconds,action=action,fps=fps)
+    import animated_environment
+    env_folder,kind=animated_environment.generate(Path(workdir)/"environment",shot or {})
     x="W-w-28" if side=="right" else "28"
     filters=(
         "[1:v]format=rgba,scale=iw*0.40:ih*0.40[actor];"
-        f"[0:v][actor]overlay=x={x}:y=H-h-10:shortest=1:"
+        "[2:v]format=rgba,scale=iw*2:ih*2[environment];"
+        "[0:v][environment]overlay=0:0:shortest=1[world];"
+        f"[world][actor]overlay=x={x}:y=H-h-10:shortest=1:"
         "format=auto,format=yuv420p[out]"
     )
     cmd=["ffmpeg","-hide_banner","-loglevel","error","-y",
          "-i",str(source),"-framerate",str(fps),"-i",str(folder/"actor_%05d.png"),
+         "-stream_loop","-1","-framerate",str(fps),
+         "-i",str(env_folder/"env_%03d.png"),
          "-filter_complex",filters,"-map","[out]","-map","0:a?",
          "-t",str(seconds),"-c:v","libx264","-preset","veryfast",
          "-crf","21","-pix_fmt","yuv420p","-c:a","copy",
