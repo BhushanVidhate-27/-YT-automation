@@ -5,7 +5,7 @@ from pathlib import Path
 
 from stickman_actor import draw_character, generate_frames, RIG_FRAMES
 from entertainment_discovery import original_episode_brief
-from entertainment_quality_gate import assess
+from entertainment_quality_gate import assess, verify
 
 
 class StickmanEntertainmentTests(unittest.TestCase):
@@ -30,6 +30,17 @@ class StickmanEntertainmentTests(unittest.TestCase):
         report={"english_audio_seconds":180,"hindi_audio_seconds":600}
         result=assess(report,{})
         self.assertFalse(result["duration_ok"])
+
+    def test_trial_reports_failure_without_claiming_quality_approval(self):
+        import json
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)
+            (path/"render_report.json").write_text(json.dumps({
+                "english_audio_seconds":600,"hindi_audio_seconds":600}))
+            result=verify(path,strict=False)
+            self.assertFalse(result["passed"])
+            self.assertTrue(result["trial_accepted"])
+            self.assertFalse(result["quality_approved"])
 
     def test_reference_transcript_not_reused_as_story(self):
         seen=[]
