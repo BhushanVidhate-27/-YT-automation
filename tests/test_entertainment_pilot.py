@@ -1,0 +1,38 @@
+"""Offline checks for the opt-in entertainment animation pilot."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from stickman_actor import draw_character, generate_frames, RIG_FRAMES
+from entertainment_discovery import original_episode_brief
+
+
+class StickmanEntertainmentTests(unittest.TestCase):
+    def test_blink_mouth_and_gestures_are_real_different_frames(self):
+        frames=[draw_character(i) for i in (0,2,7,15)]
+        self.assertEqual(len({frame.tobytes() for frame in frames}),4)
+        self.assertEqual(frames[0].mode,"RGBA")
+        self.assertEqual(frames[0].getpixel((0,0))[3],0)
+
+    def test_animation_sequence_written(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder=generate_frames(td)
+            self.assertEqual(len(list(Path(folder).glob("stick_*.png"))),RIG_FRAMES)
+
+    def test_reference_transcript_not_reused_as_story(self):
+        seen=[]
+        def ask(prompt):
+            seen.append(prompt)
+            return {"topic":"Stickman accidentally lands in a medieval castle",
+                    "original_angle":"original comedy","genre":"historical"}
+        source={"title":"Some viral video","channel":"Other channel",
+                "views":1_500_000,"transcript":"PRIVATE ORIGINAL TRANSCRIPT"}
+        result=original_episode_brief(source,ask)
+        self.assertEqual(result["genre"],"historical")
+        self.assertIn("direct-to-camera",seen[0])
+        self.assertIn("ten minutes",seen[0])
+        self.assertNotIn("PRIVATE ORIGINAL TRANSCRIPT",seen[0])
+
+
+if __name__=="__main__":
+    unittest.main()
