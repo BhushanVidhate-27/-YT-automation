@@ -20,6 +20,7 @@ def save(name, obj):
 def research():
     from youtube_transcript_api import YouTubeTranscriptApi
     registry = json.loads((ROOT/"shorts_channels.json").read_text())
+    from shorts_transcripts import fetch
     api = YouTubeTranscriptApi()
     evidence, failures = [], []
     # Optional owner-authorized timestamped captions, not invented fallback text.
@@ -46,13 +47,10 @@ def research():
             vid = video.get("id","")
             if not re.fullmatch(r"[A-Za-z0-9_-]{11}",vid) or any(e["id"]==vid for e in evidence):
                 continue
-            try:
-                transcript = api.fetch(vid,languages=["en","hi"]).to_raw_data()
-                if not transcript:
-                    raise ValueError("Empty transcript")
-                evidence.append({"channel":channel["url"],"id":vid,"title":video.get("title"),"transcript":transcript})
-            except Exception as exc:
-                failures.append({"id":vid,"error":type(exc).__name__})
+            transcript,provider,errors=fetch(vid,api)
+            failures.extend({"id":vid,**e} for e in errors)
+            if transcript:
+                evidence.append({"channel":channel["url"],"id":vid,"title":video.get("title"),"transcript":transcript,"provider":provider})
             if sum(x["channel"]==channel["url"] for x in evidence)>=2:
                 break
     save("reference_research.json",{"evidence":evidence,"failures":failures})
