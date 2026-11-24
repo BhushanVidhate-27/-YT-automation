@@ -95,6 +95,7 @@ jobs:
       ENGLISH_VOICE: 'af_heart'
       LICENSED_MUSIC_FILE: ${{ vars.LICENSED_MUSIC_FILE || '' }}
       MUSIC_LICENSE_CONFIRMED: ${{ vars.MUSIC_LICENSE_CONFIRMED || 'false' }}
+      REQUIRE_VISUAL_SOURCE_GATE: 'false'
       PUBLISH: 'false'
       VIDEO_RENDERER: ${{ inputs.renderer || 'ffmpeg' }}
     steps:
@@ -149,6 +150,7 @@ jobs:
             output/shot_plan_en.json
             output/shot_plan_hi.json
             output/media_credits.json
+            output/visual_source_report.json
             output/quality_report.json
             output/packaging_en.json
             output/packaging_hi.json
