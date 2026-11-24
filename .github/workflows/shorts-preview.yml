@@ -21,6 +21,7 @@ jobs:
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
       GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+      SHORTS_REFERENCE_URL: 'https://www.youtube.com/shorts/7f35Pgcb8B0'
     steps:
       - uses: actions/checkout@v4
       - name: Restore Kokoro model weights
@@ -30,6 +31,10 @@ jobs:
             ~/.cache/huggingface
             ~/.cache/torch
           key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Record requested reference (visual review pending)
+        run: |
+          mkdir -p short_output
+          python -c 'import json,os; from pathlib import Path; Path("short_output/reference.json").write_text(json.dumps({"url":os.environ["SHORTS_REFERENCE_URL"],"video_id":"7f35Pgcb8B0","visual_analysis":"pending_authorized_media","style_match_verified":False},indent=2))'
       - name: Render researched portrait mechanism with timed narration
         run: python shorts_pipeline.py
       - name: Save preview in Google Drive (no auto-upload manifest)
@@ -50,4 +55,5 @@ jobs:
             short_output/contact.jpg
             short_output/captions.srt
             short_output/ffmpeg.log
+            short_output/reference.json
           retention-days: 7
