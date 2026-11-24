@@ -59,18 +59,18 @@ def state_at(state,p):
     if state=="normal":
         return lerp(775,625,p),0,False,True,False
     if state=="reveal":
-        return 625,.30,True,False,False
+        return 625,unprimed_fill(625),True,False,False
     if state=="threshold":
         y=lerp(625,475,p)
-        return y,lerp(.30,.52,p),True,True,False
+        return y,unprimed_fill(y),True,True,False
     if state=="prime":
-        return lerp(475,485,p),lerp(.52,1,p),True,False,p>.60
+        return lerp(475,485,p),lerp(unprimed_fill(475),1,p),True,False,p>.96
     if state=="drain":
-        return lerp(485,760,p),1,True,False,True
+        return lerp(485,775,p),1,True,False,True
     if state=="break":
-        return lerp(760,785,p),1-p,True,False,p<.45
+        return lerp(775,785,p),1-max(0,(p-.2)/.8),True,False,p<.96
     if state=="compare":
-        return (625 if p<.5 else lerp(475,780,(p-.5)*2)),(0 if p<.5 else 1),True,False,p>=.5 and p<.99
+        return (625 if p<.5 else lerp(475,780,(p-.5)*2)),(unprimed_fill(625) if p<.5 else 1),True,False,p>=.5 and p<.99
     if state=="payoff":
         return 785,0,True,False,False
     raise ValueError("Unknown state "+state)
@@ -83,6 +83,21 @@ def tube_path():
                 550+70*math.sin(math.pi+i*math.pi/40)) for i in range(41)]
     points += [(420,920)]
     return points
+
+
+def unprimed_fill(y):
+    # Communicating vessels: before priming, the water in the rising leg
+    # sits at the same elevation as the cup's water.
+    rise=227
+    arc=math.pi*70
+    total=rise+arc+370
+    if y>=550:
+        length=max(0,777-y)
+    elif y>=480:
+        length=rise+70*math.asin((550-y)/70)
+    else:
+        length=rise+arc/2
+    return length/total
 
 
 def prefix_path(points,fraction):
@@ -148,7 +163,10 @@ def draw_frame(beat,p,index,total):
         d.line(points,fill="#90b4bd",width=27,joint="curve")
         d.line(points,fill=BG,width=19,joint="curve")
         if fill>0:
-            d.line(prefix_path(points,fill),fill=TEAL,width=12,joint="curve")
+            # Once air enters the inlet, the remaining water drains toward
+            # the lower outlet instead of disappearing from the outlet first.
+            filled=prefix_path(list(reversed(points)) if state=="break" else points,fill)
+            d.line(filled,fill=TEAL,width=12,joint="curve")
         if state in ("reveal","threshold","prime","compare"):
             dashed(d,124,560,480,GOLD)
             d.text((128,444),"BEND HEIGHT",font=font(18,True),fill=GOLD)
@@ -165,6 +183,8 @@ def draw_frame(beat,p,index,total):
         d.rounded_rectangle((250,477,449,797),radius=28,fill="#223c49",outline="#547780",width=3)
         d.rectangle((259,765,440,795),fill="#223c49")
         d.rectangle((408,799,432,814),fill=BG)
+    if state=="compare":
+        d.text((128,346),"BELOW: HOLDS" if p<.5 else "ABOVE: DRAINS",font=font(23,True),fill=GOLD)
     if pour:
         d.line((168,330,168,max(405,int(y))),fill=TEAL,width=6)
     if flow:
@@ -216,7 +236,7 @@ def synthesize(beats):
     from kokoro import KPipeline
     voice=KPipeline(lang_code="a")
     for index,beat in enumerate(beats):
-        chunks=[np.asarray(result[2],dtype=np.float32) for result in
+        chunks=[np.asarray(chunk,dtype=np.float32) for _,_,chunk in
                 voice(beat["narration"],voice="af_heart",speed=1.0)]
         if not chunks:
             raise RuntimeError("No speech for beat "+str(index+1))
