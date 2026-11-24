@@ -43,7 +43,11 @@ Implement separate generated graphic layouts, captions and safe-zone tests.
 
 ## What remains intentionally out of scope
 
-- Authentic parallax and 2D character rigging; ordinary zoompan is not I2V.
+- Authentic environment-object deformation and scene-bound character-to-prop
+  contact remain out of scope. The opt-in entertainment pilot **does** have
+  procedural 2D stickman eye/limb/voice-energy animation and moving particles;
+  this is not full semantic scene animation, phoneme alignment, or native I2V.
+  Ordinary zoompan is not I2V.
 - Separate multitrack speaker J/L-cuts and audio-ducked visual crossfades.
 - Aesthetic decisions automatically certified as Walter Murch's Rule of Six.
 - End screens automatically inserted into a 10-minute documentary.
