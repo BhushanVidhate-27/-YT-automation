@@ -6,6 +6,15 @@ on:
         description: 'Generate original stickman entertainment episode'
         type: boolean
         default: false
+      entertainment_style:
+        description: 'Visual direction for the stickman series; auto chooses based on genre'
+        type: choice
+        options:
+          - auto
+          - minimal-ink
+          - survival-noir
+          - meme-adventure
+        default: auto
       trial_upload:
         description: 'Allow experimental entertainment video to Drive and PRIVATE YouTube after technical checks (not strict animation quality)'
         type: boolean
@@ -78,6 +87,7 @@ jobs:
       MAX_PROCEDURAL_FRACTION: '0.40'
       PUBLISH: 'false'
       ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true') && 'true' || 'false' }}
+      ENTERTAINMENT_VISUAL_STYLE: ${{ inputs.entertainment_style || 'auto' }}
       ENABLE_STICKMAN_PILOT: ${{ inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true') && 'true' || 'false' }}
       REQUIRE_NO_SLIDESHOW_GATE: ${{ (inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true')) && !inputs.trial_upload && 'true' || 'false' }}
       TRIAL_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.entertainment_mode && inputs.trial_upload && 'true' || 'false' }}
