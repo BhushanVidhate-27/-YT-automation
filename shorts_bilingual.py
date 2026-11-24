@@ -50,18 +50,17 @@ def research(metadata_only=False):
             vid = video.get("id","")
             if not re.fullmatch(r"[A-Za-z0-9_-]{11}",vid) or any(e["id"]==vid for e in evidence):
                 continue
-            try:
-                analysis=analyze(vid,video["seconds"])
-                evidence.append({"channel":channel["url"],"id":vid,"title":video.get("title"),"analysis":analysis,"provider":"gemini"})
+            from shorts_reference_router import reference
+            item,errors=reference(video,analyze)
+            failures.extend({"id":vid,**e} for e in errors)
+            if item:
+                evidence.append({"channel":channel["url"],"id":vid,"title":video.get("title"),**item})
                 break
-            except Exception as exc:
-                category=getattr(exc,"category","invalid_gemini_analysis")
-                failures.append({"id":vid,"provider":"gemini","category":category,"error":type(exc).__name__})
-                if category in ("gemini_key_missing","gemini_auth","gemini_forbidden","gemini_quota","gemini_model_unavailable"):
-                    save("reference_research.json",{"evidence":evidence,"failures":failures})
-                    raise RuntimeError("Gemini reference analysis stopped: "+category) from None
-                if sum(f.get("provider")=="gemini" and f.get("id") in {v["id"] for v in entries} for f in failures)>=2:
-                    break
+            if any(e["category"] in ("gemini_key_missing","gemini_auth","gemini_quota","gemini_model_unavailable","hosted_auth","hosted_quota","hosted_rate_limit","hosted_key_missing") for e in errors):
+                save("reference_research.json",{"evidence":evidence,"failures":failures})
+                raise RuntimeError("Reference provider configuration or quota failure; see reference_research.json")
+            if sum(f.get("id") in {v["id"] for v in entries} for f in failures)>=4:
+                break
     save("reference_metadata.json",{"videos":metadata,"failures":failures,"transcript_permission":"Caption downloads require video edit permission"})
     if metadata_only:
         if any(not any(v["channel"]==c["url"] for v in metadata) for c in registry):
@@ -206,12 +205,14 @@ def main():
         from PIL import Image, ImageOps
         with Image.open(src) as im:
             ImageOps.fit(im.convert("RGB"),(720,1280)).save(OUT/f"thumbnail_{lang}.jpg")
-    save("short_report.json",{"languages":["hi","en"],"motion":"all shots GPU generated","human_fact_and_visual_review_required":True,"publication":"preview only"})
+    save("short_report.json",{"languages":["hi","en"],"motion":"all shots GPU generated","human_fact_and_visual_review_required":True,"publication":"private test only"})
     from drive_handoff import drive_client,create_folder,upload_file
     service=drive_client()
     folder=create_folder(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+os.environ["GITHUB_RUN_ID"])
-    for name in ("short_hi.mp4","short_en.mp4","thumbnail_hi.jpg","thumbnail_en.jpg","captions_hi.srt","captions_en.srt","short_report.json"):
-        upload_file(service,folder,OUT/name)
+    from shorts_upload import deliver, upload
+    manifest_id,manifest=deliver(service,folder,OUT,os.environ["GITHUB_RUN_ID"],data)
+    if os.getenv("SHORTS_PRIVATE_UPLOAD","true").lower()=="true":
+        upload(service,manifest_id,manifest,OUT)
 
 if __name__=="__main__":
     import sys
