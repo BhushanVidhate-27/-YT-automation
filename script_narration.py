@@ -94,7 +94,7 @@ def draft_section_prompt(topic,part,previous,brief=None,prior_sections=None):
         "specific people, dates, quotations, scientific findings or eyewitness scenes. "
         "When evidence is uncertain, say so; avoid pretending an imagined image "
         "is archival footage. The supplied research questions guide inquiry, "
-        "not evidence. Opening act starts with a specific observable action or object; "
+        "not evidence. Opening act starts with an immediate concrete grounded hook: a specific observable action or object; "
         "later acts start with a natural consequence of what was just explained. "
         "Act five closes the central question with an evidence-aware payoff. "
         "Write 240 to 290 words, conversational voiceover, no bullet lists or headings. "
