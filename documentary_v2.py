@@ -53,7 +53,8 @@ def script(topic):
             brief = {key: research.get(key) for key in ("original_angle", "research_questions")}
     for i in range(5):
         previous=sections[-1] if sections else ""
-        identity=hashlib.sha256(json.dumps([topic, previous, brief], ensure_ascii=False).encode("utf-8")).hexdigest()
+        identity=hashlib.sha256(json.dumps([topic, sections, brief, spoken_script.SCHEMA_VERSION],
+                                       ensure_ascii=False).encode("utf-8")).hexdigest()
         cached=OUT/("section_%02d.json"%(i+1))
         data=None
         if cached.exists():
@@ -69,7 +70,7 @@ def script(topic):
                 print("Ignoring incomplete script cache",i+1,flush=True)
         if data is None:
             polished,check=spoken_script.build_section(
-                topic,i+1,previous,llm,brief=brief)
+                topic,i+1,previous,llm,brief=brief,prior_sections=sections)
             data={"narration":polished,
                   "policy_version":spoken_script.SCHEMA_VERSION,
                   "source_digest":identity,
