@@ -2,6 +2,14 @@ name: Illustrated history documentary (preview)
 on:
   workflow_dispatch:
     inputs:
+      one_minute:
+        description: 'Render the one-minute Roman mortar preview'
+        type: boolean
+        default: false
+      kaggle_motion:
+        description: 'Use the configured Kaggle GPU for optional native motion'
+        type: boolean
+        default: false
       renderer:
         description: 'Video editor (start with ffmpeg, use hyperframes after smoke test)'
         type: choice
@@ -31,6 +39,8 @@ jobs:
       MODEL_NAME: ${{ secrets.MODEL_NAME }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      DOCUMENTARY_ONE_MINUTE: ${{ inputs.one_minute && 'true' || 'false' }}
+      ENABLE_KAGGLE_MOTION: ${{ inputs.kaggle_motion && 'true' || 'false' }}
       TARGET_SCENES: '36'
       MAX_IMAGE_REQUESTS: '45'
       MAX_SHOT_SECONDS: '8'
@@ -77,7 +87,14 @@ jobs:
         run: npx --yes hyperframes doctor
       - name: Validate scene-planning helpers
         run: python -m unittest discover -s tests -v
+      - name: Install Kaggle CLI
+        if: ${{ inputs.kaggle_motion }}
+        continue-on-error: true
+        run: pip install 'kaggle==2.2.5' 'six==1.17.0'
       - name: Generate illustrated documentary (preview only)
+        env:
+          KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: python documentary_v2.py
       - name: Upload playable preview and metadata
         uses: actions/upload-artifact@v4

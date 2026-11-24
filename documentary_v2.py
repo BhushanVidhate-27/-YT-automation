@@ -265,12 +265,54 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
     return result
 
 
+def one_minute_voice(path, durations):
+    """Fit measured narration and its scene timing to the preview runtime."""
+    factor = sum(durations) / 60
+    if not 0.75 <= factor <= 1.25:
+        raise ValueError("Preview narration is too far from one minute for natural retiming")
+    target = path.with_name(path.stem + "_60s.wav")
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-i", str(path),
+         "-af", f"atempo={factor:.9f},apad", "-t", "60", str(target)],
+        check=True,
+    )
+    return target, [seconds / factor for seconds in durations]
+
+
+def short_preview_script():
+    """Original narration for the independently researched Roman concrete preview."""
+    scenes = [
+        "A crack in a Roman wall might have brought its own repair material with it. The clue was hiding in plain sight.",
+        "At the ancient town of Privernum, researchers looked closely at white specks embedded in the mortar.",
+        "Those specks were rich in lime. The team found evidence that the builders may have mixed quicklime directly into the mortar.",
+        "That mixing method leaves pockets of reactive calcium. Now picture a crack passing through one of those pockets.",
+        "Water seeps in. It carries calcium into the opening, where new minerals can form and fill part of the gap.",
+        "The researchers tested that idea on modern samples inspired by the old recipe. They cracked the samples and ran water through them.",
+        "In the lime rich mix, the gap sealed during the test. The comparison sample kept leaking.",
+        "That experiment suggests a way to build smaller repairs into the material itself. A tiny white speck can change what happens after a crack forms.",
+    ]
+    result = {"title": "How Roman mortar could seal cracks", "narration": " ".join(scenes),
+              "source": "https://doi.org/10.1126/sciadv.add1602",
+              "editorial_status": "UNREVIEWED"}
+    (OUT / "script.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    (OUT / "script_audit.json").write_text(
+        json.dumps(spoken_script.audit(result["narration"], opening=True), indent=2),
+        encoding="utf-8",
+    )
+    return scenes
+
+
 def main():
     if os.getenv("PUBLISH","false").lower()=="true":
         raise RuntimeError("Publishing blocked pending historical and image review")
-    topic=os.environ.get("DOCUMENTARY_TOPIC") or random.choice(TOPICS)
-    data=script(topic)
-    scenes=segment(data["narration"],int(os.getenv("TARGET_SCENES","36")))
+    short_preview = os.getenv("DOCUMENTARY_ONE_MINUTE") == "true"
+    if short_preview:
+        topic = "How Roman mortar could seal cracks"
+        scenes = short_preview_script()
+    else:
+        topic = os.environ.get("DOCUMENTARY_TOPIC") or random.choice(TOPICS)
+        data = script(topic)
+        scenes = segment(data["narration"], int(os.getenv("TARGET_SCENES", "36")))
     if len(scenes)>int(os.getenv("MAX_IMAGE_REQUESTS","45")):
         raise ValueError("Image scene budget exceeded")
     cfg=standards.policy()
@@ -293,6 +335,9 @@ def main():
     spoken_script.narration_manifest(
         hindi_scenes,OUT/"narration_plan_hi.json",lang="hi")
     hindi_audio,hindi_lengths=enh.hindi_audio_with_durations(hindi_scenes,WORK,OUT)
+    if short_preview:
+        english_audio, english_lengths = one_minute_voice(english_audio, english_lengths)
+        hindi_audio, hindi_lengths = one_minute_voice(hindi_audio, hindi_lengths)
     caption_files={
         "en":captioning.save_srt(scenes,english_lengths,OUT/"captions_en.srt"),
         "hi":captioning.save_srt(hindi_scenes,hindi_lengths,OUT/"captions_hi.srt"),
