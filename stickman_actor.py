@@ -74,7 +74,7 @@ def composite(input_video, output_video, seconds, workdir, side="left"):
     x="W-w-28" if side=="right" else "28"
     # 24 transparent images @12 fps repeat continuously; source clips remain 24 fps.
     filter_graph=(
-        "[1:v]format=rgba[actor];"
+        "[1:v]format=rgba,scale=iw*0.40:ih*0.40[actor];"
         f"[0:v][actor]overlay=x={x}:y=H-h-10:shortest=1:"
         "format=auto,format=yuv420p[out]"
     )
