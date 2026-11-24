@@ -41,8 +41,21 @@ def verify(output="output",strict=True):
         raise RuntimeError("Entertainment episode BLOCKED before Drive READY: "+
                            ", ".join(result["missing"])+
                            ("; video duration outside 8.5–11.5 minutes" if not result["duration_ok"] else ""))
+    if not strict:
+        # Trial mode still requires complete, nonempty, technically valid
+        # videos and metadata; documentary_v2 and drive_handoff enforce those.
+        # Report artistic limitations but do not block private experiments.
+        result["trial_accepted"]=True
+        result["quality_approved"]=False
+        (folder/"entertainment_quality_gate.json").write_text(
+            json.dumps(result,indent=2),encoding="utf-8")
     return result
 
 
 if __name__=="__main__":
-    verify()
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--trial",action="store_true",
+                        help="Report animation issues but allow private trial handoff")
+    args=parser.parse_args()
+    verify(strict=not args.trial)
