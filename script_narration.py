@@ -134,7 +134,13 @@ def build_section(topic,part,previous,ask,log=print):
                 "and do not use bullet lists or repeat sentences. "
                 "Return JSON with the narration field, not notes or a word count."
             )
-        value=ask(prompt)
+        try:
+            value=ask(prompt)
+        except (ValueError,TypeError,KeyError) as error:
+            last_problem="invalid structured model response"
+            log("Script section",part,"draft",attempt,
+                "invalid model response; retrying",flush=True)
+            continue
         text=str(value.get("narration","")).strip() if isinstance(value,dict) else ""
         words=section_word_count(text)
         if not MIN_SECTION_WORDS<=words<=MAX_SECTION_WORDS:
