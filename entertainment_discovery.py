@@ -46,7 +46,32 @@ def original_episode_brief(source, ask=llm):
     return result
 
 
+def manual_discovery(topic, directory="output"):
+    """Test a user-chosen original topic without YouTube API dependency.
+
+    This route deliberately does not pretend the topic came from a 1M+ video.
+    """
+    title=" ".join(str(topic).split()).strip()
+    if not 12<=len(title)<=220 or any(ord(c)<32 for c in title):
+        raise ValueError("Manual entertainment topic must be 12-220 visible characters")
+    out=Path(directory)
+    out.mkdir(exist_ok=True,parents=True)
+    research={"topic":title,"genre":"manual_original_story",
+              "original_angle":"Explore a distinct, original stickman adventure",
+              "research_questions":[],"reference_inspiration_only":False}
+    (out/"discovery.json").write_text(json.dumps({
+        "source":{"type":"user_supplied_topic","title":title},
+        "research":research,"editorial_status":"ORIGINAL_TOPIC_UNREVIEWED"
+    },indent=2,ensure_ascii=False),encoding="utf-8")
+    print("ENTERTAINMENT_TOPIC="+title,flush=True)
+    return title
+
+
 def main():
+    import os
+    manual=os.getenv("ENTERTAINMENT_TOPIC","").strip()
+    if manual:
+        return manual_discovery(manual)
     youtube=build("youtube","v3",credentials=credentials(),cache_discovery=False)
     used=set()
     # Reuse the existing durable Drive dedup state rather than selecting a
