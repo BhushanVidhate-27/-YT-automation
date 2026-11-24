@@ -14,7 +14,11 @@ BANNED = (
     r"\bjourney through time\b",
 )
 BANNED_RE=re.compile("|".join(BANNED),re.IGNORECASE)
-SCHEMA_VERSION=2
+SCHEMA_VERSION=3
+MIN_SECTION_WORDS=190
+MAX_SECTION_WORDS=325
+MAX_DRAFT_ATTEMPTS=4
+MAX_EDIT_ATTEMPTS=2
 
 def spoken_script_rules():
     return (
@@ -95,6 +99,78 @@ def polish_section(draft,topic,part,ask):
     if errors["banned_phrases"] or errors["generic_opening"]:
         raise ValueError("Script editor left forbidden generic wording")
     return polished
+
+
+def section_word_count(text):
+    return len(str(text).split())
+
+
+def section_is_clean(text,opening=False):
+    if not MIN_SECTION_WORDS<=section_word_count(text)<=MAX_SECTION_WORDS:
+        return False
+    result=audit(text,opening=opening)
+    return not (result["banned_phrases"] or result["generic_opening"])
+
+
+def build_section(topic,part,previous,ask,log=print):
+    """Bounded unattended recovery from short/invalid model responses.
+
+    If a compliant drafted narration passes the language audit but the
+    editing model fails, use the draft rather than losing an entire episode.
+    Never auto-accept a too-short draft, changed numeric facts, or AI cliches.
+    """
+    last_problem="No draft yet"
+    draft_attempts=0
+    edit_attempts=0
+    for attempt in range(1,MAX_DRAFT_ATTEMPTS+1):
+        draft_attempts=attempt
+        prompt=draft_section_prompt(topic,part,previous)
+        if attempt>1:
+            prompt+=(
+                "\nSTRICT LENGTH REPAIR: The previous response failed "
+                "the production contract ("+last_problem+"). "
+                "Regenerate this section from scratch as original fluent prose. "
+                "Aim for exactly 255 spoken words, keep 240-290 as the target, "
+                "and do not use bullet lists or repeat sentences. "
+                "Return JSON with the narration field, not notes or a word count."
+            )
+        value=ask(prompt)
+        text=str(value.get("narration","")).strip() if isinstance(value,dict) else ""
+        words=section_word_count(text)
+        if not MIN_SECTION_WORDS<=words<=MAX_SECTION_WORDS:
+            last_problem=f"draft length {words}, required {MIN_SECTION_WORDS}-{MAX_SECTION_WORDS} words"
+            log("Script section",part,"draft",attempt,"rejected:",last_problem,flush=True)
+            continue
+        for edit_attempt in range(1,MAX_EDIT_ATTEMPTS+1):
+            edit_attempts+=1
+            try:
+                polished=polish_section(text,topic,part,ask)
+                if not section_is_clean(polished,opening=(part==1)):
+                    raise ValueError("Edited section outside word-count or style contract")
+                log("Script section",part,"approved after",attempt,"draft(s),",
+                    edit_attempt,"editor try/tries",flush=True)
+                return polished,{"draft_attempts":draft_attempts,
+                                 "editor_attempts":edit_attempts,
+                                 "editor_fallback_used":False,
+                                 "final_words":section_word_count(polished)}
+            except (ValueError,KeyError,TypeError) as error:
+                last_problem=type(error).__name__+": "+str(error)[:110]
+                log("Script section",part,"editor",edit_attempt,"rejected:",
+                    last_problem,flush=True)
+        if section_is_clean(text,opening=(part==1)):
+            log("Script section",part,
+                "kept clean, length-compliant draft after editor failures",
+                flush=True)
+            return text,{"draft_attempts":draft_attempts,
+                         "editor_attempts":edit_attempts,
+                         "editor_fallback_used":True,
+                         "final_words":words}
+        last_problem="draft needed language cleanup and editor could not produce compliant text"
+    raise RuntimeError(
+        "Section "+str(part)+" could not meet the spoken-script contract "
+        "after "+str(MAX_DRAFT_ATTEMPTS)+" drafts and "+str(edit_attempts)+
+        " edits. Last failure: "+last_problem
+    )
 
 def finalize_script(sections,output):
     narration=" ".join(s.strip() for s in sections)
