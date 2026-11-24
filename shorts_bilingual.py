@@ -22,7 +22,20 @@ def research():
     registry = json.loads((ROOT/"shorts_channels.json").read_text())
     api = YouTubeTranscriptApi()
     evidence, failures = [], []
+    # Optional owner-authorized timestamped captions, not invented fallback text.
+    local = ROOT/"shorts_reference_inputs.json"
+    if local.is_file():
+        for item in json.loads(local.read_text(encoding="utf-8")):
+            if item.get("channel") not in {c["url"] for c in registry} or not re.fullmatch(r"[A-Za-z0-9_-]{11}",item.get("id","")):
+                raise ValueError("Unregistered reference input")
+            rows=item.get("transcript",[])
+            if not rows or any(not isinstance(r.get("text"),str) or not r["text"].strip() or float(r["start"])<0 or float(r["duration"])<=0 for r in rows):
+                raise ValueError("Invalid timestamped reference input")
+            evidence.append(item)
+
     for channel in registry:
+        if sum(x["channel"]==channel["url"] for x in evidence)>=2:
+            continue
         try:
             listing = json.loads(run("yt-dlp", "--flat-playlist", "--playlist-end", "5", "--dump-single-json", channel["url"]+"/shorts"))
             entries = listing.get("entries") or []
@@ -31,18 +44,22 @@ def research():
             entries = []
         for video in entries:
             vid = video.get("id","")
-            if not re.fullmatch(r"[A-Za-z0-9_-]{11}",vid):
+            if not re.fullmatch(r"[A-Za-z0-9_-]{11}",vid) or any(e["id"]==vid for e in evidence):
                 continue
             try:
                 transcript = api.fetch(vid,languages=["en","hi"]).to_raw_data()
+                if not transcript:
+                    raise ValueError("Empty transcript")
                 evidence.append({"channel":channel["url"],"id":vid,"title":video.get("title"),"transcript":transcript})
             except Exception as exc:
                 failures.append({"id":vid,"error":type(exc).__name__})
             if sum(x["channel"]==channel["url"] for x in evidence)>=2:
                 break
     save("reference_research.json",{"evidence":evidence,"failures":failures})
-    if any(not any(e["channel"]==c["url"] for e in evidence) for c in registry):
-        raise RuntimeError("At least one transcript per reference channel required")
+    missing=[c["name"] for c in registry if not any(e["channel"]==c["url"] for e in evidence)]
+    print("Reference transcript count:",len(evidence),"failures:",json.dumps(failures),flush=True)
+    if missing:
+        raise RuntimeError("No verified timestamped transcript for "+", ".join(missing)+"; see reference_research.json; supply authorized captions if public retrieval is unavailable")
     return evidence
 
 def validate_script(data, lang):
