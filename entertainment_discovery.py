@@ -5,6 +5,7 @@ from googleapiclient.discovery import build
 from discover_documentary import credentials, select_source
 from documentary_v2 import llm
 from entertainment_autopilot import parse_youtube_duration
+import reference_analysis
 
 SEARCH_QUERIES=[
     "animated mystery true story",
@@ -42,7 +43,7 @@ def original_episode_brief(source, ask=llm):
         '"character_goal":"...","story_conflict":"...",'
         '"ending_payoff":"...","reference_inspiration_only":true}. '
         "REFERENCE: "+json.dumps({k:source.get(k) for k in
-          ("title","channel","views","published","duration_seconds")},ensure_ascii=False)
+          ("title","channel","views","published","duration_seconds","pacing_analysis")},ensure_ascii=False)
     )
     result=ask(prompt)
     if not isinstance(result,dict) or len(str(result.get("topic","")))<12:
@@ -103,16 +104,21 @@ def main():
         raise RuntimeError("No unused 1M+ entertainment reference found")
     # Duration is metadata only. Never reuse another creator's media or script.
     details=youtube.videos().list(
-        part="contentDetails",id=source["video_id"]
+        part="contentDetails,snippet",id=source["video_id"]
     ).execute().get("items",[])
     if details:
+        source["description"]=str(details[0].get("snippet",{}).get("description",source.get("description","")))[:12000]
         raw=details[0].get("contentDetails",{}).get("duration")
         try:
             source["duration_seconds"]=parse_youtube_duration(raw)
             source["duration_iso8601"]=raw
         except ValueError:
             print("Unknown reference duration; using safe 10-minute fallback",flush=True)
+    source["pacing_analysis"]=reference_analysis.analyze(source)
+    # Chapter text is not needed by the script writer; only aggregate timing is retained.
+    source.pop("description",None)
     research=original_episode_brief(source)
+    research["reference_pacing_summary"]=source["pacing_analysis"]
     out=Path("output")
     out.mkdir(exist_ok=True)
     (out/"discovery.json").write_text(json.dumps({

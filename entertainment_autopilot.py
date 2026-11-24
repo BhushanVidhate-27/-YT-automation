@@ -51,8 +51,17 @@ def plan(source,research):
     words=int(round(target/60*150/5))
     words=max(250,min(315,words))
     scenes=max(30,min(42,int(round(36*target/600))))
+    analysis=source.get("pacing_analysis") or {}
+    shots_per_minute=12
+    if analysis.get("visual_analysis_available"):
+        try:
+            measured=float(analysis["estimated_cuts_per_minute"])
+            if math.isfinite(measured):
+                shots_per_minute=max(10,min(16,round(measured)))
+        except (TypeError,ValueError,KeyError):
+            pass
     return {
-        "autopilot_version":1,
+        "autopilot_version":2,
         "source":"youtube_reference" if source_known else "fallback_no_reference_length",
         "reference_video_id":source.get("video_id"),
         "reference_duration_seconds":reference_seconds if source_known else None,
@@ -60,6 +69,8 @@ def plan(source,research):
         "length_policy":"Follow reference length when 8.5–10.5 min; cap outside range to keep CPU trial affordable",
         "target_words_per_act":words,
         "target_scenes":scenes,
+        "target_shots_per_minute":shots_per_minute,
+        "reference_pacing_analysis":analysis,
         "entertainment_visual_style":style,
         "video_renderer":"ffmpeg",
         "video_quality":"draft-720p",
@@ -92,6 +103,7 @@ def github_env(result):
         "TARGET_SCENES":str(result["target_scenes"]),
         "TARGET_WORDS_PER_ACT":str(result["target_words_per_act"]),
         "TARGET_DURATION_SECONDS":str(result["target_duration_seconds"]),
+        "TARGET_SHOTS_PER_MINUTE":str(result.get("target_shots_per_minute",12)),
         "ENTERTAINMENT_VISUAL_STYLE":result["entertainment_visual_style"],
         "VIDEO_RENDERER":"ffmpeg",
         "VIDEO_WIDTH":"1280","VIDEO_HEIGHT":"720",

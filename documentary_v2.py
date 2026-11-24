@@ -57,6 +57,8 @@ def script(topic):
                 brief_keys+=("character_goal","story_conflict","ending_payoff","genre")
             brief={key:research.get(key) for key in brief_keys}
     audience = None
+    if entertainment and brief is not None:
+        brief["reference_pacing_summary"]=research.get("reference_pacing_summary",{})
     if entertainment:
         import entertainment_audience
         audience=entertainment_audience.build(topic,
