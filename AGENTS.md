@@ -289,6 +289,24 @@ or running native video generation unless a test or its documented API proves it
   `prompts/ENTERTAINMENT_MASTER.md` define this repository's original
   directing taste and machine-readable prompt contract. Read both before
   changing `entertainment_direction.py` or the episode prompts.
+- `entertainment_audience.build` produces a cached, optional
+  `audience_strategy.json` containing **ten candidate hypotheses per
+  category**, across common problems, frustrations, desired outcomes,
+  questions, mistakes, objections, emotions and likely phrases. These
+  are NOT measured market research, real viewer comments, or historical
+  evidence. It must fail visibly if the schema is malformed and must
+  not synthesize fake feedback. The script receives a compact rotated
+  context per act, not a dump of all 80 items.
+- Scripts use **HOOK → VALUE → RESOLUTION → optional CTA** for
+  entertainment. This is not a sales funnel: concrete visible stakes in
+  the opening, causal discoveries instead of filler, an earned payoff,
+  and at most one truthful next action in the final act. No arbitrary
+  follow requests, fabricated urgency, fake social proof, or conversion
+  claims.
+- User-supplied short Claude Video skill ZIPs were reviewed in
+  `SKILL_MATERIAL_REVIEW.md`. Only original general cinematic guidance
+  was adapted; their code, proprietary text and remote MCP/API service
+  are NOT installed.
 - `entertainment_direction.plan_visuals` selects one episode-long
   `minimal-ink`, `survival-noir`, or `meme-adventure` visual language
   and returns scenes with stable subject, visible action, props,
