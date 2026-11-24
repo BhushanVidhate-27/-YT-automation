@@ -10,6 +10,10 @@ on:
         description: 'Render the one-minute Roman mortar preview'
         type: boolean
         default: false
+      stickman_pilot:
+        description: 'Overlay original animated stickman with blink, mouth and gestures (experimental)'
+        type: boolean
+        default: false
       kaggle_motion:
         description: 'Use the configured Kaggle GPU for optional native motion'
         type: boolean
@@ -76,6 +80,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       DOCUMENTARY_ONE_MINUTE: ${{ inputs.one_minute && 'true' || 'false' }}
       ENABLE_KAGGLE_MOTION: ${{ inputs.kaggle_motion && 'true' || 'false' }}
+      ENABLE_STICKMAN_PILOT: ${{ inputs.stickman_pilot && 'true' || 'false' }}
       TARGET_SCENES: '36'
       MAX_IMAGE_REQUESTS: '45'
       MAX_SHOT_SECONDS: '8'
