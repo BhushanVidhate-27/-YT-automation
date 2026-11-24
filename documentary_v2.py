@@ -67,7 +67,8 @@ def script(topic):
         if entertainment:
             act_brief={**(brief or {}),
                        "audience_context":entertainment_audience.for_act(audience,i+1)}
-        identity=hashlib.sha256(json.dumps([topic, sections, act_brief, spoken_script.SCHEMA_VERSION, entertainment],
+        identity=hashlib.sha256(json.dumps([topic, sections, act_brief, spoken_script.SCHEMA_VERSION, entertainment,
+                                             os.getenv("TARGET_WORDS_PER_ACT","265") if entertainment else None],
                                        ensure_ascii=False).encode("utf-8")).hexdigest()
         cached=OUT/("section_%02d.json"%(i+1))
         data=None
@@ -546,6 +547,16 @@ def main():
             "editorial_status":"UNREVIEWED","image_status":"artistic reconstructions",
             "hindi_alignment":"estimated proportional timing (not forced alignment)",
             "hindi_tts":"online Edge TTS unofficial service; may fail or change"}
+    if entertainment:
+        autopilot_file=OUT/"entertainment_autopilot.json"
+        if autopilot_file.exists():
+            auto_plan=json.loads(autopilot_file.read_text(encoding="utf-8"))
+            report["target_duration_seconds"]=auto_plan["target_duration_seconds"]
+            report["reference_duration_seconds"]=auto_plan.get("reference_duration_seconds")
+            report["source_reference_id"]=auto_plan.get("reference_video_id")
+            report["automated_story_style"]=auto_plan["entertainment_visual_style"]
+            report["english_target_deviation_seconds"]=round(
+                sum(english_lengths)-auto_plan["target_duration_seconds"],1)
     for lang, video in videos.items():
         report[f"video_{lang}"] = video.name
         report[f"{language_names[lang]}_audio_seconds"] = round(sum(tracks[lang][2]), 1)
