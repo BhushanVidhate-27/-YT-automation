@@ -1,11 +1,15 @@
 """Regression tests for real storyboard context, source quality and preview safety."""
 import json
+import io
+import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 import documentary_enhancements as storyboard
+import documentary_v2 as documentary
+from PIL import Image
 import script_narration as story
 import video_editor_agent as editor
 import production_standards as standards
@@ -95,6 +99,29 @@ class StoryAndEditorQualityTests(unittest.TestCase):
                 editor.plan_edit("Roman mortar",["Crack A","Crack B"],
                     [{},{"subject":"limestone"}],
                     lambda _:{"edits":[{"index":0,"camera":"push_in"}]},td)
+
+    def test_ai_image_cache_needs_matching_provenance_not_just_existing_jpeg(self):
+        with tempfile.TemporaryDirectory() as td:
+            buffer=io.BytesIO()
+            Image.new("RGB",(640,640),(40,80,110)).save(buffer,format="JPEG")
+            response=Mock()
+            response.headers={"content-type":"image/jpeg"}
+            response.content=buffer.getvalue()
+            response.status_code=200
+            with patch.object(documentary,"WORK",Path(td)), \
+                 patch.dict(os.environ,{
+                    "CLOUDFLARE_ACCOUNT_ID":"mock","CLOUDFLARE_API_TOKEN":"mock",
+                    "IMAGE_PROVIDER":"cloudflare"}), \
+                 patch.object(documentary.requests,"post",return_value=response) as api:
+                image=documentary.image("Roman mortar bricks",0)
+                documentary.image("Roman mortar bricks",0)
+                self.assertEqual(api.call_count,1)
+                self.assertTrue(image.with_suffix(".source.json").exists())
+                documentary.image("Different historical subject",0)
+                self.assertEqual(api.call_count,2)
+                image.with_suffix(".source.json").unlink()
+                documentary.image("Different historical subject",0)
+                self.assertEqual(api.call_count,3)
 
     def test_quality_gate_does_not_confuse_more_cuts_with_more_art(self):
         report=standards.visual_source_quality(30,5,4,21)
