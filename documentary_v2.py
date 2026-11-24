@@ -52,9 +52,10 @@ def script(topic):
     if discovery_path.is_file():
         research = json.loads(discovery_path.read_text(encoding="utf-8")).get("research", {})
         if research.get("topic") == topic:
-            brief = {key: research.get(key) for key in
-                     ("original_angle","research_questions","character_goal",
-                      "story_conflict","ending_payoff","genre")}
+            brief_keys=("original_angle","research_questions")
+            if entertainment:
+                brief_keys+=("character_goal","story_conflict","ending_payoff","genre")
+            brief={key:research.get(key) for key in brief_keys}
     audience = None
     if entertainment:
         import entertainment_audience
