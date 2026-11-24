@@ -36,7 +36,7 @@ def voice_activity(path, *, sample_hz=12):
     return [max(0.0,min(1.0,(v-floor)/(ceiling-floor))) for v in activity]
 
 
-def draw_actor(frame, *, energy=0.0, action="talk", size=(360,540)):
+def draw_actor(frame, *, energy=0.0, action="talk", size=(360,540), prop=None):
     """Distinct gestures, expressive eyes and speech-energy-driven mouth."""
     w,h=size
     image=Image.new("RGBA",size,(0,0,0,0))
@@ -79,6 +79,23 @@ def draw_actor(frame, *, energy=0.0, action="talk", size=(360,540)):
     for x,y in hands:
         d.line((180,248+bob,x,y),fill=ink,width=12)
         d.ellipse((x-7,y-7,x+7,y+7),fill=ink)
+    # A small original rigged object follows the actor's hand exactly.
+    # Only supported tangible props are drawn; no arbitrary text from the model.
+    if prop:
+        x,y=hands[1]
+        if prop=="torch":
+            d.line((x,y+28,x,y-38),fill=(115,78,42,255),width=10)
+            sway=int(7*math.sin(t*3))
+            d.polygon([(x-13,y-39),(x+sway,y-76),(x+13,y-39)],fill=(251,150,45,255))
+        elif prop=="book":
+            d.rounded_rectangle((x-20,y-25,x+18,y+13),radius=3,
+                                fill=(190,136,77,255),outline=ink,width=3)
+            d.line((x-12,y-20,x-12,y+8),fill=ink,width=2)
+        elif prop=="rope":
+            d.arc((x-12,y-4,x+38,y+64),10,335,fill=(155,114,65,255),width=7)
+        elif prop=="key":
+            d.ellipse((x-14,y-20,x+4,y-2),outline=(214,168,67,255),width=5)
+            d.line((x-4,y-2,x+20,y+22,x+26,y+16),fill=(214,168,67,255),width=5)
     offset=int((26 if running else 13)*stride) if walking else int(4*math.sin(t))
     d.line((180,374+bob,125+offset,487+bob),fill=ink,width=13)
     d.line((180,374+bob,231-offset,487+bob),fill=ink,width=13)
@@ -105,8 +122,17 @@ def action_for_shot(shot):
     return "talk"
 
 
+def prop_for_shot(shot):
+    text=str(shot.get("prop","")).lower()
+    for name,keywords in (("torch",("torch","lantern")),("book",("book","journal","notebook")),
+                          ("rope",("rope","cord")),("key",("key",))):
+        if any(word in text.split() for word in keywords):
+            return name
+    return None
+
+
 def generate_performance(directory, energies, *, start_seconds, duration_seconds,
-                         action="talk", fps=12):
+                         action="talk", fps=12, prop=None):
     """Render actual transparent PNG performance with audio-derived visemes."""
     folder=Path(directory)
     folder.mkdir(parents=True,exist_ok=True)
@@ -114,7 +140,7 @@ def generate_performance(directory, energies, *, start_seconds, duration_seconds
     for i in range(count):
         absolute_index=int((start_seconds+i/fps)*fps)
         energy=energies[min(absolute_index,len(energies)-1)] if energies else 0
-        draw_actor(i,energy=energy,action=action).save(folder/f"actor_{i:05d}.png")
+        draw_actor(i,energy=energy,action=action,prop=prop).save(folder/f"actor_{i:05d}.png")
     return folder,count
 
 
@@ -125,7 +151,7 @@ def composite(input_video,output_video,seconds,workdir,*,energies,
     dest=Path(output_video)
     folder,count=generate_performance(
         workdir,energies,start_seconds=start_seconds,
-        duration_seconds=seconds,action=action,fps=fps)
+        duration_seconds=seconds,action=action,fps=fps,prop=prop_for_shot(shot or {}))
     import animated_environment
     env_folder,kind=animated_environment.generate(Path(workdir)/"environment",shot or {})
     info=subprocess.run([
@@ -136,11 +162,16 @@ def composite(input_video,output_video,seconds,workdir,*,energies,
     video_info=json.loads(info.stdout)["streams"][0]
     width,height=int(video_info["width"]),int(video_info["height"])
     x="W-w-28" if side=="right" else "28"
+    if action in ("walk","run","escape"):
+        # Translate the actual rig through the frame instead of walking in place.
+        distance="(W-w-56)"
+        progress=f"min(1,t/{max(.1,float(seconds)):.5f})"
+        x=f"W-w-28-{distance}*{progress}" if side=="right" else f"28+{distance}*{progress}"
     filters=(
         "[1:v]format=rgba,scale=iw*0.40:ih*0.40[actor];"
         f"[2:v]format=rgba,scale={width}:{height}[environment];"
         "[0:v][environment]overlay=0:0:shortest=1[world];"
-        f"[world][actor]overlay=x={x}:y=H-h-10:shortest=1:"
+        f"[world][actor]overlay=x='{x}':y=H-h-10:shortest=1:"
         "format=auto,format=yuv420p[out]"
     )
     cmd=["ffmpeg","-hide_banner","-loglevel","error","-y",

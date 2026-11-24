@@ -282,6 +282,7 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
             "Historical Documentary",OUT/("hyperframes_"+language))
     clips=[]
     speech_energy=None
+    motion_metrics=[]
     if os.getenv("ENABLE_STICKMAN_PILOT","false").lower()=="true":
         import speech_actor
         speech_energy=speech_actor.voice_activity(voice_path)
@@ -310,12 +311,24 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
                 side="right" if i%2 else "left",
                 action=speech_actor.action_for_shot(shot),shot=shot)
             rendered=actor_clip
+            import performance_media
+            metric=performance_media.rendered_motion(rendered)
+            shot["decoded_motion"]=metric
+            motion_metrics.append(metric)
         clips.append(rendered)
         print("Rendered",language,i+1,"/",len(images),flush=True)
     shot_density.write_plan(OUT,language,images,durations,edits)
     concat=WORK/("concat_"+language+".txt")
     concat.write_text("".join("file '"+c.name+"'\n" for c in clips))
     result=OUT/("documentary_"+language+".mp4")
+    if os.getenv("ENTERTAINMENT_MODE","false").lower()=="true":
+        import performance_media
+        voice_path,cue_count=performance_media.add_sound_cues(
+            voice_path,edits,WORK/f"sfx_{language}.wav")
+        (OUT/f"performance_{language}.json").write_text(json.dumps({
+            "sound_cues_mixed":cue_count,"decoded_shots":motion_metrics,
+            "motion_measurement":"decoded frame variation; includes camera movement"
+        },indent=2),encoding="utf-8")
     subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y",
         "-f","concat","-safe","0","-i",str(concat),"-i",str(voice_path),
         "-c:v","copy","-c:a","aac","-b:a","160k","-shortest",
@@ -410,23 +423,43 @@ def main():
     english_manifest=spoken_script.narration_manifest(
         scenes,OUT/"narration_plan_en.json",lang="en")
     english_spoken=[row["spoken_text"] for row in english_manifest]
-    english_audio,english_lengths=audio(scenes,spoken_scenes=english_spoken)
+    measured_caption_paths={}
+    if entertainment:
+        import performance_media
+        en_groups=performance_media.phrase_plan(scenes)
+        en_flat=[part.replace("\n"," ") for group in en_groups for part in group]
+        en_spoken=[spoken_script.normalize_spoken(part,lang="en") for part in en_flat]
+        english_audio,en_phrase_lengths=audio(en_flat,spoken_scenes=en_spoken)
+        measured_caption_paths["en"],english_lengths=performance_media.measured_captions(
+            en_groups,en_phrase_lengths,OUT/"captions_en.srt")
+    else:
+        english_audio,english_lengths=audio(scenes,spoken_scenes=english_spoken)
     if short_preview:
         english_audio, english_lengths = one_minute_voice(english_audio, english_lengths)
     tracks = {"en": (scenes, english_audio, english_lengths)}
     if not short_preview:
         hindi_scenes = enh.translate_scenes(scenes, llm, OUT)
         spoken_script.narration_manifest(hindi_scenes, OUT / "narration_plan_hi.json", lang="hi")
-        hindi_audio, hindi_lengths = enh.hindi_audio_with_durations(hindi_scenes, WORK, OUT)
+        if entertainment:
+            hi_groups=performance_media.phrase_plan(hindi_scenes)
+            hi_flat=[part.replace("\n"," ") for group in hi_groups for part in group]
+            hindi_audio,hi_phrase_lengths=enh.hindi_audio_with_durations(hi_flat,WORK,OUT)
+            measured_caption_paths["hi"],hindi_lengths=performance_media.measured_captions(
+                hi_groups,hi_phrase_lengths,OUT/"captions_hi.srt")
+        else:
+            hindi_audio,hindi_lengths=enh.hindi_audio_with_durations(hindi_scenes,WORK,OUT)
         tracks["hi"] = (hindi_scenes, hindi_audio, hindi_lengths)
     caption_files = {
-        lang: captioning.save_srt(lines, lengths, OUT / f"captions_{lang}.srt")
+        lang: measured_caption_paths.get(lang) or captioning.save_srt(lines, lengths, OUT / f"captions_{lang}.srt")
         for lang, (lines, _, lengths) in tracks.items()
     }
     caption_qa={
         lang:captioning.validate_srt(path,sum(tracks[lang][2]))
         for lang,path in caption_files.items()
     }
+    if entertainment:
+        for metrics in caption_qa.values():
+            metrics["timing"]="measured synthesized phrase durations; not word-aligned"
     generated_scenes=set()
     images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
     for i,entry in enumerate(plan):
@@ -503,6 +536,8 @@ def main():
             "phoneme_aligned_mouth":False,
             "environment_animation_verified":world_motion and bool(planned_shots),
             "scene_interactions_verified":False,
+            "procedural_prop_interactions":sum(bool(shot.get("prop")) for shot in planned_shots),
+            "decoded_motion_metrics_available":all("decoded_motion" in shot for shot in planned_shots),
             "all_scenes_have_independent_motion":False,
             "environment_effects":["rain","snow","embers","sparks","leaves","dust"],
             "actor_actions":distinct_actions,
@@ -545,7 +580,7 @@ def main():
             "target_shots_per_minute":cfg["target_shots_per_minute"],
             "quality_report":"quality_report.json",
             "editorial_status":"UNREVIEWED","image_status":"artistic reconstructions",
-            "hindi_alignment":"estimated proportional timing (not forced alignment)",
+            "hindi_alignment":("measured synthesized phrase durations" if entertainment else "estimated proportional timing (not forced alignment)"),
             "hindi_tts":"online Edge TTS unofficial service; may fail or change"}
     if entertainment:
         autopilot_file=OUT/"entertainment_autopilot.json"

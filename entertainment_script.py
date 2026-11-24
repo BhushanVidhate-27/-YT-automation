@@ -98,14 +98,21 @@ def build_section(topic, act, prior, ask, brief=None, attempts=4):
     target=section_word_target()
     low=max(220,target-16)
     high=min(325,target+10)
+    last_problem="no response"
     for attempt in range(attempts):
-        text=ask(prompt(topic,act,prior,brief)+(
-            f" STRICT REPAIR: write {low}-{high} spoken words; "
-            "no headings, first person, no repeated filler." if attempt else ""))
+        try:
+            text=ask(prompt(topic,act,prior,brief)+(
+                f" STRICT REPAIR: previous response failed ({last_problem}). "
+                f"Regenerate this act with {low}-{high} spoken words; "
+                "no headings, first person, no repeated filler." if attempt else ""))
+        except (ValueError, TypeError, KeyError):
+            last_problem="malformed structured response"
+            continue
         narration=str(text.get("narration","")).strip() if isinstance(text,dict) else ""
         words=len(narration.split())
         if (low<=words<=high and section_is_clean(narration,opening=(act==1))
                 and len(re.findall(r"\b(?:I|me|my|we|our)\b",narration,re.I))>=4):
             return narration,{"attempts":attempt+1,"entertainment_mode":True,
                               "target_words":target,"actual_words":words}
-    raise ValueError("Entertainment script failed original first-person quality contract")
+        last_problem=f"received {words} words or failed first-person/style audit"
+    raise ValueError(f"Entertainment act {act} failed after {attempts} attempts: {last_problem}")

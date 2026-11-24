@@ -179,3 +179,7 @@ promise to reproduce or match a reference video exactly.
 The runtime decisions are stored in
 `output/entertainment_autopilot.json` for debugging. Any missing
 reference length falls back to 600 seconds, with the reason reported.
+
+## Performance upgrade (follow-up)
+
+Entertainment narration is now synthesized as individually captioned phrases in both languages. SRT boundaries use measured utterance lengths; this is not forced word/phoneme alignment. Extra synthesis calls may increase latency and service rate-limit exposure. The actor travels across the screen on walk/run shots and supports a small hand-attached prop library (torch, book, rope, key). Procedural low-volume sound cues are mixed at scene starts. Actual decoded shot frame variation is reported, but camera motion can contribute to that metric. The strict animation gate remains closed: complete scene geometry, general object interaction, true phoneme alignment, source-video visual analysis and human quality approval remain outstanding. No public publishing enabled.

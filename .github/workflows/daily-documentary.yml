@@ -130,6 +130,8 @@ jobs:
             output/quality_report.json
             output/entertainment_quality_gate.json
             output/animation_evidence.json
+            output/performance_en.json
+            output/performance_hi.json
             output/packaging_en.json
             output/packaging_hi.json
             output/thumbnail_en_*.jpg
