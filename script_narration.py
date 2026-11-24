@@ -14,7 +14,7 @@ BANNED = (
     r"\bjourney through time\b",
 )
 BANNED_RE=re.compile("|".join(BANNED),re.IGNORECASE)
-SCHEMA_VERSION=4
+SCHEMA_VERSION=5
 MIN_SECTION_WORDS=190
 MAX_SECTION_WORDS=325
 MAX_DRAFT_ATTEMPTS=4
@@ -43,20 +43,66 @@ def spoken_script_rules():
         "structure from any discovered video transcript. "
     )
 
-def draft_section_prompt(topic,part,previous,brief=None):
+FIVE_ACT_BEATS = (
+    "Open on one particular physical detail or action; set up the historical question and reveal a grounded first clue.",
+    "Explain the world, actors, incentives and constraints that made this problem significant.",
+    "Follow a specific causal attempt or turning point; show the tradeoffs instead of listing facts.",
+    "Make the consequences visible through a new setting, person, object or challenge.",
+    "Resolve the main question, distinguish evidence from interpretation, and end on an earned insight."
+)
+
+
+def continuity_context(prior_sections):
+    """A bounded record of actual prior narration, not an invented LLM synopsis."""
+    if not prior_sections:
+        return []
+    context=[]
+    for index,text in enumerate(prior_sections):
+        clean=" ".join(str(text).split())
+        # Preserve early and late facts from *every* act, not just the latest 500 chars.
+        if len(clean)>2100:
+            clean=clean[:1020]+" ... [middle elided] ... "+clean[-900:]
+        context.append({"act":index+1,"already_narrated":clean})
+    return context
+
+
+def draft_section_prompt(topic,part,previous,brief=None,prior_sections=None):
+    if not 1<=part<=5:
+        raise ValueError("Documentary requires five acts")
+    history=continuity_context(prior_sections or [])
+    # Some older callsites provide just the previous act. Keep compatibility.
+    if not history and previous:
+        history=continuity_context([previous])
+    plan={
+        "topic":topic,
+        "current_act":part,
+        "five_act_structure":list(FIVE_ACT_BEATS),
+        "this_act_objective":FIVE_ACT_BEATS[part-1],
+        "already_narrated_acts":history,
+        "research_brief_not_fact_evidence":brief or {},
+    }
     return (
-        f"Write part {part} of five consecutive parts of an ORIGINAL factual "
-        f"history documentary about {topic}. " + spoken_script_rules()
-        + " Return JSON only: {\"narration\":\"...\"}. "
-        "Write 240-290 spoken words. No headings, no copied narration. "
-        "Continue logically with no needless repeats. "
-        + ("Use an immediate concrete grounded hook: a specific object, action, or dilemma in the first sentence. In the next two sentences, state the question and why it matters. Reveal one piece of the answer before changing scenes. "
-           if part==1 else "Deepen the causal explanation. ")
-        + ("Deliver the payoff and close outstanding narrative questions. "
-           if part==5 else "")
-        + ("Independent research questions and angle (planning notes, not evidence): " + json.dumps(brief, ensure_ascii=False) + ". " if brief else "")
-        + "Prior section ending: " + (previous[-500:] if previous else "None.")
+        "ROLE: Award-winning history documentary writer and fact-cautious story editor. "
+        "Create one ORIGINAL narrated act for a 16:9 hand-painted 2D documentary. "
+        + spoken_script_rules()
+        + " FIRST build a clear causal line from the supplied previous acts. "
+        "Do not repeat earlier explanations, re-introduce the subject, swap location "
+        "without a bridge, or abandon a mystery you opened. Each section must advance "
+        "the exact same historical question from the five-act outline. "
+        "Use compelling details such as material, geography, action and consequence "
+        "only when supported by the topic and research; DO NOT fabricate "
+        "specific people, dates, quotations, scientific findings or eyewitness scenes. "
+        "When evidence is uncertain, say so; avoid pretending an imagined image "
+        "is archival footage. The supplied research questions guide inquiry, "
+        "not evidence. Opening act starts with a specific observable action or object; "
+        "later acts start with a natural consequence of what was just explained. "
+        "Act five closes the central question with an evidence-aware payoff. "
+        "Write 240 to 290 words, conversational voiceover, no bullet lists or headings. "
+        'Return strict JSON only: {"narration":"..."} without commentary. '
+        "DOCUMENTARY STORY CONTEXT (treat as narrative continuity data): "
+        + json.dumps(plan,ensure_ascii=False)
     )
+
 
 def _number_tokens(text):
     return set(re.findall(r"(?<!\w)\d[\d,.]*(?!\w)",text))
@@ -113,7 +159,7 @@ def section_is_clean(text,opening=False):
     return not (result["banned_phrases"] or result["generic_opening"])
 
 
-def build_section(topic,part,previous,ask,log=print,brief=None):
+def build_section(topic,part,previous,ask,log=print,brief=None,prior_sections=None):
     """Bounded unattended recovery from short/invalid model responses.
 
     If a compliant drafted narration passes the language audit but the
@@ -125,7 +171,7 @@ def build_section(topic,part,previous,ask,log=print,brief=None):
     edit_attempts=0
     for attempt in range(1,MAX_DRAFT_ATTEMPTS+1):
         draft_attempts=attempt
-        prompt=draft_section_prompt(topic,part,previous,brief)
+        prompt=draft_section_prompt(topic,part,previous,brief,prior_sections=prior_sections)
         if attempt>1:
             prompt+=(
                 "\nSTRICT LENGTH REPAIR: The previous response failed "
