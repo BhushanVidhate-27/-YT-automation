@@ -28,7 +28,20 @@ def main():
              "CLOUDFLARE_API_TOKEN", "KAGGLE_API_TOKEN", "KAGGLE_NOTEBOOK_OWNER",
              "ZERNIO_API_KEY", "ZERNIO_YOUTUBE_ACCOUNT_ID", "GOOGLE_DRIVE_REFRESH_TOKEN",
              "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_DRIVE_FOLDER_ID")
-    report = {"configured": {key: bool(os.getenv(key)) for key in names}}
+    report = {"configured": {key: bool(os.getenv(key)) for key in names},
+              "test_mode":"read_only_capability_discovery",
+              "generation_verified":False,
+              "important":"Model listing and credentials do NOT prove video generation works."}
+    kaggle_owner=os.getenv("KAGGLE_NOTEBOOK_OWNER","")
+    kaggle_token=bool(os.getenv("KAGGLE_API_TOKEN"))
+    report["kaggle_motion"]={
+        "token_present":kaggle_token,
+        "owner_configured":bool(re.fullmatch(r"[a-z0-9_]+",kaggle_owner)),
+        "ready_for_live_test":kaggle_token and bool(re.fullmatch(r"[a-z0-9_]+",kaggle_owner)),
+        "gpu_job_verified":False,
+        "clip_generation_verified":False,
+        "next_step":"Run a short optional private Kaggle GPU job and check an actual MP4; listing models is insufficient.",
+    }
     base = os.getenv("MODEL_BASE_URL", "").rstrip("/")
     if base and os.getenv("MODEL_API_KEY"):
         status, body = probe(base + "/models", os.environ["MODEL_API_KEY"])
@@ -54,6 +67,12 @@ def main():
             x.get("_id", x.get("id")) == os.getenv("ZERNIO_YOUTUBE_ACCOUNT_ID")
             for x in accounts if isinstance(x, dict))
         report["zernio"] = status
+    if "text_provider" in report:
+        report["text_provider"]["video_generation_verified"]=False
+    if "cloudflare" in report:
+        report["cloudflare"]["video_generation_verified"]=False
+    if "zernio" in report:
+        report["zernio"]["video_generation_verified"]=False
     Path("output").mkdir(exist_ok=True)
     Path("output/provider_preflight.json").write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2), flush=True)
