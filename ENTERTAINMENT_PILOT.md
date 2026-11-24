@@ -69,3 +69,12 @@ no verified prop interactions, and no speech-aligned mouth. This
 prevents a false claim that a moving character over static slides meets
 the zero-slideshow requirement. Do not turn on scheduled entertainment
 production until those features are implemented and validated.
+
+## Speech-driven actor progress
+`speech_actor.py` now decodes each rendered language's actual voice track
+and drives mouth openness from measured short-time speech energy. It
+selects walk/run/point/surprised/talk performance from each shot's
+structured action. This replaces the pilot's unrelated free-running
+mouth cycle. **It is amplitude-reactive, not phoneme-accurate.**
+The strict delivery gate continues to reject the episode until moving
+environments and independently verified scene interactions exist.
