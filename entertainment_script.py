@@ -5,6 +5,9 @@ Original scripts only. Historical claims remain unverified until review.
 import json
 import re
 import os
+import math
+
+SCRIPT_POLICY_VERSION="entertainment-flex-v2"
 
 
 def section_word_target():
@@ -25,13 +28,27 @@ ACTS=[
 ]
 
 
-def prompt(topic, act, previous, brief=None):
+def act_word_target(prior):
+    """Distribute the remaining episode budget over remaining acts."""
+    from script_narration import MIN_SECTION_WORDS, MAX_SECTION_WORDS
+    remaining=5-len(prior)
+    if remaining<=0:
+        raise ValueError("No remaining acts")
+    budget=5*section_word_target()-sum(len(str(x).split()) for x in prior)
+    return max(MIN_SECTION_WORDS,min(MAX_SECTION_WORDS,round(budget/remaining)))
+
+
+def preferred_bounds(target):
+    from script_narration import MIN_SECTION_WORDS, MAX_SECTION_WORDS
+    return max(MIN_SECTION_WORDS,math.floor(target*.85)), min(MAX_SECTION_WORDS,math.ceil(target*1.12))
+
+
+def prompt(topic, act, previous, brief=None, target=None):
     if act not in range(1,6):
         raise ValueError("Exactly five acts are required")
-    context=[{"act":i+1,"text":str(s)[:1000]} for i,s in enumerate(previous)]
-    target=section_word_target()
-    low=max(220,target-16)
-    high=min(325,target+10)
+    context=[{"act":i+1,"text":str(s)[:650]+(" ... "+str(s)[-650:] if len(str(s))>1300 else str(s)[650:])} for i,s in enumerate(previous)]
+    target=section_word_target() if target is None else target
+    low,high=preferred_bounds(target)
     return (
         "ROLE: Lead writer of a funny, fast-paced, ORIGINAL ~10-minute 2D "
         "stickman animated adventure. NOT a history lecture, not a classroom "
@@ -57,7 +74,7 @@ def prompt(topic, act, previous, brief=None):
         "from established facts; do not invent real people, dates, quotes, "
         "victims, crimes or historical evidence. Do not copy or closely "
         "paraphrase any source video or transcript. "
-        f"Write {low}-{high} words of lively FIRST-PERSON dialogue for THIS act, "
+        f"Prefer {low}-{high} words of lively FIRST-PERSON dialogue for THIS act, "
         f"aiming at {target} spoken words so total runtime follows the "
         "reference-derived length within our bounded long-form budget. "
         "as plain narration without headings, lists, or screenplay tags. "
@@ -93,26 +110,71 @@ def prompt(topic, act, previous, brief=None):
     )
 
 
+def validate_act(narration,act):
+    """Hard constraints are distinct from a soft length preference."""
+    from script_narration import MIN_SECTION_WORDS, MAX_SECTION_WORDS, audit
+    problems=[]
+    words=len(narration.split())
+    if not MIN_SECTION_WORDS<=words<=MAX_SECTION_WORDS:
+        problems.append(f"word_count={words} outside {MIN_SECTION_WORDS}-{MAX_SECTION_WORDS}")
+    result=audit(narration,opening=(act==1))
+    if result["banned_phrases"]:
+        problems.append("banned editorial phrase")
+    if result["generic_opening"]:
+        problems.append("generic opening")
+    pronouns=len(re.findall(r"\b(?:I|me|my|we|our)\b",narration,re.I))
+    if pronouns<4:
+        problems.append(f"first_person_count={pronouns} below 4")
+    return problems
+
+
 def build_section(topic, act, prior, ask, brief=None, attempts=4):
-    from script_narration import section_is_clean
-    target=section_word_target()
-    low=max(220,target-16)
-    high=min(325,target+10)
+    target=act_word_target(prior)
+    low,high=preferred_bounds(target)
+    best=None
     last_problem="no response"
-    for attempt in range(attempts):
+    repair_text=""
+    history=[]
+    for attempt in range(1,attempts+1):
+        request=prompt(topic,act,prior,brief,target=target)
+        if attempt>1:
+            request+=(
+                "\nREPAIR: Previous attempt: "+last_problem+
+                f". Prefer {low}-{high} words; preserve plot, factual claims and ending. "
+                "Return only complete narration JSON; do not pad with repeated filler."
+            )
+            if repair_text:
+                request+="\nRevise this draft rather than starting again: "+json.dumps(
+                    {"draft":repair_text[:5000]},ensure_ascii=False)
         try:
-            text=ask(prompt(topic,act,prior,brief)+(
-                f" STRICT REPAIR: previous response failed ({last_problem}). "
-                f"Regenerate this act with {low}-{high} spoken words; "
-                "no headings, first person, no repeated filler." if attempt else ""))
-        except (ValueError, TypeError, KeyError):
-            last_problem="malformed structured response"
+            response=ask(request)
+        except (ValueError,TypeError,KeyError,AttributeError):
+            last_problem="malformed or incomplete structured response"
+            history.append({"attempt":attempt,"problems":[last_problem]})
+            print(f"Entertainment act {act} attempt {attempt}: {last_problem}",flush=True)
             continue
-        narration=str(text.get("narration","")).strip() if isinstance(text,dict) else ""
+        narration=response.get("narration","") if isinstance(response,dict) else ""
+        narration=narration.strip() if isinstance(narration,str) else ""
         words=len(narration.split())
-        if (low<=words<=high and section_is_clean(narration,opening=(act==1))
-                and len(re.findall(r"\b(?:I|me|my|we|our)\b",narration,re.I))>=4):
-            return narration,{"attempts":attempt+1,"entertainment_mode":True,
-                              "target_words":target,"actual_words":words}
-        last_problem=f"received {words} words or failed first-person/style audit"
+        problems=validate_act(narration,act)
+        history.append({"attempt":attempt,"words":words,"problems":problems,
+                        "preferred_length":low<=words<=high})
+        if not problems:
+            if best is None or abs(words-target)<abs(len(best.split())-target):
+                best=narration
+            if low<=words<=high:
+                print(f"Entertainment act {act} accepted: {words} words; target {target}",flush=True)
+                return narration,{"attempts":attempt,"entertainment_mode":True,
+                    "target_words":target,"actual_words":words,"fallback_used":False,
+                    "attempt_history":history}
+            last_problem=f"clean draft of {words} words outside preferred {low}-{high}"
+            repair_text=best
+        else:
+            last_problem="; ".join(problems)
+            repair_text=best or narration
+        print(f"Entertainment act {act} attempt {attempt}: {last_problem}",flush=True)
+    if best is not None:
+        print(f"Entertainment act {act}: retaining best clean draft ({len(best.split())} words)",flush=True)
+        return best,{"attempts":attempts,"entertainment_mode":True,"target_words":target,
+            "actual_words":len(best.split()),"fallback_used":True,"attempt_history":history}
     raise ValueError(f"Entertainment act {act} failed after {attempts} attempts: {last_problem}")
