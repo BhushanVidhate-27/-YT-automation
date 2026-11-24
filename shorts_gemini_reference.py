@@ -57,3 +57,24 @@ def analyze(vid,length,*,client=None):
         code=getattr(exc,"code",None)
         raise GeminiReferenceError({401:"gemini_auth",403:"gemini_forbidden",429:"gemini_quota",404:"gemini_model_unavailable",400:"gemini_invalid_request"}.get(code,"gemini_request_failed")) from None
     return parse_analysis(interaction.output_text or "",length)
+
+
+def generate_json(prompt, *, client=None):
+    """Text production on the same Gemini account; no secondary paid provider."""
+    if client is None:
+        if not os.getenv("GEMINI_API_KEY"):
+            raise GeminiReferenceError("gemini_key_missing")
+        from google import genai
+        client=genai.Client(api_key=os.environ["GEMINI_API_KEY"],vertexai=False)
+    try:
+        interaction=client.interactions.create(model=MODEL,input=[{"type":"text","text":"Return a single valid JSON object. No markdown. "+prompt}])
+    except Exception as exc:
+        code=getattr(exc,"code",None)
+        raise GeminiReferenceError({401:"gemini_auth",403:"gemini_forbidden",429:"gemini_quota",404:"gemini_model_unavailable",400:"gemini_invalid_request"}.get(code,"gemini_request_failed")) from None
+    raw=(interaction.output_text or "").strip()
+    if raw.startswith("```"):
+        raw=re.sub(r"^```(?:json)?\s*|\s*```$","",raw,flags=re.I)
+    data=json.loads(raw)
+    if not isinstance(data,dict):
+        raise ValueError("Expected a JSON object from Gemini")
+    return data

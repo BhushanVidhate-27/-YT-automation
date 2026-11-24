@@ -96,7 +96,7 @@ def scripts(evidence, ask):
     save("short_brief.json",brief)
     result={}
     for lang in ("hi","en"):
-        prompt="Write an independent native "+("Hindi Devanagari" if lang=="hi" else "English")+" original 30–55 second short using this brief. No copying or translating reference narration. JSON with title, visual_bible (fixed detailed subject appearance, materials, palette, lighting, environment), and beats (6–12), each narration (max 14 words), image_prompt (portrait cinematic shot, no letters), action (concrete physical movement synchronized to speech). Avoid invented facts. "+json.dumps(brief,ensure_ascii=False)
+        prompt="Write an independent native "+("Hindi Devanagari" if lang=="hi" else "English")+" original 30–55 second short using this brief. No copying or translating reference narration. JSON with title, visual_bible (fixed detailed subject appearance, materials, palette, lighting, environment), and beats (6–12), each narration (max 14 words), image_prompt (portrait cinematic shot, no letters), action (concrete physical movement synchronized to speech). Open on a specific visual contradiction or curiosity hook, escalate through cause and effect, deliver a clear payoff, no generic introduction or subscribe filler. Every beat must depict one action physically possible in five seconds. Avoid invented facts and unsupported sensational claims. "+json.dumps(brief,ensure_ascii=False)
         for attempt in range(3):
             data=ask(prompt)
             try:
@@ -154,7 +154,6 @@ def motion_check(path):
         raise RuntimeError("Generated shot is effectively static")
 
 def render(scripts,timelines):
-    import documentary_v2 as doc
     import kaggle_motion
     from PIL import Image, ImageOps
     from captioning import save_srt, validate_srt
@@ -195,9 +194,9 @@ def render(scripts,timelines):
 
 def main():
     OUT.mkdir(exist_ok=True)
-    import documentary_v2 as doc
+    from shorts_gemini_reference import generate_json
     evidence=research()
-    data=scripts(evidence,doc.llm)
+    data=scripts(evidence,generate_json)
     timeline=voices(data)
     render(data,timeline)
     for lang in ("hi","en"):
@@ -219,7 +218,13 @@ if __name__=="__main__":
     if sys.argv[1:] in (["--research-only"],["--metadata-only"]):
         OUT.mkdir(exist_ok=True)
         research(metadata_only=sys.argv[1:]==["--metadata-only"])
+    elif sys.argv[1:]==["--script-only"]:
+        from shorts_gemini_reference import generate_json
+        evidence=json.loads((OUT/"reference_research.json").read_text(encoding="utf-8"))["evidence"]
+        if not evidence:
+            raise RuntimeError("Run reference research before script testing")
+        scripts(evidence,generate_json)
     elif not sys.argv[1:]:
         main()
     else:
-        raise SystemExit("Usage: shorts_bilingual.py [--research-only|--metadata-only]")
+        raise SystemExit("Usage: shorts_bilingual.py [--research-only|--metadata-only|--script-only]")

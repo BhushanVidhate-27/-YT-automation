@@ -43,6 +43,8 @@ jobs:
         run: python shorts_bilingual.py --metadata-only
       - name: Live Gemini video analysis for both reference channels
         run: python shorts_bilingual.py --research-only
+      - name: Gemini Hindi-first and English script smoke test
+        run: python shorts_bilingual.py --script-only
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -50,5 +52,8 @@ jobs:
           path: |
             short_output/reference_research.json
             short_output/reference_metadata.json
+            short_output/short_brief.json
+            short_output/script_hi.json
+            short_output/script_en.json
           if-no-files-found: warn
           retention-days: 7
