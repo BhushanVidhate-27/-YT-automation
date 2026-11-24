@@ -25,7 +25,7 @@ class StoryAndEditorQualityTests(unittest.TestCase):
         self.assertIn("PHASE_TWO_MARKER",prompt)
         self.assertIn("PHASE_THREE_MARKER",prompt)
         self.assertIn("chemical clues",prompt)
-        self.assertIn("four",prompt.lower())
+        self.assertIn('"current_act": 4',prompt)
         self.assertIn("causal",prompt.lower())
         self.assertIn("do not",prompt.lower())
 
