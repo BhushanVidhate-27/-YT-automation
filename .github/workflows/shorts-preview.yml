@@ -1,0 +1,53 @@
+name: Run me — Shorts
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: shorts-preview-production
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore Kokoro model weights
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/torch
+          key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Render researched portrait mechanism with timed narration
+        run: python shorts_pipeline.py
+      - name: Save preview in Google Drive (no auto-upload manifest)
+        run: |
+          python - <<'PY'
+          import os
+          from shorts_pipeline import deliver_preview
+          deliver_preview("short_output",os.environ["GITHUB_RUN_ID"])
+          PY
+      - name: Attach preview and visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shorts-preview
+          path: |
+            short_output/short_en.mp4
+            short_output/short_report.json
+            short_output/contact.jpg
+            short_output/captions.srt
+            short_output/ffmpeg.log
+          retention-days: 7

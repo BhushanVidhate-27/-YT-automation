@@ -1,0 +1,63 @@
+{
+  "id": "siphon-cup",
+  "title": "The cup that empties itself",
+  "renderer": "siphon_cup_v1",
+  "language": "en",
+  "sources": [
+    {
+      "title": "UC Santa Cruz Physics Demonstration Room — Pythagorean Cup",
+      "url": "https://ucscphysicsdemo.sites.ucsc.edu/physics-5b6b-demos/fluids-pressure-and-heat/pythagorean-cup/"
+    },
+    {
+      "title": "University of Texas at Austin — Pythagoras Cup",
+      "url": "https://lecturedemos.ph.utexas.edu/demo/294"
+    }
+  ],
+  "beats": [
+    {
+      "state": "hook",
+      "heading": "ONE DROP.\nALL GONE.",
+      "narration": "Fill this cup a little too far, and it empties itself."
+    },
+    {
+      "state": "normal",
+      "heading": "LOOKS\nNORMAL.",
+      "narration": "Below the hidden bend, it holds water like any other cup."
+    },
+    {
+      "state": "reveal",
+      "heading": "THE HIDDEN\nCHANNEL.",
+      "narration": "Inside is an upside-down U-shaped tube."
+    },
+    {
+      "state": "threshold",
+      "heading": "CROSS\nTHE LINE.",
+      "narration": "As you pour more, water rises over the bend."
+    },
+    {
+      "state": "prime",
+      "heading": "THE SIPHON\nSTARTS.",
+      "narration": "Water spills down the longer leg, forming a siphon."
+    },
+    {
+      "state": "drain",
+      "heading": "GRAVITY\nTAKES OVER.",
+      "narration": "Gravity keeps pulling water through the tube, even after you stop pouring."
+    },
+    {
+      "state": "break",
+      "heading": "AIR BREAKS\nTHE FLOW.",
+      "narration": "When air reaches the inlet, the continuous water column breaks."
+    },
+    {
+      "state": "compare",
+      "heading": "SAME CUP.\nONE DIFFERENCE.",
+      "narration": "Below the bend, water stays. Above it, water drains."
+    },
+    {
+      "state": "payoff",
+      "heading": "A TRAP MADE\nOF PHYSICS.",
+      "narration": "That's the trick of the Pythagorean cup: a self-starting siphon."
+    }
+  ]
+}
