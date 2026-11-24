@@ -126,3 +126,32 @@ without vendoring either repo's media or restricted content.
 
 **CI tests validate structure, prompts, sanitized enums and a small render
 smoke test; they are not a visual acceptance review of a ten-minute film.**
+
+## Audience study material + retention prompts (2026-11-24)
+
+The user supplied three screenshots with the eight audience-empathy
+questions and the Hook → Value → Solution → CTA framework, plus seven
+small Claude Video skill ZIPs. Six ZIP skill documents were unique.
+Their relevance and non-reuse decisions are recorded in
+`SKILL_MATERIAL_REVIEW.md`; no third-party services/assets have been
+installed or copied.
+
+`entertainment_audience.py` asks our existing model for **ten plausible
+ideas in each of eight dimensions** (80 hypotheses), validates them,
+and saves `output/audience_strategy.json` with
+`status=hypotheses_unverified`. This is speculative creative planning,
+**not actual survey results, YouTube comments, demographics or proof**.
+Bad model output is recorded and skipped rather than fabricating feedback.
+
+The actual `documentary_v2.script()` path now supplies a compact
+act-specific selection to `entertainment_script.py`. The writer uses:
+- **Hook:** visible intrigue and real stakes in the opening seconds
+- **Value:** discoveries, physical action, character reactions and payoff
+- **Resolution:** answer the episode's premise, not just repeat the hook
+- **Optional CTA:** at most one fitting action in act five, or none
+
+`entertainment_direction.py` also records hook/value/resolution per
+scene; this remains editorial metadata rather than a guarantee of video
+retention. The actual graphics/captions/sound still need visual review.
+These changes do not alter legacy documentary mode or the Drive
+READY-to-PRIVATE YouTube handoff.
