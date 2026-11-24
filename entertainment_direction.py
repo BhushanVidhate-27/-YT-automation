@@ -192,3 +192,30 @@ def plan_visuals(topic,scenes,ask,out_dir,style="auto",genre=""):
     (folder/"entertainment_style.json").write_text(
         json.dumps({"style":style_id,"profile":profile},indent=2),encoding="utf-8")
     return plan
+
+def plan_edit(visuals,out_dir):
+    """Declarative entertainment edit decisions; no historical-documentary editor.
+
+    The runtime expands these scenes into language-specific shots. Sound cues
+    remain planning metadata until an explicitly licensed audio path implements
+    them; we never claim unrendered SFX was added.
+    """
+    edits=[]
+    for i,visual in enumerate(visuals):
+        size=visual["shot_size"]
+        camera={"wide":"push_in","medium":"hold",
+                "close":"pull_out","detail":"pan_right"}.get(size,"hold")
+        edits.append({
+            "index":i,"shot_type":"illustration","camera":camera,
+            "transition":"cut","overlay_type":"none","overlay_text":"",
+            "character_action":visual["character_action"],
+            "world_motion":visual["world_motion"],
+            "sfx_cue":visual["sfx_cue"],
+            "caption_emphasis":visual["caption_emphasis"],
+            "prop":visual["prop"],"environment":visual["environment"],
+        })
+    folder=Path(out_dir)
+    folder.mkdir(parents=True,exist_ok=True)
+    (folder/"edit_decisions.json").write_text(
+        json.dumps(edits,indent=2,ensure_ascii=False),encoding="utf-8")
+    return edits
