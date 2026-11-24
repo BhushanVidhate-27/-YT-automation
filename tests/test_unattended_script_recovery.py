@@ -9,7 +9,7 @@ import documentary_v2 as documentary
 import script_narration as spoken
 
 
-def valid_250_words():
+def valid_260_words():
     sentences=[
         "Engineers mapped the water route across a wide plain before construction began.",
         "The channel passed through hills and valleys, so workers measured each change carefully.",
@@ -17,13 +17,13 @@ def valid_250_words():
         "Their work connected the surrounding settlements with a dependable water supply.",
         "A small change in slope could cause the flow to stop or damage the banks.",
     ]
-    return " ".join(sentences * 5)
+    return " ".join(sentences * 4)
 
 
 class OvernightScriptRecoveryTests(unittest.TestCase):
     def test_short_draft_is_regenerated_automatically(self):
         calls=[]
-        long_text=valid_250_words()
+        long_text=valid_260_words()
         def ask(prompt):
             calls.append(prompt)
             if "Revise section" in prompt:
@@ -45,7 +45,7 @@ class OvernightScriptRecoveryTests(unittest.TestCase):
                 raise ValueError("Invalid JSON from model")
             if len(calls)==2:
                 return {}
-            return {"narration":valid_250_words()}
+            return {"narration":valid_260_words()}
         text,report=spoken.build_section("Ancient canals",3,"prior",ask)
         self.assertGreaterEqual(len(text.split()),190)
         self.assertEqual(report["draft_attempts"],3)
@@ -74,14 +74,14 @@ class OvernightScriptRecoveryTests(unittest.TestCase):
         self.assertEqual(len(calls),4)
 
     def test_bad_opening_requires_regeneration_when_editor_cannot_fix(self):
-        draft="Welcome back. "+valid_250_words()
+        draft="Welcome back. "+valid_260_words()
         count={"draft":0,"edit":0}
         def ask(prompt):
             if "Revise section" in prompt:
                 count["edit"]+=1
                 return {"narration":draft}
             count["draft"]+=1
-            return {"narration":draft if count["draft"]==1 else valid_250_words()}
+            return {"narration":draft if count["draft"]==1 else valid_260_words()}
         text,report=spoken.build_section("Ancient history",1,"",ask)
         self.assertFalse(spoken.audit(text,opening=True)["generic_opening"])
         self.assertEqual(report["draft_attempts"],2)
@@ -91,7 +91,7 @@ class OvernightScriptRecoveryTests(unittest.TestCase):
         calls=[]
         def ask(prompt):
             calls.append(prompt)
-            return {"narration":valid_250_words()}
+            return {"narration":valid_260_words()}
         with tempfile.TemporaryDirectory() as td:
             output=Path(td)
             with patch.object(documentary,"OUT",output), \
