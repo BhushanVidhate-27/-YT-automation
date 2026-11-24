@@ -36,7 +36,7 @@ def voice_activity(path, *, sample_hz=12):
     return [max(0.0,min(1.0,(v-floor)/(ceiling-floor))) for v in activity]
 
 
-def draw_actor(frame, *, energy=0.0, action="talk", size=(360,540), prop=None):
+def draw_actor(frame, *, energy=0.0, action="talk", size=(360,540), prop=None, mouth_shape=None):
     """Distinct gestures, expressive eyes and speech-energy-driven mouth."""
     w,h=size
     image=Image.new("RGBA",size,(0,0,0,0))
@@ -59,8 +59,15 @@ def draw_actor(frame, *, energy=0.0, action="talk", size=(360,540), prop=None):
     d.line((122,93+bob,159,89+bob),fill=ink,width=5)
     d.line((199,89+bob,237,93+bob),fill=ink,width=5)
     # Measured amplitude produces a closed/resting mouth in silent passages.
-    if energy<0.08:
+    if energy<0.05 or mouth_shape in ("closed","rest"):
         d.arc((159,147+bob,200,177+bob),8,171,fill=ink,width=5)
+    elif mouth_shape=="wide":
+        d.ellipse((155,156+bob,207,176+bob),fill=ink)
+    elif mouth_shape=="round":
+        d.ellipse((170,148+bob,194,179+bob),fill=ink)
+    elif mouth_shape=="teeth":
+        d.rounded_rectangle((161,154+bob,201,170+bob),radius=4,fill=ink)
+        d.line((165,158+bob,197,158+bob),fill=(255,250,238,255),width=3)
     else:
         open_height=int(5+25*energy)
         d.ellipse((170,160-open_height//3+bob,193,160+open_height+bob),
@@ -132,7 +139,7 @@ def prop_for_shot(shot):
 
 
 def generate_performance(directory, energies, *, start_seconds, duration_seconds,
-                         action="talk", fps=12, prop=None):
+                         action="talk", fps=12, prop=None, mouth_shapes=None):
     """Render actual transparent PNG performance with audio-derived visemes."""
     folder=Path(directory)
     folder.mkdir(parents=True,exist_ok=True)
@@ -140,18 +147,19 @@ def generate_performance(directory, energies, *, start_seconds, duration_seconds
     for i in range(count):
         absolute_index=int((start_seconds+i/fps)*fps)
         energy=energies[min(absolute_index,len(energies)-1)] if energies else 0
-        draw_actor(i,energy=energy,action=action,prop=prop).save(folder/f"actor_{i:05d}.png")
+        shape=mouth_shapes[absolute_index] if mouth_shapes and absolute_index<len(mouth_shapes) else None
+        draw_actor(i,energy=energy,action=action,prop=prop,mouth_shape=shape).save(folder/f"actor_{i:05d}.png")
     return folder,count
 
 
 def composite(input_video,output_video,seconds,workdir,*,energies,
-              start_seconds=0.0,side="left",action="talk",fps=12,shot=None):
+              start_seconds=0.0,side="left",action="talk",fps=12,shot=None,mouth_shapes=None):
     """Overlay scene-timed speaking and gesturing character over the clip."""
     source=Path(input_video)
     dest=Path(output_video)
     folder,count=generate_performance(
         workdir,energies,start_seconds=start_seconds,
-        duration_seconds=seconds,action=action,fps=fps,prop=prop_for_shot(shot or {}))
+        duration_seconds=seconds,action=action,fps=fps,prop=prop_for_shot(shot or {}),mouth_shapes=mouth_shapes)
     import animated_environment
     env_folder,kind=animated_environment.generate(Path(workdir)/"environment",shot or {})
     info=subprocess.run([

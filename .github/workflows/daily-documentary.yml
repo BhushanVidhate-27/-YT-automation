@@ -132,6 +132,8 @@ jobs:
             output/animation_evidence.json
             output/performance_en.json
             output/performance_hi.json
+            output/speech_timing_en.json
+            output/speech_timing_hi.json
             output/packaging_en.json
             output/packaging_hi.json
             output/thumbnail_en_*.jpg

@@ -208,27 +208,55 @@ def audio(scenes,spoken_scenes=None):
         raise ValueError("TTS speed must be within 0.7-1.2")
     voice=None
     segments=[];durations=[]
+    capture=os.getenv("ENTERTAINMENT_MODE","false").lower()=="true"
+    if capture:
+        import speech_timing
+    word_events=[];viseme_events=[]
     for i,words in enumerate(spoken_scenes):
         file=WORK/("audio_%03d.wav"%i)
         key=audio_engine.fingerprint(words,"kokoro-0.9",voice_name,
                                       {"speed":speed,"sample_rate":24000})
-        if audio_engine.cached_audio(file,key):
+        timing_path=file.with_suffix(".timing.json")
+        if audio_engine.cached_audio(file,key) and (not capture or timing_path.exists()):
             samples,rate=sf.read(file,dtype="float32")
+            timing=json.loads(timing_path.read_text(encoding="utf-8")) if capture else {}
         else:
             if voice is None:
                 voice=KPipeline(lang_code="a")
-            chunks=[chunk for _,_,chunk in voice(words,voice=voice_name,speed=speed)]
+            chunks=[]
+            timing={"words":[],"visemes":[]}
+            elapsed=0.0
+            for result in voice(words,voice=voice_name,speed=speed):
+                _,_,chunk=result
+                chunks.append(chunk)
+                if capture:
+                    seconds=len(chunk)/24000
+                    events=speech_timing.kokoro_events(
+                        result,getattr(getattr(voice,"model",None),"vocab",{}),seconds)
+                    for field in ("words","visemes"):
+                        timing[field].extend(speech_timing.shift_events(
+                            events[field],elapsed,elapsed+seconds))
+                    elapsed+=seconds
             if not chunks:raise RuntimeError("Kokoro returned silence")
             samples=np.concatenate(chunks);rate=24000
             sf.write(file,samples,rate)
+            if capture:
+                timing_path.write_text(json.dumps(timing,ensure_ascii=False),encoding="utf-8")
             audio_engine.mark_cached(file,key,"kokoro-0.9",voice_name)
         if rate!=24000:raise RuntimeError("Unexpected Kokoro audio rate")
         pause=np.zeros(3600,dtype=np.float32)
         segments.extend([samples,pause])
+        if capture:
+            offset=sum(durations)
+            word_events.extend(speech_timing.shift_events(timing.get("words",[]),offset,offset+len(samples)/24000))
+            viseme_events.extend(speech_timing.shift_events(timing.get("visemes",[]),offset,offset+len(samples)/24000))
         durations.append((len(samples)+len(pause))/24000)
         print("English narration",i+1,"/",len(spoken_scenes),flush=True)
     target=OUT/"narration.wav"
     sf.write(target,np.concatenate(segments),24000)
+    if capture:
+        speech_timing.save(OUT/"speech_timing_en.json",word_events,viseme_events,
+                           "kokoro predicted durations",sum(durations))
     return target,durations
 
 def clip(src,i,seconds,language="en",edit=None):
@@ -282,10 +310,16 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
             "Historical Documentary",OUT/("hyperframes_"+language))
     clips=[]
     speech_energy=None
+    mouth_shapes=[]
     motion_metrics=[]
     if os.getenv("ENABLE_STICKMAN_PILOT","false").lower()=="true":
         import speech_actor
         speech_energy=speech_actor.voice_activity(voice_path)
+        timing_file=OUT/f"speech_timing_{language}.json"
+        if timing_file.exists():
+            import speech_timing
+            timing=json.loads(timing_file.read_text(encoding="utf-8"))
+            mouth_shapes=speech_timing.mouth_frames(timing.get("visemes",[]),sum(durations))
     motion = motion or {}
     selected = kaggle_motion.select_shots(edits, motion)
     for i,(pic,seconds) in enumerate(zip(images,durations)):
@@ -307,13 +341,14 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
             speech_actor.composite(
                 rendered,actor_clip,seconds,
                 WORK/(f"actor_frames_{language}_{i:03d}"),
-                energies=speech_energy,start_seconds=shot["start_seconds"],
+                energies=speech_energy,mouth_shapes=mouth_shapes,start_seconds=shot["start_seconds"],
                 side="right" if i%2 else "left",
                 action=speech_actor.action_for_shot(shot),shot=shot)
             rendered=actor_clip
             import performance_media
             metric=performance_media.rendered_motion(rendered)
             shot["decoded_motion"]=metric
+            shot["rigged_prop"]=speech_actor.prop_for_shot(shot)
             motion_metrics.append(metric)
         clips.append(rendered)
         print("Rendered",language,i+1,"/",len(images),flush=True)
@@ -443,7 +478,7 @@ def main():
         if entertainment:
             hi_groups=performance_media.phrase_plan(hindi_scenes)
             hi_flat=[part.replace("\n"," ") for group in hi_groups for part in group]
-            hindi_audio,hi_phrase_lengths=enh.hindi_audio_with_durations(hi_flat,WORK,OUT)
+            hindi_audio,hi_phrase_lengths=enh.hindi_audio_with_durations(hi_flat,WORK,OUT,capture_words=True)
             measured_caption_paths["hi"],hindi_lengths=performance_media.measured_captions(
                 hi_groups,hi_phrase_lengths,OUT/"captions_hi.srt")
         else:
@@ -536,7 +571,8 @@ def main():
             "phoneme_aligned_mouth":False,
             "environment_animation_verified":world_motion and bool(planned_shots),
             "scene_interactions_verified":False,
-            "procedural_prop_interactions":sum(bool(shot.get("prop")) for shot in planned_shots),
+            "procedural_prop_interactions":sum(bool(shot.get("rigged_prop")) for shot in planned_shots),
+            "english_predicted_visemes":len(json.loads((OUT/"speech_timing_en.json").read_text(encoding="utf-8")).get("visemes",[])) if (OUT/"speech_timing_en.json").exists() else 0,
             "decoded_motion_metrics_available":all("decoded_motion" in shot for shot in planned_shots),
             "all_scenes_have_independent_motion":False,
             "environment_effects":["rain","snow","embers","sparks","leaves","dust"],
