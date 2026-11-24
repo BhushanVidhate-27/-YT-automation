@@ -110,13 +110,30 @@ def image(prompt,i,topic="",narration="",fallback=False):
     if standards.STYLE_BLOCK not in prompt:
         prompt=standards.STYLE_BLOCK+" "+prompt
     dest=WORK/("image_%03d.jpg"%i)
-    if dest.exists() and dest.stat().st_size>1000:return dest
+    provenance=dest.with_suffix(".source.json")
+    provider=os.getenv("IMAGE_PROVIDER","cloudflare").lower()
+    fingerprint=hashlib.sha256((prompt+"\\0"+provider).encode("utf-8")).hexdigest()
+    if dest.exists() and dest.stat().st_size>1000 and provenance.exists():
+        try:
+            meta=json.loads(provenance.read_text(encoding="utf-8"))
+            if (meta.get("fingerprint")==fingerprint
+                    and meta.get("kind")=="generated_illustration"):
+                return dest
+        except (ValueError,OSError,TypeError):
+            pass
+    # A previous procedural card must NEVER be counted as a fresh AI image.
+    dest.unlink(missing_ok=True)
+    provenance.unlink(missing_ok=True)
     if fallback:
         return enh.local_fallback_card(topic,narration,i,dest)
     if os.getenv("IMAGE_PROVIDER","cloudflare").lower() in ("comfyui","hybrid"):
         import comfyui_optional
         try:
-            return comfyui_optional.generate_image(prompt,i,dest)
+            path=comfyui_optional.generate_image(prompt,i,dest)
+            provenance.write_text(json.dumps({
+                "kind":"generated_illustration","provider":"comfyui",
+                "fingerprint":fingerprint}),encoding="utf-8")
+            return path
         except (OSError,ValueError,RuntimeError,requests.RequestException,TimeoutError) as error:
             if os.getenv("IMAGE_PROVIDER","cloudflare").lower()=="comfyui":
                 raise
@@ -146,6 +163,9 @@ def image(prompt,i,topic="",narration="",fallback=False):
     with Image.open(io.BytesIO(binary)) as im:
         if min(im.size)<256:raise ValueError("Image too small")
         im.convert("RGB").save(dest,quality=91)
+    provenance.write_text(json.dumps({
+        "kind":"generated_illustration","provider":"cloudflare",
+        "fingerprint":fingerprint}),encoding="utf-8")
     return dest
 
 
