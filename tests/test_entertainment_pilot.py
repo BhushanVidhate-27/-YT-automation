@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from stickman_actor import draw_character, generate_frames, RIG_FRAMES
-from entertainment_discovery import original_episode_brief
+from entertainment_discovery import original_episode_brief, manual_discovery
 from entertainment_quality_gate import assess, verify
 
 
@@ -41,6 +41,18 @@ class StickmanEntertainmentTests(unittest.TestCase):
             self.assertFalse(result["passed"])
             self.assertTrue(result["trial_accepted"])
             self.assertFalse(result["quality_approved"])
+
+    def test_manual_trial_topic_skips_search_and_is_honestly_labeled(self):
+        import json
+        with tempfile.TemporaryDirectory() as td:
+            topic="A stickman is trapped inside a medieval clock tower"
+            self.assertEqual(manual_discovery(topic,td),topic)
+            payload=json.loads((Path(td)/"discovery.json").read_text())
+            self.assertEqual(payload["source"]["type"],"user_supplied_topic")
+            self.assertNotIn("video_id",payload["source"])
+            self.assertEqual(payload["research"]["topic"],topic)
+            with self.assertRaises(ValueError):
+                manual_discovery("short",td)
 
     def test_reference_transcript_not_reused_as_story(self):
         seen=[]
