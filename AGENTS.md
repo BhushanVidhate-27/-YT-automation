@@ -321,9 +321,19 @@ or running native video generation unless a test or its documented API proves it
   proof of rendered audio effects or animated typography. Character mouth
   animation is audio-amplitude-driven, not phoneme aligned. Background
   particles are not independently animated narrative props.
-- For trial uploads use the explicit manual `trial_upload` flag and the
-  existing same Drive-to-private-YouTube handoff; automatic scheduled
-  entertainment still uses the strict no-slideshow gate.
+- **One-click manual entertainment trial:** the daily workflow has no
+  dispatch inputs. It discovers an unused 1M+ video reference, inspects
+  actual YouTube duration metadata and uses `entertainment_autopilot.py`
+  to select a bounded 510–630-second target, target words/scene count,
+  genre-matched style, a stable 720p FFmpeg render, and English/Hindi
+  burned-in phrase-timed captions. Ref metadata guides planning, not
+  copying. Keep the output `entertainment_autopilot.json` for audit.
+- When a manually triggered run produces complete READY artifacts,
+  the separate `drive-to-youtube.yml` automatically uploads **only
+  the new production** (scoped by `ONLY_PRODUCTION_ID`) as PRIVATE.
+  Never auto-publish Public or Unlisted; never flush older pending
+  episodes due to a single new trial. Scheduled entertainment retains
+  the strict no-slideshow gate and existing opt-in behavior.
 - Inspiration / license boundary: kaomei/stickman-video-director is MIT;
   mattypark/Motion-graphics-skill README states all rights reserved and no
   top-level reuse license is present. No code, scripts, full prompt text,
