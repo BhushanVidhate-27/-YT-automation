@@ -350,9 +350,18 @@ def main():
         zernio = ZernioUploader()
     youtube=youtube_client() if live else None
     known=existing_uploads(youtube) if live else {}
+    only_id=os.getenv("ONLY_PRODUCTION_ID","").strip()
+    if only_id and not re.fullmatch(r"[A-Za-z0-9_-]{1,120}",only_id):
+        raise ValueError("Invalid ONLY_PRODUCTION_ID")
     all_results=[]
+    found=0
     for folder,item,manifest in pending_manifests(service,root):
+        if only_id and manifest.get("production_id")!=only_id:
+            continue
+        found+=1
         all_results.append(process(service,youtube,folder,item,manifest,live,known,zernio))
+    if only_id and not found:
+        raise RuntimeError("Completed production missing Drive READY manifest: "+only_id)
     print(json.dumps(all_results,indent=2))
 
 
