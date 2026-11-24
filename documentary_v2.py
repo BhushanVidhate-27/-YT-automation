@@ -293,7 +293,7 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
                 WORK/(f"actor_frames_{language}_{i:03d}"),
                 energies=speech_energy,start_seconds=shot["start_seconds"],
                 side="right" if i%2 else "left",
-                action=speech_actor.action_for_shot(shot))
+                action=speech_actor.action_for_shot(shot),shot=shot)
             rendered=actor_clip
         clips.append(rendered)
         print("Rendered",language,i+1,"/",len(images),flush=True)
