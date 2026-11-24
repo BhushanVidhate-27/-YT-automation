@@ -73,6 +73,16 @@ def director_prompt(topic,scenes,style_id,start=0):
         "Across adjacent shots: one clear action and focal point per beat; "
         "maintain screen direction, set geography, actor identity and prop continuity. "
         "Cold open: unusual visible situation and a physical consequence inside 3 seconds. "
+        "Use HOOK (the odd opening event), VALUE (each scene moves the plot "
+        "or resolves a real viewer curiosity), RESOLUTION (demonstrate a "
+        "visible payoff), and at most one optional story-matched CTA at the "
+        "end (not a forced product sales funnel). No vague 'watch till the "
+        "end' promises. Each reveal must earn attention through action. "
+        "If text emphasis helps, use only one concise 2-5 word phrase "
+        "with high contrast, but keep it as declarative metadata because "
+        "the current renderer does not animate kinetic titles. "
+        "Use animation showpieces sparingly; unnecessary 3D, high-frequency "
+        "effects, and repeated stickers distract from this simple 2D series. "
         "A physical action needs setup, contact or credible interaction, and consequence. "
         "Do not count camera drift, a blinking eye, moving particles, or subtitle churn "
         "as the primary action. Lead attention with action, then reveal readable information. "
@@ -185,6 +195,9 @@ def plan_visuals(topic,scenes,ask,out_dir,style="auto",genre=""):
                 "world_motion":world,"sfx_cue":sfx,
                 "caption_emphasis":caption,"prop":prop,
                 "environment":environment,
+                "story_function":("hook" if i==0 else
+                                  "resolution" if i==len(scenes)-1 else
+                                  "value"),
             })
     standards.validate_storyboard(plan,len(scenes))
     dest.write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf-8")
@@ -213,6 +226,7 @@ def plan_edit(visuals,out_dir):
             "sfx_cue":visual["sfx_cue"],
             "caption_emphasis":visual["caption_emphasis"],
             "prop":visual["prop"],"environment":visual["environment"],
+            "story_function":visual.get("story_function","value"),
         })
     folder=Path(out_dir)
     folder.mkdir(parents=True,exist_ok=True)
