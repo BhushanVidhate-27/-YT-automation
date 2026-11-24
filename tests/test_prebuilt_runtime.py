@@ -26,6 +26,9 @@ class PrebuiltVideoRuntimeTests(unittest.TestCase):
             text=Path(".github/workflows",name).read_text()
             self.assertIn("ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1",text)
             self.assertIn("packages: read",text)
+            self.assertIn("Wait for prebuilt runtime image",text)
+            self.assertIn("docker pull ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1",text)
+            self.assertIn("needs: runtime-ready",text)
             self.assertNotIn("sudo apt-get",text)
             self.assertNotIn("setup-node@v4",text)
             # Provider-check job may still install just requests; the

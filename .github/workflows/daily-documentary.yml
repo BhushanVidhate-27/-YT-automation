@@ -10,7 +10,26 @@ concurrency:
   group: daily-documentary-production
   cancel-in-progress: false
 jobs:
+  runtime-ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Authenticate to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Wait for prebuilt runtime image
+        run: |
+          for attempt in $(seq 1 30); do
+            if docker pull ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1; then
+              echo "Prebuilt runtime image is available"
+              exit 0
+            fi
+            echo "Runtime image not published yet (attempt ${attempt}/30); retrying..."
+            sleep 20
+          done
+          echo "::error::Prebuilt runtime image was not available after 10 minutes"
+          exit 1
   produce:
+    needs: runtime-ready
     if: ${{ github.event_name == 'workflow_dispatch' || vars.ENABLE_DAILY_PRODUCTION == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
