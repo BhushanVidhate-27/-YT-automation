@@ -22,7 +22,7 @@ class RealRenderSmokeTests(unittest.TestCase):
             ],check=True,timeout=40)
             composite(background,output,1,root/"frames",
                       energies=[0.8,0.2,0.0,0.9]*3,
-                      action="point",shot={"single_action":"I pull the lever","interaction":"pull_lever"},
+                      action="point",shot={"single_action":"I pull the lever","interaction":"pull_lever","animated_stage":True,"stage_set":"interior"},
                       start_seconds=0,side="left")
             info=subprocess.run([
                 "ffprobe","-v","error","-show_entries",

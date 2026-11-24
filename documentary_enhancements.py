@@ -344,7 +344,8 @@ def hindi_audio_with_durations(scenes,work_dir,out_dir,capture_words=False):
             rows=json.loads(file.with_suffix(".timing.json").read_text(encoding="utf-8"))
             words.extend(speech_timing.shift_events(rows,offset,offset+seconds,scale))
             offset+=seconds
-        speech_timing.save(out_dir/"speech_timing_hi.json",words,[],"edge TTS word boundaries",actual)
+        speech_timing.save(out_dir/"speech_timing_hi.json",words,speech_timing.hindi_visemes(words),
+                           "edge TTS word boundaries + eSpeak Hindi predicted phonemes",actual)
     return target,durations
 
 

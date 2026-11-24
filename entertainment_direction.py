@@ -12,6 +12,7 @@ from pathlib import Path
 
 import production_standards as standards
 from scene_rig import KINDS
+from animated_stage import SETS
 
 STYLE_PROFILES={
     "minimal-ink":{
@@ -101,6 +102,10 @@ def director_prompt(topic,scenes,style_id,start=0):
         "Allowed character_action values: "+", ".join(ACTIONS)+". "
         "Allowed world_motion values: "+", ".join(WORLD_MOTIONS)+". "
         "Allowed sfx_cue values: "+", ".join(SFX)+". "
+        "Add a stage_set field chosen from "+", ".join(SETS)+". "
+        "Plan around the stage vocabulary; preserve a location across adjacent beats. "
+        "Specify a tangible moving object, its start state, action and end state. "
+        "Motion instructions describe movement rather than restating the visual style. "
         "Add an interaction field: "+", ".join(KINDS)+". Select a physical rig ONLY "
         "if the narration explicitly supports that action. Otherwise use none. "
         "For a physical rig, leave its prop out of the static illustration because "
@@ -138,7 +143,7 @@ def plan_visuals(topic,scenes,ask,out_dir,style="auto",genre=""):
     dest=folder/"entertainment_visual_plan.json"
     stamp=folder/"entertainment_visual_plan.inputs.sha256"
     profile=STYLE_PROFILES[style_id]
-    inputs=[topic,scenes,style_id,standards.ENTERTAINMENT_STYLE_BLOCK,"physical-rig-v1"]
+    inputs=[topic,scenes,style_id,standards.ENTERTAINMENT_STYLE_BLOCK,"physical-rig-v2"]
     digest=hashlib.sha256(json.dumps(inputs,ensure_ascii=False).encode("utf-8")).hexdigest()
     if dest.exists() and stamp.exists() and stamp.read_text().strip()==digest:
         try:
@@ -178,6 +183,7 @@ def plan_visuals(topic,scenes,ask,out_dir,style="auto",genre=""):
             world=_enum(item.get("world_motion"),WORLD_MOTIONS,"dust")
             sfx=_enum(item.get("sfx_cue"),SFX,"none")
             interaction=_enum(item.get("interaction"),KINDS,"none")
+            stage_set=_enum(item.get("stage_set"),SETS,"")
             caption=_safe_text(item.get("caption_emphasis"),48)
             caption=" ".join(caption.split()[:5])
             image_hint=_safe_text(item.get("prompt"),550)
@@ -201,7 +207,7 @@ def plan_visuals(topic,scenes,ask,out_dir,style="auto",genre=""):
                 "image_prompt":image_prompt,
                 "entertainment_style":style_id,
                 "character_action":actor,
-                "world_motion":world,"sfx_cue":sfx,"interaction":interaction,
+                "world_motion":world,"sfx_cue":sfx,"interaction":interaction,"stage_set":stage_set,
                 "caption_emphasis":caption,"prop":prop,
                 "environment":environment,
                 "story_function":("hook" if i==0 else
@@ -235,7 +241,7 @@ def plan_edit(visuals,out_dir):
             "sfx_cue":visual["sfx_cue"],
             "caption_emphasis":visual["caption_emphasis"],
             "prop":visual["prop"],"environment":visual["environment"],
-            "interaction":visual.get("interaction","none"),"narration":visual.get("narration",""),
+            "interaction":visual.get("interaction","none"),"stage_set":visual.get("stage_set",""),"narration":visual.get("narration",""),
             "story_function":visual.get("story_function","value"),
         })
     folder=Path(out_dir)

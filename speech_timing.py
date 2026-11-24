@@ -1,15 +1,18 @@
 """Provider timing metadata and predicted visemes; never forced acoustic alignment."""
 import json
 import math
+import subprocess
+import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 
 def viseme(symbol):
     if symbol in "bmpʙ":
         return "closed"
-    if symbol in "ouɔʊɒw":
+    if symbol in "ouɔʊɒwʋ":
         return "round"
-    if symbol in "fv":
+    if symbol in "fvɸβ":
         return "teeth"
     if symbol in "aeiɑæʌɛɜɪəɐ":
         return "wide"
@@ -89,3 +92,39 @@ def mouth_frames(events,seconds,fps=12):
         for i in range(lo,hi):
             frames[i]=row["shape"]
     return frames
+
+@lru_cache(maxsize=4096)
+def hindi_phones(word):
+    """Use installed Hindi eSpeak G2P; not an acoustic aligner."""
+    try:
+        result=subprocess.run(["espeak-ng","-q","-v","hi","--ipa"],input=word,
+            text=True,capture_output=True,check=True,timeout=5)
+    except (OSError,subprocess.SubprocessError):
+        return ()
+    phones=[]
+    for char in result.stdout:
+        if char in "ˈˌːʰʱ͡" or unicodedata.combining(char) or char.isspace():
+            continue
+        if unicodedata.category(char).startswith("L"):
+            phones.append(char)
+    return tuple(phones)
+
+
+def hindi_visemes(words, phonemize=hindi_phones):
+    """Predict intra-word phoneme positions bounded by actual TTS word events."""
+    result=[]
+    for row in words:
+        phones=phonemize(row["text"])
+        if not phones:
+            continue
+        start,end=float(row["start"]),float(row["end"])
+        if not 0<=start<end:
+            continue
+        weights=[1.5 if char in "aeiouɑæʌɛɜɪəɐɔʊɒ" else 1.0 for char in phones]
+        total=sum(weights)
+        cursor=start
+        for i,(char,weight) in enumerate(zip(phones,weights)):
+            stop=end if i==len(phones)-1 else cursor+(end-start)*weight/total
+            result.append({"start":round(cursor,4),"end":round(stop,4),"shape":viseme(char)})
+            cursor=stop
+    return result

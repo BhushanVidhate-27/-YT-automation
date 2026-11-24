@@ -86,6 +86,11 @@ def generate(directory,shot,size=(640,360),duration=None,fps=12):
         old.unlink()
     for p in range(count):
         image=frame(kind,p%FRAMES,size,seed)
+        if shot.get("animated_stage"):
+            import animated_stage
+            base=animated_stage.frame(shot,float(shot.get("start_seconds",0))+p/fps,size)
+            base.alpha_composite(image)
+            image=base
         scene_rig.draw_prop(image,rig,scene_rig.progress(p,count,shot.get("beat",0)))
         scene_rig.draw_emphasis(image,emphasis,p,fps)
         image.save(folder/f"env_{p:03d}.png")

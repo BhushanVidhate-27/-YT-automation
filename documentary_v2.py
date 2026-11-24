@@ -339,6 +339,11 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
             import speech_actor
             actor_clip=WORK/(f"actor_{language}_{i:03d}.mp4")
             shot["language"]=language
+            shot["animated_stage"]=os.getenv("ENTERTAINMENT_MODE","false").lower()=="true"
+            if shot["animated_stage"]:
+                import animated_stage
+                shot["stage_set"]=animated_stage.choose_set(shot)
+                shot["stage_motion_verified"]=animated_stage.verified(shot)
             # Audio energy drives mouth; scene action drives limb gestures.
             # Phoneme-level alignment and independent background animation remain unverified.
             speech_actor.composite(
@@ -583,10 +588,12 @@ def main():
             "rendered_caption_emphasis_shots":sum(bool(shot.get("rendered_emphasis")) for shot in planned_shots),
             "decoded_motion_metrics_available":all("decoded_motion" in shot for shot in planned_shots),
             "all_scenes_have_independent_motion":False,
+            "all_english_shots_use_animated_stage":bool(planned_shots) and all(
+                shot.get("animated_stage") and shot.get("stage_motion_verified") for shot in planned_shots),
             "environment_effects":["rain","snow","embers","sparks","leaves","dust"],
             "actor_actions":distinct_actions,
             "shots_checked":len(planned_shots),
-            "note":"Animated effects are not full independently animated environments; scene prop interactions and no-slideshow production remain unverified."
+            "note":"Procedural animated sets replace background stills in entertainment shots. Scene specificity and full film quality remain unreviewed; strict gate stays closed."
         }
         (OUT/"animation_evidence.json").write_text(
             json.dumps(evidence,indent=2),encoding="utf-8")
