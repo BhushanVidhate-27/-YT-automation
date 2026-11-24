@@ -125,10 +125,17 @@ def composite(input_video,output_video,seconds,workdir,*,energies,
         duration_seconds=seconds,action=action,fps=fps)
     import animated_environment
     env_folder,kind=animated_environment.generate(Path(workdir)/"environment",shot or {})
+    info=subprocess.run([
+        "ffprobe","-v","error","-select_streams","v:0",
+        "-show_entries","stream=width,height","-of","json",str(source)
+    ],capture_output=True,text=True,check=True)
+    import json
+    video_info=json.loads(info.stdout)["streams"][0]
+    width,height=int(video_info["width"]),int(video_info["height"])
     x="W-w-28" if side=="right" else "28"
     filters=(
         "[1:v]format=rgba,scale=iw*0.40:ih*0.40[actor];"
-        "[2:v]format=rgba,scale=iw*2:ih*2[environment];"
+        f"[2:v]format=rgba,scale={width}:{height}[environment];"
         "[0:v][environment]overlay=0:0:shortest=1[world];"
         f"[world][actor]overlay=x={x}:y=H-h-10:shortest=1:"
         "format=auto,format=yuv420p[out]"
