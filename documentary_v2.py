@@ -331,19 +331,20 @@ def main():
         scenes,OUT/"narration_plan_en.json",lang="en")
     english_spoken=[row["spoken_text"] for row in english_manifest]
     english_audio,english_lengths=audio(scenes,spoken_scenes=english_spoken)
-    hindi_scenes=enh.translate_scenes(scenes,llm,OUT)
-    spoken_script.narration_manifest(
-        hindi_scenes,OUT/"narration_plan_hi.json",lang="hi")
-    hindi_audio,hindi_lengths=enh.hindi_audio_with_durations(hindi_scenes,WORK,OUT)
     if short_preview:
         english_audio, english_lengths = one_minute_voice(english_audio, english_lengths)
-        hindi_audio, hindi_lengths = one_minute_voice(hindi_audio, hindi_lengths)
-    caption_files={
-        "en":captioning.save_srt(scenes,english_lengths,OUT/"captions_en.srt"),
-        "hi":captioning.save_srt(hindi_scenes,hindi_lengths,OUT/"captions_hi.srt"),
+    tracks = {"en": (scenes, english_audio, english_lengths)}
+    if not short_preview:
+        hindi_scenes = enh.translate_scenes(scenes, llm, OUT)
+        spoken_script.narration_manifest(hindi_scenes, OUT / "narration_plan_hi.json", lang="hi")
+        hindi_audio, hindi_lengths = enh.hindi_audio_with_durations(hindi_scenes, WORK, OUT)
+        tracks["hi"] = (hindi_scenes, hindi_audio, hindi_lengths)
+    caption_files = {
+        lang: captioning.save_srt(lines, lengths, OUT / f"captions_{lang}.srt")
+        for lang, (lines, _, lengths) in tracks.items()
     }
     caption_qa={
-        lang:captioning.validate_srt(path,sum(english_lengths if lang=="en" else hindi_lengths))
+        lang:captioning.validate_srt(path,sum(tracks[lang][2]))
         for lang,path in caption_files.items()
     }
     generated_scenes=set()
@@ -379,38 +380,35 @@ def main():
     if (os.getenv("ENABLE_KAGGLE_MOTION") == "true"
             and os.getenv("VIDEO_RENDERER", "ffmpeg").lower() == "ffmpeg"):
         eligible = []
-        for lengths in (english_lengths, hindi_lengths):
+        for _, _, lengths in tracks.values():
             _, _, shots = shot_density.expand_shots(images, lengths, edits)
             eligible.append(kaggle_motion.select_shots(shots, generated_scenes))
-        scenes_for_motion = kaggle_motion.spread_scenes(eligible[0].keys() & eligible[1].keys())
+        scenes_for_motion = kaggle_motion.spread_scenes(set.intersection(*(set(selection) for selection in eligible)))
         motion = kaggle_motion.generate(images, plan, scenes_for_motion, WORK / "kaggle-motion")
-    english_video=render_language(images,english_lengths,english_audio,"en",edits,motion)
-    hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits,motion)
+    videos = {lang: render_language(images, lengths, voice, lang, edits, motion)
+              for lang, (_, voice, lengths) in tracks.items()}
     motion_shots = {
         lang: sum("motion_model" in shot for shot in
                   json.loads((OUT / f"shot_plan_{lang}.json").read_text())["shots"])
-        for lang in ("en", "hi")
+        for lang in tracks
     }
-    # Master the final voice/audio mix after the editor and before QC.
-    audio_master_report={
-        "english":audio_engine.master(english_video),
-        "hindi":audio_engine.master(hindi_video)
-    }
-    (OUT/"audio_master_report.json").write_text(
-        json.dumps(audio_master_report,ensure_ascii=False,indent=2),
-        encoding="utf-8")
-    burned=os.getenv("BURN_SUBTITLES","false").lower()=="true"
+    language_names = {"en": "english", "hi": "hindi"}
+    audio_master_report = {language_names[lang]: audio_engine.master(video)
+                           for lang, video in videos.items()}
+    (OUT / "audio_master_report.json").write_text(
+        json.dumps(audio_master_report, ensure_ascii=False, indent=2), encoding="utf-8")
+    burned = os.getenv("BURN_SUBTITLES", "false").lower() == "true"
     if burned:
-        captioning.burn_into_video(english_video,caption_files["en"])
-        captioning.burn_into_video(hindi_video,caption_files["hi"])
-    qa_en=standards.validate_video(english_video,sum(english_lengths),cfg,
-                                   require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
-    qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg,
-                                   require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
-    packaging=youtube_package.create_pack(
-        topic,images,english_lengths,hindi_lengths,OUT,credits=source_credits,
-        opening={"en": scenes[0], "hi": hindi_scenes[0]})
-    quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
+        for lang, video in videos.items():
+            captioning.burn_into_video(video, caption_files[lang])
+    qa = {language_names[lang]: standards.validate_video(
+        video, sum(tracks[lang][2]), cfg,
+        require_mastered=os.getenv("AUDIO_MASTERING", "true").lower() != "false")
+        for lang, video in videos.items()}
+    packaging = youtube_package.create_pack(
+        topic, images, english_lengths, tracks["hi"][2] if "hi" in tracks else None,
+        OUT, credits=source_credits, opening={lang: track[0][0] for lang, track in tracks.items()})
+    quality={"policy":cfg,**qa,
              "youtube_packaging":{"status":"generated_unreviewed",
                                   "languages":list(packaging),
                                   "thumbnail_candidates_each":3},
@@ -422,16 +420,18 @@ def main():
              "i2v_shots":motion_shots}
     (OUT/"quality_report.json").write_text(json.dumps(quality,ensure_ascii=False,indent=2))
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
-            "hindi_audio_seconds":round(sum(hindi_lengths),1),"local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",
-            "video_en":english_video.name,"video_hi":hindi_video.name,
+            "local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",
             "stock_or_archive_images":len(source_credits),"target_max_shot_seconds":cfg["max_shot_seconds"],
             "target_shots_per_minute":cfg["target_shots_per_minute"],
             "quality_report":"quality_report.json",
             "editorial_status":"UNREVIEWED","image_status":"artistic reconstructions",
             "hindi_alignment":"estimated proportional timing (not forced alignment)",
             "hindi_tts":"online Edge TTS unofficial service; may fail or change"}
+    for lang, video in videos.items():
+        report[f"video_{lang}"] = video.name
+        report[f"{language_names[lang]}_audio_seconds"] = round(sum(tracks[lang][2]), 1)
     (OUT/"render_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
-    print("PREVIEWS READY",english_video,hindi_video,flush=True)
+    print("PREVIEWS READY", *videos.values(), flush=True)
 
 
 if __name__=="__main__":main()

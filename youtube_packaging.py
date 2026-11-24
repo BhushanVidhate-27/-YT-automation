@@ -202,6 +202,8 @@ def create_pack(topic,images,english_durations,hindi_durations,out,credits=None,
     out=Path(out)
     packages={}
     for lang,durations in [("en",english_durations),("hi",hindi_durations)]:
+        if durations is None:
+            continue
         chapters=chapters_from_durations(durations)
         payload=safe_metadata(topic,lang,chapters,"YT-AUTO-EPISODE:PRODUCTION_ID:"+lang,credits,
                               (opening or {}).get(lang))
