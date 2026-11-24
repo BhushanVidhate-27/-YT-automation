@@ -68,3 +68,25 @@ then falls back to stills if the job or downloaded clips are unusable. Check
 `quality_report.json` for the number of motion shots used in each language. Motion clips are spread across
 the episode with at least one intervening shot. The same source clip can be used
 in both versions, with cuts timed to each language.
+
+## Optional Zernio private YouTube delivery
+
+Connect your YouTube channel in Zernio by choosing its owner or Brand Account
+in the Google consent flow. Copy the connected YouTube account ID from Zernio
+and create a Zernio API key. Store the key in the GitHub Actions secret
+`ZERNIO_API_KEY` and set the repository variables `YOUTUBE_UPLOAD_PROVIDER=zernio`
+and `ZERNIO_YOUTUBE_ACCOUNT_ID=<connected account ID>`. Keep the existing
+YouTube OAuth credentials for duplicate detection, privacy checks, and
+any configured caption and playlist steps. They must access the same channel.
+
+The uploader stays in dry-run mode until private upload is explicitly enabled.
+Zernio's storage supplies fetchable media URLs, so the MP4 and thumbnail leave
+Drive before delivery. The YouTube video itself is submitted as private.
+Zernio's API key does not replace channel authorization. Zernio supports up to
+5 GB per presigned media upload, and channels must be verified for videos
+longer than 15 minutes.
+
+If a post is pending, retry with the same provider and account. The next run
+checks its stored post ID. If submission was interrupted before a post ID was
+saved, it reuses the same idempotency key within its retry window. An expired
+ambiguous submission needs reconciliation in Zernio or YouTube Studio.

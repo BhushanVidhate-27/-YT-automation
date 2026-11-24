@@ -10,6 +10,7 @@ import tempfile
 import time
 import random
 from pathlib import Path
+from uuid import uuid4
 
 from google.oauth2.credentials import Credentials
 from googleapiclient.errors import HttpError
@@ -134,23 +135,69 @@ def read_packaging(service,expected,lang,production_id):
     return value
 
 
+def download_thumbnail(service, expected, lang, folder):
+    name = f"thumbnail_{lang}_1.jpg"
+    item = expected.get(name)
+    if not item:
+        return None
+    path = folder / name
+    download_media(service, item["drive_id"], path)
+    if path.stat().st_size != int(item["size"]) or path.stat().st_size > 2_000_000:
+        raise ValueError("Thumbnail missing or exceeds size limit")
+    from PIL import Image
+    with Image.open(path) as image:
+        if image.format != "JPEG" or image.size != (1920, 1080):
+            raise ValueError("Unexpected thumbnail format or size")
+        image.verify()
+    return path
+
+
 def upload_thumbnail(youtube,service,expected,lang,video_id):
-    name="thumbnail_"+lang+"_1.jpg"
-    item=expected.get(name)
-    if not item:return False
     with tempfile.TemporaryDirectory() as td:
-        path=Path(td)/name
-        download_media(service,item["drive_id"],path)
-        if path.stat().st_size!=int(item["size"]) or path.stat().st_size>2_000_000:
-            raise ValueError("Thumbnail missing or exceeds size limit")
-        from PIL import Image
-        with Image.open(path) as image:
-            if image.size!=(1920,1080):
-                raise ValueError("Unexpected thumbnail size")
-            image.verify()
+        path = download_thumbnail(service, expected, lang, Path(td))
+        if path is None:
+            return False
         youtube.thumbnails().set(videoId=video_id,
             media_body=MediaFileUpload(str(path),mimetype="image/jpeg")).execute()
     return True
+
+
+def upload_via_zernio(zernio, service, expected, lang, movie, title, desc, pack,
+                     manifest, manifest_id):
+    pending = manifest.setdefault("zernio_pending", {})
+    attempt = pending.get(lang)
+    if attempt and attempt["account"] != zernio.account:
+        raise RuntimeError("Zernio account changed during an incomplete upload")
+    if attempt and attempt.get("post_id"):
+        post = zernio.get_post(attempt["post_id"])
+    else:
+        if attempt and time.time() - attempt["created"] >= 23 * 3600:
+            raise RuntimeError("Zernio retry window expired; reconcile the upload before retrying")
+        if attempt is None:
+            thumbnail = download_thumbnail(service, expected, lang, movie.parent) if pack else None
+            if pack and thumbnail is None:
+                raise RuntimeError("Packaged thumbnail is missing")
+            thumbnail_url = zernio.upload_media(thumbnail, "image/jpeg") if thumbnail else None
+            video_url = zernio.upload_media(movie, "video/mp4")
+            attempt = pending[lang] = {
+                "account": zernio.account, "key": str(uuid4()), "created": time.time(),
+                "video_url": video_url, "thumbnail_url": thumbnail_url,
+            }
+            manifest["status"] = "PARTIAL"
+            update_manifest(service, manifest_id, manifest)
+        post = zernio.submit(attempt["video_url"], attempt["thumbnail_url"], title, desc,
+                             pack.get("tags", []) if pack else [], attempt["key"])
+        post_id = post.get("_id")
+        if post_id:
+            attempt["post_id"] = post_id
+            # The payload is no longer needed once the provider has a post ID.
+            attempt.pop("video_url", None)
+            attempt.pop("thumbnail_url", None)
+            update_manifest(service, manifest_id, manifest)
+    video_id = zernio.youtube_id(post)
+    if not video_id:
+        raise RuntimeError("Zernio has not confirmed a YouTube video ID; the next run will reconcile")
+    return video_id
 
 
 def upload_caption(youtube,service,expected,lang,video_id):
@@ -197,7 +244,7 @@ def add_to_playlist(youtube,video_id,playlist_id):
         ).execute()
 
 
-def process(service,youtube,folder,manifest_item,manifest,live=False,known=None):
+def process(service,youtube,folder,manifest_item,manifest,live=False,known=None,zernio=None):
     production_id=manifest["production_id"]
     if not re.fullmatch(r"[A-Za-z0-9_-]+",production_id):
         raise ValueError("Invalid production id")
@@ -222,24 +269,39 @@ def process(service,youtube,folder,manifest_item,manifest,live=False,known=None)
             raise ValueError("Malformed YouTube upload checkpoint")
         pack=read_packaging(service,expected,lang,production_id)
         marker="YT-AUTO-EPISODE:"+production_id+":"+lang
+        via_zernio = False
         if entry:
             video_id=entry["id"]
         elif marker in (known or {}):
             video_id=known[marker]
         else:
+            pending = manifest.get("zernio_pending", {}).get(lang)
+            if pending and zernio is None:
+                raise RuntimeError("Episode has an unfinished Zernio upload; resume with Zernio")
             with tempfile.TemporaryDirectory() as temp:
                 movie=Path(temp)/("documentary_"+lang+".mp4")
-                download_media(service,expected[movie.name]["drive_id"],movie)
-                if movie.stat().st_size!=int(expected[movie.name]["size"]):
-                    raise RuntimeError("Incomplete Drive download")
+                if not pending:
+                    download_media(service,expected[movie.name]["drive_id"],movie)
+                    if movie.stat().st_size!=int(expected[movie.name]["size"]):
+                        raise RuntimeError("Incomplete Drive download")
                 topic=manifest.get("source",{}).get("research",{}).get("topic","Historical documentary")
                 title=(pack["title"] if pack else topic+
                        (" | Hindi Documentary" if lang=="hi" else " | History Documentary"))
                 desc=(pack["description"] if pack else
                       "Original history overview; artistic reconstruction, review before publishing.\n\n"+marker)
-                video_id=upload_private(youtube,movie,title,desc,metadata=pack)
+                if zernio:
+                    video_id = upload_via_zernio(zernio, service, expected, lang, movie, title,
+                                                 desc, pack, manifest, manifest_item["id"])
+                    via_zernio = True
+                else:
+                    video_id=upload_private(youtube,movie,title,desc,metadata=pack)
         if not entry:
             entry=youtube_map[lang]={"id":video_id,"privacy":"private"}
+            if via_zernio:
+                entry["provider"] = "zernio"
+                if pack:
+                    entry["thumbnail_set"] = True
+            manifest.get("zernio_pending", {}).pop(lang, None)
             manifest["status"]="PARTIAL"
             update_manifest(service,manifest_item["id"],manifest)
             print("Uploaded PRIVATE",lang,video_id,flush=True)
@@ -279,11 +341,18 @@ def main():
     service=drive_client()
     root=os.environ["GOOGLE_DRIVE_FOLDER_ID"]
     live=os.environ.get("ENABLE_PRIVATE_UPLOAD","false").lower()=="true"
+    provider = os.getenv("YOUTUBE_UPLOAD_PROVIDER", "direct").strip().lower()
+    if provider not in {"direct", "zernio"}:
+        raise ValueError("YOUTUBE_UPLOAD_PROVIDER must be direct or zernio")
+    zernio = None
+    if live and provider == "zernio":
+        from zernio_uploader import ZernioUploader
+        zernio = ZernioUploader()
     youtube=youtube_client() if live else None
     known=existing_uploads(youtube) if live else {}
     all_results=[]
     for folder,item,manifest in pending_manifests(service,root):
-        all_results.append(process(service,youtube,folder,item,manifest,live,known))
+        all_results.append(process(service,youtube,folder,item,manifest,live,known,zernio))
     print(json.dumps(all_results,indent=2))
 
 
