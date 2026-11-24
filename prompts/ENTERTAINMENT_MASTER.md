@@ -7,6 +7,32 @@ The following is a reusable human-readable directing brief, not an extra
 unvalidated API call. An AI agent may adapt this document while preserving
 the strict declarative JSON response contracts.
 
+## Audience research before the first script (user-supplied framework)
+
+Run `entertainment_audience.build()` with the original episode
+brief and the existing model. The eight categories are: **ten likely
+viewer problems, frustrations, desired outcomes, repeated questions,
+mistakes, objections/limiting beliefs, emotional reasons, and typical
+phrases**. This is *hypothesis generation*, not observed audience
+behavior. Treat every phrase as a plausible creative angle, **never**
+as a verified quote, demographic statement or research finding.
+
+Save to `output/audience_strategy.json` and feed only the compact
+`entertainment_audience.for_act()` subset into each act, rather than
+inserting 80 suggestions as literal dialogue.
+
+Translate the images' **HOOK → VALUE → SOLUTION → CTA** framework into
+a **storytelling** shape: first-second curiosity and stakes, value as
+fresh discoveries and meaningful character action, solution as the
+earned story resolution, and at most **one optional, relevant CTA at
+the very end**. The best ending may have no CTA. No forced sales pitch,
+generic subscription request, unsupported statistic or repetitive
+problem-list narration.
+
+Read `prompts/AUDIENCE_RETENTION_FRAMEWORK.md` for the full original
+implementation brief and `SKILL_MATERIAL_REVIEW.md` for reviewed
+skill ZIPs and licensing/capability boundaries.
+
 ## Showrunner / original episode
 
 You are producing a first-person animated adventure for an audience that
