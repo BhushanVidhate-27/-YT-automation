@@ -336,19 +336,23 @@ def render_language(images,durations,voice_path,language,edits,motion=None):
         if os.getenv("ENABLE_STICKMAN_PILOT","false").lower()=="true":
             import speech_actor
             actor_clip=WORK/(f"actor_{language}_{i:03d}.mp4")
+            shot["language"]=language
             # Audio energy drives mouth; scene action drives limb gestures.
             # Phoneme-level alignment and independent background animation remain unverified.
             speech_actor.composite(
                 rendered,actor_clip,seconds,
                 WORK/(f"actor_frames_{language}_{i:03d}"),
                 energies=speech_energy,mouth_shapes=mouth_shapes,start_seconds=shot["start_seconds"],
-                side="right" if i%2 else "left",
+                side="right" if scene%2 else "left",
                 action=speech_actor.action_for_shot(shot),shot=shot)
             rendered=actor_clip
             import performance_media
             metric=performance_media.rendered_motion(rendered)
             shot["decoded_motion"]=metric
+            import scene_rig
             shot["rigged_prop"]=speech_actor.prop_for_shot(shot)
+            shot["rendered_interaction"]=scene_rig.interaction_for(shot)
+            shot["rendered_emphasis"]=scene_rig.emphasis_for(shot)
             motion_metrics.append(metric)
         clips.append(rendered)
         print("Rendered",language,i+1,"/",len(images),flush=True)
@@ -573,6 +577,8 @@ def main():
             "scene_interactions_verified":False,
             "procedural_prop_interactions":sum(bool(shot.get("rigged_prop")) for shot in planned_shots),
             "english_predicted_visemes":len(json.loads((OUT/"speech_timing_en.json").read_text(encoding="utf-8")).get("visemes",[])) if (OUT/"speech_timing_en.json").exists() else 0,
+            "physical_rig_shots":sum(shot.get("rendered_interaction","none")!="none" for shot in planned_shots),
+            "rendered_caption_emphasis_shots":sum(bool(shot.get("rendered_emphasis")) for shot in planned_shots),
             "decoded_motion_metrics_available":all("decoded_motion" in shot for shot in planned_shots),
             "all_scenes_have_independent_motion":False,
             "environment_effects":["rain","snow","embers","sparks","leaves","dust"],

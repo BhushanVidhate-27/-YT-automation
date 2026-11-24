@@ -36,7 +36,7 @@ def voice_activity(path, *, sample_hz=12):
     return [max(0.0,min(1.0,(v-floor)/(ceiling-floor))) for v in activity]
 
 
-def draw_actor(frame, *, energy=0.0, action="talk", size=(360,540), prop=None, mouth_shape=None):
+def draw_actor(frame, *, energy=0.0, action="talk", size=(360,540), prop=None, mouth_shape=None, contact_hand=None):
     """Distinct gestures, expressive eyes and speech-energy-driven mouth."""
     w,h=size
     image=Image.new("RGBA",size,(0,0,0,0))
@@ -83,6 +83,8 @@ def draw_actor(frame, *, energy=0.0, action="talk", size=(360,540), prop=None, m
     else:
         hands=((94+int(15*math.sin(t)),292+bob),
                (266-int(25*math.sin(t)),245-int(25*math.sin(t))+bob))
+    if contact_hand is not None:
+        hands=(hands[0],contact_hand)
     for x,y in hands:
         d.line((180,248+bob,x,y),fill=ink,width=12)
         d.ellipse((x-7,y-7,x+7,y+7),fill=ink)
@@ -139,16 +141,20 @@ def prop_for_shot(shot):
 
 
 def generate_performance(directory, energies, *, start_seconds, duration_seconds,
-                         action="talk", fps=12, prop=None, mouth_shapes=None):
+                         action="talk", fps=12, prop=None, mouth_shapes=None, interaction="none", beat=0):
     """Render actual transparent PNG performance with audio-derived visemes."""
     folder=Path(directory)
     folder.mkdir(parents=True,exist_ok=True)
     count=max(1,math.ceil(duration_seconds*fps))
+    import scene_rig
+    for old in folder.glob("actor_*.png"):
+        old.unlink()
     for i in range(count):
         absolute_index=int((start_seconds+i/fps)*fps)
         energy=energies[min(absolute_index,len(energies)-1)] if energies else 0
         shape=mouth_shapes[absolute_index] if mouth_shapes and absolute_index<len(mouth_shapes) else None
-        draw_actor(i,energy=energy,action=action,prop=prop,mouth_shape=shape).save(folder/f"actor_{i:05d}.png")
+        contact=scene_rig.contact(interaction,scene_rig.progress(i,count,beat))
+        draw_actor(i,energy=energy,action=action,prop=prop,mouth_shape=shape,contact_hand=contact).save(folder/f"actor_{i:05d}.png")
     return folder,count
 
 
@@ -157,11 +163,19 @@ def composite(input_video,output_video,seconds,workdir,*,energies,
     """Overlay scene-timed speaking and gesturing character over the clip."""
     source=Path(input_video)
     dest=Path(output_video)
+    import scene_rig
+    shot=shot or {}
+    interaction=scene_rig.interaction_for(shot)
+    if interaction!="none":
+        side="left"
+        action="point"
     folder,count=generate_performance(
         workdir,energies,start_seconds=start_seconds,
-        duration_seconds=seconds,action=action,fps=fps,prop=prop_for_shot(shot or {}),mouth_shapes=mouth_shapes)
+        duration_seconds=seconds,action=action,fps=fps,
+        prop=prop_for_shot(shot) if interaction=="none" else None,
+        mouth_shapes=mouth_shapes,interaction=interaction,beat=shot.get("beat",0))
     import animated_environment
-    env_folder,kind=animated_environment.generate(Path(workdir)/"environment",shot or {})
+    env_folder,kind=animated_environment.generate(Path(workdir)/"environment",shot,duration=seconds,fps=fps)
     info=subprocess.run([
         "ffprobe","-v","error","-select_streams","v:0",
         "-show_entries","stream=width,height","-of","json",str(source)
@@ -169,6 +183,8 @@ def composite(input_video,output_video,seconds,workdir,*,energies,
     import json
     video_info=json.loads(info.stdout)["streams"][0]
     width,height=int(video_info["width"]),int(video_info["height"])
+    if interaction!="none" and (width,height)!=(1280,720):
+        raise ValueError("Physical scene rigs currently require the 720p pilot stage")
     x="W-w-28" if side=="right" else "28"
     if action in ("walk","run","escape"):
         # Translate the actual rig through the frame instead of walking in place.

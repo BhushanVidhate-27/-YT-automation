@@ -73,13 +73,22 @@ def frame(kind,phase,size=(640,360),seed=0):
     return im
 
 
-def generate(directory,shot,size=(640,360)):
+def generate(directory,shot,size=(640,360),duration=None,fps=12):
     folder=Path(directory)
     folder.mkdir(parents=True,exist_ok=True)
     kind=scene_kind(shot)
     seed=int(shot.get("source_scene",0))
-    for p in range(FRAMES):
-        frame(kind,p,size,seed).save(folder/f"env_{p:03d}.png")
+    import scene_rig
+    rig=scene_rig.interaction_for(shot)
+    emphasis=scene_rig.emphasis_for(shot)
+    count=FRAMES if duration is None else max(1,math.ceil(duration*fps))
+    for old in folder.glob("env_*.png"):
+        old.unlink()
+    for p in range(count):
+        image=frame(kind,p%FRAMES,size,seed)
+        scene_rig.draw_prop(image,rig,scene_rig.progress(p,count,shot.get("beat",0)))
+        scene_rig.draw_emphasis(image,emphasis,p,fps)
+        image.save(folder/f"env_{p:03d}.png")
     return folder,kind
 
 
