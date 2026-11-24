@@ -6,6 +6,10 @@ on:
         description: 'Generate original stickman entertainment episode'
         type: boolean
         default: false
+      entertainment_topic:
+        description: 'Optional original story topic; skips viral discovery for a reproducible test'
+        type: string
+        default: ''
       entertainment_style:
         description: 'Visual direction for the stickman series; auto chooses based on genre'
         type: choice
@@ -94,6 +98,7 @@ jobs:
       PUBLISH: 'false'
       ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true') && 'true' || 'false' }}
       ENTERTAINMENT_VISUAL_STYLE: ${{ inputs.entertainment_style || 'auto' }}
+      ENTERTAINMENT_TOPIC: ${{ inputs.entertainment_topic || '' }}
       ENABLE_STICKMAN_PILOT: ${{ inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true') && 'true' || 'false' }}
       REQUIRE_NO_SLIDESHOW_GATE: ${{ (inputs.entertainment_mode || (github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true')) && !inputs.trial_upload && 'true' || 'false' }}
       TRIAL_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.entertainment_mode && inputs.trial_upload && 'true' || 'false' }}
