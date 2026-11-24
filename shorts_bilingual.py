@@ -200,4 +200,11 @@ def main():
         upload_file(service,folder,OUT/name)
 
 if __name__=="__main__":
-    main()
+    import sys
+    if sys.argv[1:]==["--research-only"]:
+        OUT.mkdir(exist_ok=True)
+        research()
+    elif not sys.argv[1:]:
+        main()
+    else:
+        raise SystemExit("Usage: shorts_bilingual.py [--research-only]")
