@@ -88,7 +88,10 @@ def draw_actor(frame, *, energy=0.0, action="talk", size=(360,540)):
 
 
 def action_for_shot(shot):
-    """Choose a simple actual motion from the structured action, not random."""
+    """Prefer director-approved action enum; fall back to narration heuristics."""
+    requested=str(shot.get("character_action","")).strip().lower()
+    if requested in ("talk","walk","run","point","surprised"):
+        return requested
     text=" ".join(str(shot.get(k,"")) for k in
                   ("single_action","subject","shot_type")).lower()
     if any(w in text for w in ("escape","flee","sprint","chase","run ")):
