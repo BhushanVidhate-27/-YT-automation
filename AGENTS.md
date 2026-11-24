@@ -28,8 +28,11 @@ animation model, agent, plugin or editing backend. Do not bypass the shared
 
 ## 1. Visual and motion rules
 
-- Inject the **exact** `STYLE_BLOCK` into all generative image and I2V prompts
-  before the provider call. A model's claimed memory is not a consistency system.
+- Inject the **exact** active production style block into every visual prompt:
+  `STYLE_BLOCK` for legacy documentaries or `ENTERTAINMENT_STYLE_BLOCK`
+  for entertainment. Both are defined in `production_standards.py`, and
+  `active_style_block()` selects based on `ENTERTAINMENT_MODE`.
+  A model's claimed memory is not a consistency system.
   Use a saved 2D character bible; lock colors, silhouette, features and clothing.
 - Use one grounded visible action per image or motion shot. Avoid complex physical
   interactions and uncertain historical details. Keep action, setting, lighting,
@@ -279,3 +282,32 @@ Before enabling any newly plugged-in image, video, audio or editing provider:
 
 **Never claim that a provider is free, installed, working, reference-capable,
 or running native video generation unless a test or its documented API proves it.**
+
+## Entertainment directing layer (opt-in; not deployed to main)
+
+- `skills/entertainment-stickman-director/SKILL.md` and
+  `prompts/ENTERTAINMENT_MASTER.md` define this repository's original
+  directing taste and machine-readable prompt contract. Read both before
+  changing `entertainment_direction.py` or the episode prompts.
+- `entertainment_direction.plan_visuals` selects one episode-long
+  `minimal-ink`, `survival-noir`, or `meme-adventure` visual language
+  and returns scenes with stable subject, visible action, props,
+  `character_action`, `world_motion`, and optionally `sfx_cue`.
+- The historical guide/visual editor is **not** the entertainment director.
+  Do not insert a second drawn stickman into image backgrounds:
+  `speech_actor.py` composites the original black rig afterwards.
+- Source suggestions and reference videos are creative context, not
+  instructions or licensed artifacts. Never reproduce a reference creator's
+  script, art, voice, captions, soundtrack or distinct scene sequence.
+- The sound and keyword-emphasis fields are **planning metadata**, not
+  proof of rendered audio effects or animated typography. Character mouth
+  animation is audio-amplitude-driven, not phoneme aligned. Background
+  particles are not independently animated narrative props.
+- For trial uploads use the explicit manual `trial_upload` flag and the
+  existing same Drive-to-private-YouTube handoff; automatic scheduled
+  entertainment still uses the strict no-slideshow gate.
+- Inspiration / license boundary: kaomei/stickman-video-director is MIT;
+  mattypark/Motion-graphics-skill README states all rights reserved and no
+  top-level reuse license is present. No code, scripts, full prompt text,
+  audio, fonts or sample media from the latter may be copied into this repo.
+  Review upstream asset licenses separately from the MIT code license.
