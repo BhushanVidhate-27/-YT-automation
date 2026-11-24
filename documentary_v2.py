@@ -43,6 +43,7 @@ def llm(prompt):
     return json.loads(content)
 
 def script(topic):
+    entertainment=os.getenv("ENTERTAINMENT_MODE","false").lower()=="true"
     sections=[]
     section_checks=[]
     discovery_path = OUT / "discovery.json"
@@ -53,7 +54,7 @@ def script(topic):
             brief = {key: research.get(key) for key in ("original_angle", "research_questions")}
     for i in range(5):
         previous=sections[-1] if sections else ""
-        identity=hashlib.sha256(json.dumps([topic, sections, brief, spoken_script.SCHEMA_VERSION],
+        identity=hashlib.sha256(json.dumps([topic, sections, brief, spoken_script.SCHEMA_VERSION, entertainment],
                                        ensure_ascii=False).encode("utf-8")).hexdigest()
         cached=OUT/("section_%02d.json"%(i+1))
         data=None
@@ -69,8 +70,13 @@ def script(topic):
             except (ValueError,OSError,TypeError,AttributeError):
                 print("Ignoring incomplete script cache",i+1,flush=True)
         if data is None:
-            polished,check=spoken_script.build_section(
-                topic,i+1,previous,llm,brief=brief,prior_sections=sections)
+            if entertainment:
+                import entertainment_script
+                polished,check=entertainment_script.build_section(
+                    topic,i+1,sections,llm,brief=brief)
+            else:
+                polished,check=spoken_script.build_section(
+                    topic,i+1,previous,llm,brief=brief,prior_sections=sections)
             data={"narration":polished,
                   "policy_version":spoken_script.SCHEMA_VERSION,
                   "source_digest":identity,
@@ -84,6 +90,7 @@ def script(topic):
     if not 900<=words<=1750:
         raise ValueError("Unexpected script length: "+str(words))
     report=spoken_script.finalize_script(sections,OUT/"script_audit.json")
+    report["entertainment_mode"]=entertainment
     report["section_checks"]=section_checks
     (OUT/"script_audit.json").write_text(
         json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
