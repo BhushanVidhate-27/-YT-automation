@@ -17,10 +17,13 @@ def run(*args):
 def save(name, obj):
     (OUT/name).write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
 
-def research():
+def research(metadata_only=False):
     from youtube_transcript_api import YouTubeTranscriptApi
     registry = json.loads((ROOT/"shorts_channels.json").read_text())
     from shorts_transcripts import fetch
+    from shorts_youtube_api import client, discover
+    youtube=client()
+    metadata=[]
     api = YouTubeTranscriptApi()
     evidence, failures = [], []
     # Optional owner-authorized timestamped captions, not invented fallback text.
@@ -35,14 +38,16 @@ def research():
             evidence.append(item)
 
     for channel in registry:
-        if sum(x["channel"]==channel["url"] for x in evidence)>=2:
+        if not metadata_only and sum(x["channel"]==channel["url"] for x in evidence)>=2:
             continue
         try:
-            listing = json.loads(run("yt-dlp", "--flat-playlist", "--playlist-end", "5", "--dump-single-json", channel["url"]+"/shorts"))
-            entries = listing.get("entries") or []
+            entries = discover(youtube,channel)
+            metadata.extend({"channel":channel["url"],**v} for v in entries)
         except Exception as exc:
             failures.append({"channel":channel["url"],"error":type(exc).__name__})
             entries = []
+        if metadata_only:
+            continue
         for video in entries:
             vid = video.get("id","")
             if not re.fullmatch(r"[A-Za-z0-9_-]{11}",vid) or any(e["id"]==vid for e in evidence):
@@ -53,6 +58,12 @@ def research():
                 evidence.append({"channel":channel["url"],"id":vid,"title":video.get("title"),"transcript":transcript,"provider":provider})
             if sum(x["channel"]==channel["url"] for x in evidence)>=2:
                 break
+    save("reference_metadata.json",{"videos":metadata,"failures":failures,"transcript_permission":"Caption downloads require video edit permission"})
+    if metadata_only:
+        if any(not any(v["channel"]==c["url"] for v in metadata) for c in registry):
+            raise RuntimeError("Official API discovery missing candidates; see reference_metadata.json")
+        print("Official API candidates:",len(metadata),flush=True)
+        return metadata
     save("reference_research.json",{"evidence":evidence,"failures":failures})
     missing=[c["name"] for c in registry if not any(e["channel"]==c["url"] for e in evidence)]
     print("Reference transcript count:",len(evidence),"failures:",json.dumps(failures),flush=True)
@@ -201,10 +212,10 @@ def main():
 
 if __name__=="__main__":
     import sys
-    if sys.argv[1:]==["--research-only"]:
+    if sys.argv[1:] in (["--research-only"],["--metadata-only"]):
         OUT.mkdir(exist_ok=True)
-        research()
+        research(metadata_only=sys.argv[1:]==["--metadata-only"])
     elif not sys.argv[1:]:
         main()
     else:
-        raise SystemExit("Usage: shorts_bilingual.py [--research-only]")
+        raise SystemExit("Usage: shorts_bilingual.py [--research-only|--metadata-only]")

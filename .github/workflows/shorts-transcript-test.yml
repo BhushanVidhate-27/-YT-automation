@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'shorts_transcripts.py'
+      - 'shorts_youtube_api.py'
+      - 'tests/test_shorts_youtube_api.py'
       - 'shorts_channels.json'
       - 'shorts_reference_inputs.json'
       - 'shorts_bilingual.py'
@@ -16,23 +18,33 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Install transcript providers
-        run: python -m pip install 'youtube-transcript-api==1.2.3' 'yt-dlp>=2025.1.1'
+        run: python -m pip install 'youtube-transcript-api==1.2.3' 'yt-dlp>=2025.1.1' google-api-python-client google-auth
       - name: Offline regression tests
         run: |
-          python -m py_compile shorts_transcripts.py shorts_bilingual.py
+          python -m py_compile shorts_youtube_api.py shorts_transcripts.py shorts_bilingual.py
           python -m unittest discover -s tests -p test_shorts_transcripts.py -v
+          python -m unittest discover -s tests -p test_shorts_youtube_api.py -v
+      - name: Official YouTube API metadata smoke test
+        run: python shorts_bilingual.py --metadata-only
       - name: Live research for both reference channels
         run: python shorts_bilingual.py --research-only
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: transcript-diagnostics
-          path: short_output/reference_research.json
+          path: |
+            short_output/reference_research.json
+            short_output/reference_metadata.json
           if-no-files-found: warn
           retention-days: 7
