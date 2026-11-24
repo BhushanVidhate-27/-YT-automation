@@ -10,6 +10,14 @@ on:
         description: 'Render the one-minute Roman mortar preview'
         type: boolean
         default: false
+      entertainment_mode:
+        description: 'Write an original first-person stickman adventure (experimental)'
+        type: boolean
+        default: false
+      entertainment_topic:
+        description: 'Original adventure topic for the pilot (optional)'
+        type: string
+        default: 'A stickman accidentally travels to ancient Rome and must find a way home'
       stickman_pilot:
         description: 'Overlay original animated stickman with blink, mouth and gestures (experimental)'
         type: boolean
@@ -81,6 +89,8 @@ jobs:
       DOCUMENTARY_ONE_MINUTE: ${{ inputs.one_minute && 'true' || 'false' }}
       ENABLE_KAGGLE_MOTION: ${{ inputs.kaggle_motion && 'true' || 'false' }}
       ENABLE_STICKMAN_PILOT: ${{ inputs.stickman_pilot && 'true' || 'false' }}
+      ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode && 'true' || 'false' }}
+      DOCUMENTARY_TOPIC: ${{ inputs.entertainment_mode && inputs.entertainment_topic || '' }}
       TARGET_SCENES: '36'
       MAX_IMAGE_REQUESTS: '45'
       MAX_SHOT_SECONDS: '8'
