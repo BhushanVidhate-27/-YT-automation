@@ -20,6 +20,25 @@ STYLE_BLOCK = (
     "16:9 landscape, no typography or logos, no embedded captions or watermarks; "
     "non-photographic, non-3D."
 )
+ENTERTAINMENT_STYLE_BLOCK = (
+    "ORIGINAL 2D STICKMAN ENTERTAINMENT ENVIRONMENT: cinematic hand-drawn "
+    "line-and-painted story world for an independent animated black stickman host, "
+    "clean legible ink silhouettes and meaningful separate foreground, middle "
+    "and background layers, physically usable props and scene geography, "
+    "coherent ink contours and cel-color, readable action staging, 16:9 landscape, "
+    "no baked typography, logos, captions or watermarks, no stock-photo collage, "
+    "non-photographic and non-3D. DO NOT DRAW THE STICKMAN: the original character "
+    "is inserted by a separate procedural animation rig."
+)
+
+
+def active_style_block():
+    """Lock the visual family by mode, without changing historical episodes."""
+    return (ENTERTAINMENT_STYLE_BLOCK
+            if os.getenv("ENTERTAINMENT_MODE","false").lower()=="true"
+            else STYLE_BLOCK)
+
+
 CAMERAS=("push_in","pull_out","pan_left","pan_right","hold")
 SHOT_KINDS=("illustration","timeline","map","chapter","detail")
 ALLOWED_TRANSITIONS=("cut","fade")
@@ -94,7 +113,7 @@ def validate_storyboard(plan,expected):
     for i,entry in enumerate(plan):
         if entry.get("index")!=i+1:raise ValueError("Invalid storyboard scene index")
         prompt=entry.get("image_prompt","")
-        if not prompt or STYLE_BLOCK not in prompt:
+        if not prompt or active_style_block() not in prompt:
             raise ValueError("Missing verbatim style block for scene "+str(i+1))
         if len(prompt)>1900:raise ValueError("Image prompt exceeds provider limit")
         if len(str(entry.get("single_action","")))<8:

@@ -1,0 +1,5 @@
+# Only build tools and dependency definitions enter the runtime-image context.
+# Secrets, episode artifacts, uploaded media and sources stay outside the image.
+**
+!Dockerfile.runtime
+!requirements.txt

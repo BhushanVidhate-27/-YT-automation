@@ -241,11 +241,30 @@ def translate_scenes(scenes, ask, out_dir):
     return translated
 
 
-async def _synthesize_hindi(text, filename):
+async def _synthesize_hindi(text, filename, capture_words=False):
     import edge_tts
-    synth = edge_tts.Communicate(text, voice=os.getenv("HINDI_VOICE", "hi-IN-SwaraNeural"),
-                                 rate=os.getenv("HINDI_SPEECH_RATE", "+0%"))
-    await synth.save(str(filename))
+    kwargs={"voice":os.getenv("HINDI_VOICE","hi-IN-SwaraNeural"),
+            "rate":os.getenv("HINDI_SPEECH_RATE","+0%")}
+    if not capture_words:
+        await edge_tts.Communicate(text,**kwargs).save(str(filename))
+        return
+    try:
+        synth=edge_tts.Communicate(text,boundary="WordBoundary",**kwargs)
+    except TypeError:
+        # Older Edge TTS versions expose word boundaries without this argument.
+        synth=edge_tts.Communicate(text,**kwargs)
+    import speech_timing
+    words=[]
+    with open(filename,"wb") as stream:
+        async for event in synth.stream():
+            if event.get("type")=="audio":
+                stream.write(event["data"])
+            else:
+                word=speech_timing.edge_word(event)
+                if word:
+                    words.append(word)
+    Path(filename).with_suffix(".timing.json").write_text(
+        json.dumps(words,ensure_ascii=False),encoding="utf-8")
 
 
 def hindi_audio(scenes, out_dir):
@@ -259,7 +278,7 @@ def hindi_audio(scenes, out_dir):
 
 
 
-def hindi_audio_with_durations(scenes,work_dir,out_dir):
+def hindi_audio_with_durations(scenes,work_dir,out_dir,capture_words=False):
     """Generate separately timed Hindi phrases and concatenate without guessing length.
 
     Edge TTS offers no supported request-stitching parameters. Same speaker and
@@ -280,12 +299,16 @@ def hindi_audio_with_durations(scenes,work_dir,out_dir):
     for i,scene in enumerate(scenes):
         dest=work_dir/("audio_hi_%03d.mp3"%i)
         key=audio_engine.fingerprint(scene,"edge-tts",speaker,{"rate":speed})
-        if not audio_engine.cached_audio(dest,key):
+        timing_path=dest.with_suffix(".timing.json")
+        if not audio_engine.cached_audio(dest,key) or (capture_words and not timing_path.exists()):
             # Retry only transient errors; if the unofficial endpoint fails,
             # fail clearly instead of silently emitting an English-only episode.
             for attempt in range(3):
                 try:
-                    asyncio.run(_synthesize_hindi(scene,dest))
+                    if capture_words:
+                        asyncio.run(_synthesize_hindi(scene,dest,capture_words=True))
+                    else:
+                        asyncio.run(_synthesize_hindi(scene,dest))
                     if dest.stat().st_size<1000:
                         raise RuntimeError("Empty Hindi narration")
                     audio_engine.mark_cached(dest,key,"edge-tts",speaker)
@@ -313,6 +336,16 @@ def hindi_audio_with_durations(scenes,work_dir,out_dir):
     actual=media_duration(target)
     scale=actual/sum(durations)
     durations=[seconds*scale for seconds in durations]
+    if capture_words:
+        import speech_timing
+        words=[]
+        offset=0.0
+        for file,seconds in zip(files,durations):
+            rows=json.loads(file.with_suffix(".timing.json").read_text(encoding="utf-8"))
+            words.extend(speech_timing.shift_events(rows,offset,offset+seconds,scale))
+            offset+=seconds
+        speech_timing.save(out_dir/"speech_timing_hi.json",words,speech_timing.hindi_visemes(words),
+                           "edge TTS word boundaries + eSpeak Hindi predicted phonemes",actual)
     return target,durations
 
 

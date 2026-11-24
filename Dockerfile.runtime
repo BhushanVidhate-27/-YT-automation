@@ -1,0 +1,43 @@
+# Shared prebuilt CPU runtime for the English/Hindi documentary and stickman pilots.
+# GitHub Actions publishes this image to GHCR on main; see runtime-image.yml.
+# Runtime libraries are installed at BUILD time, not on every video job.
+FROM node:22-bookworm-slim AS node_runtime
+
+FROM python:3.11-bookworm
+LABEL org.opencontainers.image.source="https://github.com/BhushanVidhate-27/-YT-automation" \
+      org.opencontainers.image.description="CPU-only Python/FFmpeg/Node video production runtime"
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ffmpeg espeak-ng fonts-noto-core fonts-noto-extra \
+      fontconfig git curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && fc-cache -f
+
+# Copy official Node 22 binaries/npm rather than installing Node at every run.
+COPY --from=node_runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node_runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+COPY requirements.txt /opt/video-runtime/requirements.txt
+
+# Kokoro needs PyTorch; force CPU wheels to avoid large CUDA packages.
+RUN python -m pip install --no-cache-dir \
+      --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0' \
+    && python -m pip install --no-cache-dir \
+      -r /opt/video-runtime/requirements.txt \
+      'kaggle==2.2.5' 'six==1.17.0' \
+    && python -m pip check
+
+# Fail image building if core tools cannot actually be imported.
+RUN python -c "import torch, kokoro, PIL, requests, soundfile, googleapiclient, edge_tts; assert not torch.cuda.is_available(); print('CPU production dependencies OK')" \
+    && node --version && npm --version \
+    && ffmpeg -hide_banner -version | head -n 1 \
+    && ffprobe -hide_banner -version | head -n 1
+
+WORKDIR /workspace

@@ -1,29 +1,11 @@
 name: Daily documentary production to Drive
 on:
   workflow_dispatch:
-    inputs:
-      kaggle_motion:
-        description: 'Generate up to three motion clips with a private Kaggle GPU job'
-        type: boolean
-        default: false
-      renderer:
-        description: 'FFmpeg stable preview or HyperFrames experimental renderer'
-        type: choice
-        options:
-          - ffmpeg
-          - hyperframes
-        default: ffmpeg
-      video_quality:
-        description: '720p draft or 1080p delivery (slower on CPU)'
-        type: choice
-        options:
-          - draft-720p
-          - delivery-1080p
-        default: draft-720p
   schedule:
     - cron: '30 19 * * *' # 01:00 IST next day
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: daily-documentary-production
   cancel-in-progress: false
@@ -32,6 +14,11 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || vars.ENABLE_DAILY_PRODUCTION == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     env:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
@@ -45,18 +32,18 @@ jobs:
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
       GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
-      TARGET_SCENES: '36'
+      TARGET_SCENES: '36' # overridden by reference-aware autopilot for entertainment
       MAX_IMAGE_REQUESTS: '45'
-      VIDEO_RENDERER: ${{ inputs.renderer || 'ffmpeg' }}
+      VIDEO_RENDERER: 'ffmpeg'
       MAX_SHOT_SECONDS: '8'
       MIN_SHOT_SECONDS: '3'
       MIN_SHOTS_PER_MINUTE: '10'
       TARGET_SHOTS_PER_MINUTE: '12'
       VIDEO_FPS: '24'
-      VIDEO_WIDTH: ${{ inputs.video_quality == 'delivery-1080p' && '1920' || '1280' }}
-      VIDEO_HEIGHT: ${{ inputs.video_quality == 'delivery-1080p' && '1080' || '720' }}
-      BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
-      ENABLE_KAGGLE_MOTION: ${{ (inputs.kaggle_motion || (github.event_name == 'schedule' && vars.ENABLE_KAGGLE_MOTION == 'true')) && 'true' || 'false' }}
+      VIDEO_WIDTH: '1280'
+      VIDEO_HEIGHT: '720'
+      BURN_SUBTITLES: ${{ github.event_name == 'workflow_dispatch' && 'true' || vars.BURN_SUBTITLES || 'false' }}
+      ENABLE_KAGGLE_MOTION: ${{ github.event_name == 'schedule' && vars.ENABLE_KAGGLE_MOTION == 'true' && 'true' || 'false' }}
       IMAGE_PROVIDER: 'cloudflare'
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
@@ -66,20 +53,27 @@ jobs:
       ENGLISH_VOICE: 'af_heart'
       LICENSED_MUSIC_FILE: ${{ vars.LICENSED_MUSIC_FILE || '' }}
       MUSIC_LICENSE_CONFIRMED: ${{ vars.MUSIC_LICENSE_CONFIRMED || 'false' }}
-      REQUIRE_VISUAL_SOURCE_GATE: 'true'
+      REQUIRE_VISUAL_SOURCE_GATE: ${{ github.event_name == 'workflow_dispatch' && 'false' || 'true' }}
       MAX_PROCEDURAL_FRACTION: '0.40'
       PUBLISH: 'false'
+      ENTERTAINMENT_MODE: ${{ github.event_name == 'workflow_dispatch' && 'true' || (vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true' && 'true' || 'false') }}
+      REFERENCE_MEDIA_DRIVE_FOLDER_ID: ${{ vars.REFERENCE_MEDIA_DRIVE_FOLDER_ID || '' }}
+      REFERENCE_MEDIA_ROOT: ${{ vars.REFERENCE_MEDIA_ROOT || '' }}
+      REFERENCE_MEDIA_LICENSE_CONFIRMED: ${{ vars.REFERENCE_MEDIA_LICENSE_CONFIRMED || 'false' }}
+      ENTERTAINMENT_VISUAL_STYLE: 'auto' # style inferred after YouTube discovery
+      ENTERTAINMENT_TOPIC: '' # discover original story automatically
+      ENABLE_STICKMAN_PILOT: ${{ github.event_name == 'workflow_dispatch' && 'true' || (vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true' && 'true' || 'false') }}
+      REQUIRE_NO_SLIDESHOW_GATE: ${{ github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true' && 'true' || 'false' }}
+      TRIAL_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          cache: pip
+      - name: Verify preinstalled CPU media runtime
+        run: |
+          python -c "import torch, kokoro, PIL, soundfile, googleapiclient, edge_tts; assert not torch.cuda.is_available(); print('CPU runtime OK')"
+          node --version
+          ffprobe -hide_banner -version | head -n 1
       - name: Validate secrets, refresh OAuth and verify Drive/YouTube access (read-only)
         run: python production_preflight.py --live
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - name: Restore Kokoro / Hugging Face model downloads
         uses: actions/cache@v4
         with:
@@ -87,13 +81,14 @@ jobs:
             ~/.cache/huggingface
             ~/.cache/torch
           key: kokoro-model-weights-${{ runner.os }}-py311-v1
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-noto-core
-      - run: pip install -r requirements.txt
-      - name: Install Kaggle CLI
-        if: env.ENABLE_KAGGLE_MOTION == 'true'
-        continue-on-error: true
-        run: pip install 'kaggle==2.2.5' 'six==1.17.0'
+      - name: Discover original entertainment episode from million-view reference
+        if: env.ENTERTAINMENT_MODE == 'true'
+        run: python entertainment_discovery.py
+      - name: Choose target length, scene count, style and captions from reference
+        if: env.ENTERTAINMENT_MODE == 'true'
+        run: python entertainment_autopilot.py
       - name: Discover previously published historical topic and plan original angle
+        if: env.ENTERTAINMENT_MODE != 'true'
         run: python discover_documentary.py
       - name: Render original bilingual documentary
         env:
@@ -106,6 +101,14 @@ jobs:
           os.environ['DOCUMENTARY_TOPIC']=info['research']['topic']
           subprocess.run(['python','documentary_v2.py'],check=True,env=os.environ.copy())
           PY
+      - name: Assess animation and duration before Drive handoff
+        if: env.ENTERTAINMENT_MODE == 'true'
+        run: |
+          if [ "$TRIAL_UPLOAD" = "true" ]; then
+            python entertainment_quality_gate.py --trial
+          else
+            python entertainment_quality_gate.py
+          fi
       - name: Deliver verified episode to Google Drive
         run: python drive_handoff.py --production-id "gha_${{ github.run_id }}_${{ github.run_attempt }}"
       - name: Attach metadata for troubleshooting
@@ -115,6 +118,10 @@ jobs:
           name: production-metadata
           path: |
             output/discovery.json
+            output/entertainment_autopilot.json
+            output/audience_strategy.json
+            output/entertainment_visual_plan.json
+            output/entertainment_style.json
             output/script.json
             output/render_report.json
             output/scene_plan.json
@@ -124,6 +131,12 @@ jobs:
             output/media_credits.json
             output/visual_source_report.json
             output/quality_report.json
+            output/entertainment_quality_gate.json
+            output/animation_evidence.json
+            output/performance_en.json
+            output/performance_hi.json
+            output/speech_timing_en.json
+            output/speech_timing_hi.json
             output/packaging_en.json
             output/packaging_hi.json
             output/thumbnail_en_*.jpg
