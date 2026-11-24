@@ -19,6 +19,13 @@ on:
           - survival-noir
           - meme-adventure
         default: auto
+      captions:
+        description: 'SRT sidecars only (fastest) or burn readable captions onto video (additional render time)'
+        type: choice
+        options:
+          - sidecar-srt
+          - burned-in
+        default: sidecar-srt
       trial_upload:
         description: 'Allow experimental entertainment video to Drive and PRIVATE YouTube after technical checks (not strict animation quality)'
         type: boolean
@@ -82,7 +89,7 @@ jobs:
       VIDEO_FPS: '24'
       VIDEO_WIDTH: ${{ inputs.video_quality == 'delivery-1080p' && '1920' || '1280' }}
       VIDEO_HEIGHT: ${{ inputs.video_quality == 'delivery-1080p' && '1080' || '720' }}
-      BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
+      BURN_SUBTITLES: ${{ github.event_name == 'workflow_dispatch' && (inputs.captions == 'burned-in' && 'true' || 'false') || vars.BURN_SUBTITLES || 'false' }}
       ENABLE_KAGGLE_MOTION: ${{ (inputs.kaggle_motion || (github.event_name == 'schedule' && vars.ENABLE_KAGGLE_MOTION == 'true')) && 'true' || 'false' }}
       IMAGE_PROVIDER: 'cloudflare'
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
