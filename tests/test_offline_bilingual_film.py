@@ -1,5 +1,6 @@
 """Real bilingual CPU-media integration test; no live service or upload."""
 import subprocess
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,6 +30,14 @@ class BilingualFilmTests(unittest.TestCase):
                       "language":lang,"beat":0}
                 composite(base,clip,4,root/(lang+"_frames"),
                           energies=[.6,.2,.9,0]*12,shot=shot,mouth_shapes=["round","wide","closed"]*16)
+                video=json.loads(subprocess.check_output(["ffprobe","-v","error",
+                    "-select_streams","v:0","-show_entries",
+                    "stream=color_space,color_primaries,color_transfer,color_range,profile",
+                    "-of","json",str(clip)],text=True))["streams"][0]
+                for field in ("color_space","color_primaries","color_transfer"):
+                    self.assertEqual(video.get(field),"bt709",f"{lang} actor clip: {field}")
+                self.assertEqual(video.get("color_range"),"tv")
+                self.assertEqual(video.get("profile"),"High")
                 mixed,count=add_sound_cues(audio,[shot],root/(lang+"_mix.wav"))
                 self.assertEqual(count,1)
                 subprocess.run(["ffmpeg","-v","error","-y","-i",str(clip),"-i",str(mixed),

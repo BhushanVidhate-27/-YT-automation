@@ -196,7 +196,8 @@ def composite(input_video,output_video,seconds,workdir,*,energies,
         f"[2:v]format=rgba,scale={width}:{height}[environment];"
         "[0:v][environment]overlay=0:0:shortest=1[world];"
         f"[world][actor]overlay=x='{x}':y=H-h-10:shortest=1:"
-        "format=auto,format=yuv420p[out]"
+        "format=auto,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
+        "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[out]"
     )
     cmd=["ffmpeg","-hide_banner","-loglevel","error","-y",
          "-i",str(source),"-framerate",str(fps),"-i",str(folder/"actor_%05d.png"),
@@ -205,8 +206,11 @@ def composite(input_video,output_video,seconds,workdir,*,energies,
          "-filter_complex",filters,"-map","[out]","-map","0:a?",
          "-t",str(seconds),"-r","24","-c:v","libx264","-profile:v","high","-preset","veryfast",
          "-crf","21","-pix_fmt","yuv420p","-color_range","tv",
-         "-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709","-c:a","copy",
-         "-movflags","+faststart",str(dest)]
+         "-colorspace","bt709","-color_primaries","bt709","-color_trc","bt709",
+         # Write explicit H.264 VUI as well as container metadata so stream-copy
+         # concatenation and subsequent audio remuxes retain the SDR contract.
+         "-bsf:v","h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1",
+         "-c:a","copy","-movflags","+faststart+write_colr",str(dest)]
     subprocess.run(cmd,check=True)
     if not dest.exists() or dest.stat().st_size<1000:
         raise RuntimeError("Missing animated character scene")
