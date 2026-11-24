@@ -47,7 +47,7 @@ def spread_scenes(scenes):
             for i in range(MAX_CLIPS)]
 
 
-def generate(images, plan, scenes, destination):
+def generate(images, plan, scenes, destination, *, portrait=False):
     owner = os.getenv("KAGGLE_NOTEBOOK_OWNER", "")
     if not scenes or not re.fullmatch(r"[a-z0-9_]+", owner) or not os.getenv("KAGGLE_API_TOKEN"):
         print("Kaggle motion skipped: no eligible shots or missing Kaggle configuration", flush=True)
@@ -57,24 +57,25 @@ def generate(images, plan, scenes, destination):
         work = Path(directory)
         jobs = []
         for scene in scenes:
-            keyframe = standards.prepare_i2v_keyframe(images[scene], work / "keyframe.jpg")
+            keyframe = images[scene] if portrait else standards.prepare_i2v_keyframe(images[scene], work / "keyframe.jpg")
             with Image.open(keyframe) as image:
                 buffer = io.BytesIO()
-                image.resize((512, 288), Image.Resampling.LANCZOS).save(buffer, "JPEG", quality=82)
-            prompt = standards.STYLE_BLOCK + " " + plan[scene]["single_action"]
+                image.resize((288, 512) if portrait else (512, 288), Image.Resampling.LANCZOS).save(buffer, "JPEG", quality=82)
+            prompt = ("" if portrait else standards.STYLE_BLOCK + " ") + plan[scene]["single_action"]
             jobs.append((scene, base64.b64encode(buffer.getvalue()).decode("ascii"), prompt))
 
         slug = "documentary-motion-" + uuid4().hex[:16]
         kernel = f"{owner}/{slug}"
         download_dir = destination / slug
         worker = Path(__file__).with_name("kaggle_motion_worker.py").read_text(encoding="utf-8")
-        (work / "worker.py").write_text(worker + "\ngenerate(" + repr(jobs) + ")\n", encoding="utf-8")
+        (work / "worker.py").write_text(worker + "\ngenerate(" + repr(jobs) + ", portrait=" + repr(portrait) + ")\n", encoding="utf-8")
         (work / "kernel-metadata.json").write_text(json.dumps({
             "id": kernel, "title": slug, "code_file": "worker.py",
             "language": "python", "kernel_type": "script", "is_private": True,
             "enable_gpu": True, "enable_internet": True,
         }), encoding="utf-8")
-        deadline = time.monotonic() + 1200
+        limit = 7200 if portrait else 1200
+        deadline = time.monotonic() + limit
 
         cli_env = {key: os.environ[key] for key in ("PATH", "HOME", "KAGGLE_API_TOKEN")
                    if key in os.environ}
@@ -91,7 +92,7 @@ def generate(images, plan, scenes, destination):
 
         try:
             # Push only once, since an ambiguous network error may already have queued the job.
-            run("push", "-p", str(work), "--accelerator", "NvidiaTeslaT4", "--timeout", "1200")
+            run("push", "-p", str(work), "--accelerator", "NvidiaTeslaT4", "--timeout", str(limit))
             while True:
                 status = run("status", kernel).partition("\n")[0].lower()
                 if re.search(r"\bcomplete\b", status):

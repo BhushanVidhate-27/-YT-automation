@@ -1,0 +1,51 @@
+name: Shorts — bilingual motion
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: bilingual-shorts
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+      KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install reference research tools
+        run: python -m pip install 'youtube-transcript-api==1.2.3' 'yt-dlp>=2025.1.1' 'kaggle>=1.7,<2'
+      - name: Restore voice weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Research, Hindi-first narration, GPU motion, thumbnails and Drive
+        run: python shorts_bilingual.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilingual-shorts
+          path: |
+            short_output/*.json
+            short_output/short_*.mp4
+            short_output/thumbnail_*.jpg
+            short_output/*.srt
+          retention-days: 7

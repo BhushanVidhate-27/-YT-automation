@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-def generate(jobs):
+def generate(jobs, portrait=False):
     subprocess.run(
         [sys.executable, "-m", "pip", "install", "-q", "diffusers==0.35.2",
          "transformers>=4.48,<5", "accelerate>=1.2,<2", "sentencepiece", "imageio-ffmpeg"],
@@ -28,7 +28,7 @@ def generate(jobs):
             frames = pipe(
                 image=image.convert("RGB"), prompt=prompt,
                 negative_prompt="text, logos, flickering, warping, abrupt cuts",
-                width=512, height=288, frame_rate=16, num_frames=81,
+                width=288 if portrait else 512, height=512 if portrait else 288, frame_rate=16, num_frames=81,
                 num_inference_steps=24, guidance_scale=3.0,
                 generator=torch.Generator(device="cpu").manual_seed(42 + scene),
             ).frames[0]
