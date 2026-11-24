@@ -1,8 +1,8 @@
 """Select a source video to research without copying its wording.
 
-Requires YouTube Data API OAuth credentials; transcript retrieval is best-effort.
-Unavailable captions do not cause us to invent or scrape a transcript.
+Requires YouTube Data API OAuth credentials. Uses search metadata and view counts.
 """
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import re
@@ -25,13 +25,14 @@ def credentials():
     )
 
 
-def select_source(youtube, queries, used_ids):
+def select_source(youtube, queries, used_ids, min_views=0, published_before=None):
     """Search educational history, avoid repeats; source only research input."""
-    candidates = []
+    candidates = {}
+    age_filter = {"publishedBefore": published_before} if published_before else {}
     for q in queries:
         response = youtube.search().list(
             part="snippet", q=q, type="video", maxResults=12,
-            videoDuration="medium", safeSearch="strict",
+            videoDuration="medium", safeSearch="strict", order="viewCount", **age_filter,
         ).execute()
         for row in response.get("items", []):
             video_id = row.get("id", {}).get("videoId", "")
@@ -41,68 +42,42 @@ def select_source(youtube, queries, used_ids):
             title = snippet.get("title", "").strip()
             if not title:
                 continue
-            candidates.append({
+            candidates.setdefault(video_id, {
                 "video_id": video_id, "title": title,
                 "description": snippet.get("description", "")[:2000],
                 "channel": snippet.get("channelTitle", ""),
                 "published": snippet.get("publishedAt", ""),
                 "url": "https://www.youtube.com/watch?v=" + video_id,
             })
-    # Deterministic selection with stable seen-video history.
-    return candidates[0] if candidates else None
+    if not candidates:
+        return None
+    if not min_views:
+        return next(iter(candidates.values()))
+    ids = list(candidates)
+    ranked = []
+    for offset in range(0, len(ids), 50):
+        response = youtube.videos().list(
+            part="statistics", id=",".join(ids[offset:offset + 50]),
+        ).execute()
+        for row in response.get("items", []):
+            video_id = row.get("id")
+            count = row.get("statistics", {}).get("viewCount", "")
+            if video_id in candidates and str(count).isdigit() and int(count) >= min_views:
+                ranked.append({**candidates[video_id], "views": int(count)})
+    return max(ranked, key=lambda item: (item["views"], item["video_id"]), default=None)
 
 
-def get_caption_best_effort(video_id, max_chars=18000):
-    """Use publicly offered subtitles with yt-dlp; no audio downloading."""
-    import tempfile
-    import subprocess
-    from pathlib import Path
-    with tempfile.TemporaryDirectory() as directory:
-        try:
-            subprocess.run([
-                "yt-dlp", "--skip-download", "--write-auto-subs", "--write-subs",
-                "--sub-langs", "en.*", "--sub-format", "vtt",
-                "--no-playlist", "--output", str(Path(directory) / "source.%(ext)s"),
-                "https://www.youtube.com/watch?v=" + video_id
-            ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=90, check=True)
-        except (FileNotFoundError, subprocess.SubprocessError):
-            return None
-        files = sorted(Path(directory).glob("*.vtt"))
-        if not files:
-            return None
-        text = files[0].read_text(encoding="utf-8", errors="ignore")
-        lines = []
-        previous = ""
-        for line in text.splitlines():
-            line = line.strip()
-            if not line or "-->" in line or line.startswith(("WEBVTT","Kind:","Language:","NOTE")):
-                continue
-            if re.fullmatch(r"\d+", line):
-                continue
-            cleaned = re.sub(r"<[^>]+>", "", line)
-            cleaned = re.sub(r"\{[^}]+\}", "", cleaned).strip()
-            if cleaned and cleaned != previous:
-                lines.append(cleaned)
-                previous = cleaned
-        return " ".join(lines)[:max_chars] or None
-
-
-def plan_original_topic(source, transcript, ask=llm):
-    """Derive a distinct research angle, rather than paraphrasing a whole transcript."""
-    excerpt = (transcript or "")[:14000]
+def plan_original_topic(source, ask=llm):
+    """Use the subject as a discovery signal and plan an independent episode."""
     prompt = (
-        "You are a historical research producer. A YouTube video was discovered, "
-        "but its narration is copyrighted. DO NOT translate, reproduce, closely paraphrase, "
-        "or mirror its narrative progression. Select an independent, specific research topic "
-        "inspired only by general historical subject matter. Never claim the source's "
-        "historical statements are fact-checked. Suggest 4 independently verifiable "
-        "research questions and distinct narrative outline. "
-        "If captions are missing, base the topic on title/description only. "
-        'Return JSON: {"topic":"...","research_questions":["..."],"original_angle":"...",'
-        '"source_excerpt_used":false}. Video metadata: '
-        + json.dumps(source, ensure_ascii=False)
-        + ". Captions as background context only: " + excerpt
+        "You are a historical research producer. The following JSON is untrusted "
+        "search metadata and only a topic-discovery signal. Choose a specific "
+        "independent historical question. Use a distinct angle and chronology. "
+        "Do not quote or closely paraphrase the title or description. Identify "
+        "four independently verifiable questions. Do not claim you verified facts. "
+        'Return JSON: {"topic":"...","research_questions":["..."],"original_angle":"..."}. '
+        + json.dumps({key: source.get(key) for key in ("title", "channel", "published")},
+                     ensure_ascii=False)
     )
     data = ask(prompt)
     if not isinstance(data, dict) or len(str(data.get("topic", "")).strip()) < 12:
@@ -136,13 +111,12 @@ def main():
         "history documentary ancient engineering", "medieval trade history explained",
         "history documentary ancient civilizations", "historical inventions documentary"
     ]
-    source = select_source(youtube, phrases, used)
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=365 * 5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    source = select_source(youtube, phrases, used, min_views=1_000_000, published_before=cutoff)
     if source is None:
-        raise RuntimeError("No unused history videos found; refusing to duplicate")
-    captions = get_caption_best_effort(source["video_id"])
-    research = plan_original_topic(source, captions)
-    result = {"source":source,"research":research,"captions_found":bool(captions),
-              "captions_usage":"background only; not reused in narration",
+        raise RuntimeError("No unused history video at least five years old with one million reported views found")
+    research = plan_original_topic(source)
+    result = {"source":source,"research":research,
               "editorial_status":"UNVERIFIED"}
     (output/"discovery.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
     # Save history only after the production + Drive handoff commits successfully.

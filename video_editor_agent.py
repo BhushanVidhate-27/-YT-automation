@@ -128,32 +128,35 @@ def camera_filter(camera, frame_count, fps=20, size=(1280,720)):
     return ("zoompan=z='"+z+"':x='"+x+"':y='"+y+"':d=1:s="
             +str(size[0])+"x"+str(size[1])+":fps="+str(fps))
 
-def overlay_image(path, shot, output):
+def overlay_image(path, shot, output, transparent_size=None):
     """Safe horizontal lower-third on a previously cropped 16:9 art layer."""
     if shot.get("overlay_type","none")=="none":
         return path
     from PIL import Image,ImageDraw,ImageFont
-    with Image.open(path) as source:
-        im=source.convert("RGB")
-        width,height=im.size
-        x1,y1,x2,y2=profiles.lower_third_box(width,height)
-        draw=ImageDraw.Draw(im,"RGBA")
-        draw.rounded_rectangle((x1,y1,x2,y2),radius=max(8,height//75),
-                               fill=(10,22,30,215))
-        size=max(18,round(height*.034))
-        font=None
-        for location in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-                         "/System/Library/Fonts/Supplemental/Arial.ttf"):
-            try:
-                font=ImageFont.truetype(location,size)
-                break
-            except OSError:
-                pass
-        if font is None:font=ImageFont.load_default()
-        label=str(shot.get("overlay_text") or "").replace("\n"," ")[:55]
-        while label and draw.textbbox((0,0),label,font=font)[2]>x2-x1-round(width*.04):
-            label=label[:-1]
-        draw.text((x1+round(width*.025),y1+round(height*.032)),label,
-                  font=font,fill=(248,233,203))
-        im.save(output,quality=92)
+    if transparent_size is not None:
+        im = Image.new("RGBA", transparent_size)
+    else:
+        with Image.open(path) as source:
+            im = source.convert("RGB")
+    width,height=im.size
+    x1,y1,x2,y2=profiles.lower_third_box(width,height)
+    draw=ImageDraw.Draw(im,"RGBA")
+    draw.rounded_rectangle((x1,y1,x2,y2),radius=max(8,height//75),
+                           fill=(10,22,30,215))
+    size=max(18,round(height*.034))
+    font=None
+    for location in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                     "/System/Library/Fonts/Supplemental/Arial.ttf"):
+        try:
+            font=ImageFont.truetype(location,size)
+            break
+        except OSError:
+            pass
+    if font is None:font=ImageFont.load_default()
+    label=str(shot.get("overlay_text") or "").replace("\n"," ")[:55]
+    while label and draw.textbbox((0,0),label,font=font)[2]>x2-x1-round(width*.04):
+        label=label[:-1]
+    draw.text((x1+round(width*.025),y1+round(height*.032)),label,
+              font=font,fill=(248,233,203))
+    im.save(output,quality=92)
     return output

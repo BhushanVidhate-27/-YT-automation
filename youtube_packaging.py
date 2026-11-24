@@ -80,7 +80,7 @@ def timestamp(seconds):
     return f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
-def description(topic,lang,chapters,marker,credits=None):
+def description(topic,lang,chapters,marker,credits=None,opening=None):
     subject=clean(topic,115)
     summary=(f"Explore {subject} through an original illustrated historical documentary. "
              "Discover the background, major developments and consequences."
@@ -104,12 +104,18 @@ def description(topic,lang,chapters,marker,credits=None):
         text+="\n\nMedia credits (review license terms):\n"+"\n".join(rows)
     if len(text.encode("utf-8"))>4500:
         raise ValueError("YouTube description exceeds safe byte budget, including image attributions")
+    if opening:
+        first_sentence = re.split(r"(?<=[.!?।])\s+", clean(opening, 600), maxsplit=1)[0]
+        if 20 <= len(first_sentence) <= 210:
+            with_hook = first_sentence + "\n\n" + text
+            if len(with_hook.encode("utf-8")) <= 4500:
+                return with_hook
     return text
 
 
-def safe_metadata(topic,lang,chapters,marker,credits=None):
+def safe_metadata(topic,lang,chapters,marker,credits=None,opening=None):
     variants=titles(topic,lang)
-    desc=description(topic,lang,chapters,marker,credits)
+    desc=description(topic,lang,chapters,marker,credits,opening)
     subject=_short_topic(topic)
     tags=list(dict.fromkeys([clean(x,60) for x in [
         subject,"history", "history documentary", "historical overview",
@@ -144,8 +150,9 @@ def _thumb_label(topic,variant,lang="en"):
         return ["इतिहास की कहानी","क्या हुआ?","अतीत को समझें"][variant]
     words=_short_topic(topic).split()
     if variant==0:return " ".join(words[:4]).upper()
-    if variant==1:return "THE REAL STORY"
-    return "WHAT HAPPENED?"
+    subject = " ".join(words[-2:]).upper()
+    if variant==1:return (subject + " EXPLAINED").strip()
+    return ("WHY " + subject + " MATTERED").strip()
 
 def render_thumbnail(source,destination,topic,variant=0,lang='en'):
     """2-4 word hook at left; never add text to bottom-right timestamp area."""
@@ -189,14 +196,15 @@ def render_thumbnail(source,destination,topic,variant=0,lang='en'):
     return destination
 
 
-def create_pack(topic,images,english_durations,hindi_durations,out,credits=None):
+def create_pack(topic,images,english_durations,hindi_durations,out,credits=None,opening=None):
     """Called after script, imagery, actual per-language narration durations."""
     if not images:raise ValueError("Packaging requires source illustrations")
     out=Path(out)
     packages={}
     for lang,durations in [("en",english_durations),("hi",hindi_durations)]:
         chapters=chapters_from_durations(durations)
-        payload=safe_metadata(topic,lang,chapters,"YT-AUTO-EPISODE:PRODUCTION_ID:"+lang,credits)
+        payload=safe_metadata(topic,lang,chapters,"YT-AUTO-EPISODE:PRODUCTION_ID:"+lang,credits,
+                              (opening or {}).get(lang))
         payload["marker_template"]=True
         payload["thumbnail_variants"]=[]
         for variant in range(3):

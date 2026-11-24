@@ -20,10 +20,29 @@ class OrchestrationTests(unittest.TestCase):
         result = discovery.select_source(yt, ["history"], {"aaaaaaaaaaa"})
         self.assertEqual(result["video_id"],"bbbbbbbbbbb")
 
+    def test_discovery_checks_view_counts_and_cutoff(self):
+        yt = Mock()
+        yt.search.return_value.list.return_value.execute.return_value = {
+            "items": [{"id":{"videoId":video}, "snippet":{"title":"Historical topic"}}
+                      for video in ("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc")]
+        }
+        yt.videos.return_value.list.return_value.execute.return_value = {
+            "items": [{"id":video, "statistics":{"viewCount":str(views)}}
+                      for video, views in [("aaaaaaaaaaa", 900_000),
+                                           ("bbbbbbbbbbb", 2_000_000),
+                                           ("ccccccccccc", 3_000_000)]]
+        }
+        source = discovery.select_source(yt, ["history"], {"ccccccccccc"},
+                                         min_views=1_000_000, published_before="2020-01-01T00:00:00Z")
+        self.assertEqual(source["video_id"], "bbbbbbbbbbb")
+        self.assertEqual(source["views"], 2_000_000)
+        kwargs = yt.search.return_value.list.call_args.kwargs
+        self.assertEqual(kwargs["publishedBefore"], "2020-01-01T00:00:00Z")
+
     def test_research_rejects_missing_topic(self):
         with self.assertRaises(ValueError):
             discovery.plan_original_topic(
-                {"title":"History"},None,
+                {"title":"History"},
                 ask=lambda prompt: {"topic":""}
             )
 

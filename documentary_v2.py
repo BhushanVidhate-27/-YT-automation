@@ -45,9 +45,15 @@ def llm(prompt):
 def script(topic):
     sections=[]
     section_checks=[]
+    discovery_path = OUT / "discovery.json"
+    brief = None
+    if discovery_path.is_file():
+        research = json.loads(discovery_path.read_text(encoding="utf-8")).get("research", {})
+        if research.get("topic") == topic:
+            brief = {key: research.get(key) for key in ("original_angle", "research_questions")}
     for i in range(5):
         previous=sections[-1] if sections else ""
-        identity=hashlib.sha256((topic+"\\0"+previous).encode("utf-8")).hexdigest()
+        identity=hashlib.sha256(json.dumps([topic, previous, brief], ensure_ascii=False).encode("utf-8")).hexdigest()
         cached=OUT/("section_%02d.json"%(i+1))
         data=None
         if cached.exists():
@@ -63,7 +69,7 @@ def script(topic):
                 print("Ignoring incomplete script cache",i+1,flush=True)
         if data is None:
             polished,check=spoken_script.build_section(
-                topic,i+1,previous,llm)
+                topic,i+1,previous,llm,brief=brief)
             data={"narration":polished,
                   "policy_version":spoken_script.SCHEMA_VERSION,
                   "source_digest":identity,
@@ -190,7 +196,7 @@ def clip(src,i,seconds,language="en",edit=None):
     if dest.exists() and dest.stat().st_size>1000:return dest
     prepared=WORK/("prepared_%03d.jpg"%i)
     edit=edit or {"camera":"push_in","overlay_type":"none","overlay_text":""}
-    decorated=WORK/("overlay_%s_%03d.jpg"%(language,i))
+    decorated=WORK/("overlay_%s_%03d.png"%(language,i))
     with Image.open(src) as im:
         im=im.convert("RGB");w,h=im.size
         aspect=width/height
@@ -201,8 +207,6 @@ def clip(src,i,seconds,language="en",edit=None):
         # Supersample before camera zoom to reduce integer-pixel jitter.
         im.resize((width*2,height*2),
                   Image.Resampling.LANCZOS).save(prepared,quality=91)
-    # Crop/resize BEFORE graphics so labels sit inside the final 16:9 safe region.
-    source_with_label=editor.overlay_image(prepared,edit,decorated)
     frames=max(1,round(seconds*fps))
     vf=editor.camera_filter(edit.get("camera","push_in"),frames,
                            fps=fps,size=(width,height))+(
@@ -210,8 +214,16 @@ def clip(src,i,seconds,language="en",edit=None):
         "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709")
     cfg_name="delivery" if width>=1920 else "draft"
     cmd=["ffmpeg","-hide_banner","-loglevel","error","-y",
-         "-loop","1","-framerate",str(fps),"-i",str(source_with_label),
-         "-vf",vf+",setsar=1","-frames:v",str(frames)]
+         "-loop","1","-framerate",str(fps),"-i",str(prepared)]
+    if edit.get("overlay_type", "none") != "none":
+        editor.overlay_image(prepared, edit, decorated, transparent_size=(width, height))
+        cmd += ["-loop","1","-framerate",str(fps),"-i",str(decorated),
+                "-filter_complex_threads", "1", "-filter_complex",
+                f"[0:v]{vf}[art];[1:v]format=rgba,fade=t=in:st=0:d=0.35:alpha=1[label];"
+                "[art][label]overlay=0:0,setsar=1[out]", "-map", "[out]"]
+    else:
+        cmd += ["-vf", vf+",setsar=1"]
+    cmd += ["-frames:v", str(frames)]
     cmd+=profiles.export_video_args(fps,cfg_name)+["-an",str(dest)]
     subprocess.run(cmd,check=True)
     return dest
@@ -325,7 +337,7 @@ def main():
         for lengths in (english_lengths, hindi_lengths):
             _, _, shots = shot_density.expand_shots(images, lengths, edits)
             eligible.append(kaggle_motion.select_shots(shots, generated_scenes))
-        scenes_for_motion = sorted(eligible[0].keys() & eligible[1].keys())[:kaggle_motion.MAX_CLIPS]
+        scenes_for_motion = kaggle_motion.spread_scenes(eligible[0].keys() & eligible[1].keys())
         motion = kaggle_motion.generate(images, plan, scenes_for_motion, WORK / "kaggle-motion")
     english_video=render_language(images,english_lengths,english_audio,"en",edits,motion)
     hindi_video=render_language(images,hindi_lengths,hindi_audio,"hi",edits,motion)
@@ -351,7 +363,8 @@ def main():
     qa_hi=standards.validate_video(hindi_video,sum(hindi_lengths),cfg,
                                    require_mastered=os.getenv("AUDIO_MASTERING","true").lower()!="false")
     packaging=youtube_package.create_pack(
-        topic,images,english_lengths,hindi_lengths,OUT,credits=source_credits)
+        topic,images,english_lengths,hindi_lengths,OUT,credits=source_credits,
+        opening={"en": scenes[0], "hi": hindi_scenes[0]})
     quality={"policy":cfg,"english":qa_en,"hindi":qa_hi,
              "youtube_packaging":{"status":"generated_unreviewed",
                                   "languages":list(packaging),

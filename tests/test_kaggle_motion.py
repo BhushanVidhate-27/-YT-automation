@@ -24,6 +24,12 @@ class KaggleMotionTests(unittest.TestCase):
         ]
         self.assertEqual(kaggle_motion.select_shots(shots, {0, 1, 2}), {0: 1})
 
+    def test_spreads_motion_without_consecutive_shots(self):
+        shots = [dict(source_scene=i, duration_seconds=4) for i in range(20)]
+        selected = kaggle_motion.select_shots(shots, set(range(20)))
+        self.assertEqual(list(selected.values()), [0, 2, 4, 6])
+        self.assertEqual(kaggle_motion.spread_scenes({2, 4, 6, 8, 10}), [2, 6, 10])
+
     def test_private_gpu_job_and_output(self):
         with TemporaryDirectory() as root:
             root = Path(root)

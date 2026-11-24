@@ -86,7 +86,7 @@ jobs:
             ~/.cache/torch
           key: kokoro-model-weights-${{ runner.os }}-py311-v1
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng fonts-noto-core
-      - run: pip install -r requirements.txt yt-dlp
+      - run: pip install -r requirements.txt
       - name: Install Kaggle CLI
         if: env.ENABLE_KAGGLE_MOTION == 'true'
         continue-on-error: true

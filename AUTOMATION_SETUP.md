@@ -2,7 +2,7 @@
 
 The producer and uploader are independent GitHub Actions workflows:
 
-1. `.github/workflows/daily-documentary.yml`: scheduled **01:00 IST** (19:30 UTC previous day) if `ENABLE_DAILY_PRODUCTION=true`. Finds an unused history video; tries publicly available captions; asks Mercury for an **independent** angle; generates an original bilingual documentary with Cloudflare and FFmpeg/HyperFrames; uploads deliverables to Drive.
+1. `.github/workflows/daily-documentary.yml`: scheduled **01:00 IST** (19:30 UTC previous day) if `ENABLE_DAILY_PRODUCTION=true`. Finds an unused history video at least five years old with at least one million YouTube-reported views; asks Mercury for an **independent** angle using search metadata; generates an original bilingual documentary with Cloudflare and FFmpeg/HyperFrames; uploads deliverables to Drive.
 2. `.github/workflows/drive-to-youtube.yml`: starts on successful producer completion and retries on schedule at 05:30 IST. Scans Drive episode folders containing `READY.json`. Defaults to **dry run**; after explicitly enabling private upload, uploads both languages as **PRIVATE**, records IDs in manifest, and searches recent YouTube uploads to minimize duplicates after a crash.
 
 ## Required GitHub repository Secrets
@@ -65,4 +65,6 @@ Each enabled run submits a private Kaggle script containing up to three resized
 AI illustrations and their motion prompts. The script remains private in the
 Kaggle account after the run. The workflow waits up to 20 minutes for Kaggle,
 then falls back to stills if the job or downloaded clips are unusable. Check
-`quality_report.json` for the number of motion shots used in each language.
+`quality_report.json` for the number of motion shots used in each language. Motion clips are spread across
+the episode with at least one intervening shot. The same source clip can be used
+in both versions, with cuts timed to each language.

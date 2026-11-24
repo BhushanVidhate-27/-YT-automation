@@ -14,7 +14,7 @@ BANNED = (
     r"\bjourney through time\b",
 )
 BANNED_RE=re.compile("|".join(BANNED),re.IGNORECASE)
-SCHEMA_VERSION=3
+SCHEMA_VERSION=4
 MIN_SECTION_WORDS=190
 MAX_SECTION_WORDS=325
 MAX_DRAFT_ATTEMPTS=4
@@ -43,17 +43,18 @@ def spoken_script_rules():
         "structure from any discovered video transcript. "
     )
 
-def draft_section_prompt(topic,part,previous):
+def draft_section_prompt(topic,part,previous,brief=None):
     return (
         f"Write part {part} of five consecutive parts of an ORIGINAL factual "
         f"history documentary about {topic}. " + spoken_script_rules()
         + " Return JSON only: {\"narration\":\"...\"}. "
         "Write 240-290 spoken words. No headings, no copied narration. "
         "Continue logically with no needless repeats. "
-        + ("Begin with an immediate concrete grounded hook. "
+        + ("Use an immediate concrete grounded hook: a specific object, action, or dilemma in the first sentence. In the next two sentences, state the question and why it matters. Reveal one piece of the answer before changing scenes. "
            if part==1 else "Deepen the causal explanation. ")
         + ("Deliver the payoff and close outstanding narrative questions. "
            if part==5 else "")
+        + ("Independent research questions and angle (planning notes, not evidence): " + json.dumps(brief, ensure_ascii=False) + ". " if brief else "")
         + "Prior section ending: " + (previous[-500:] if previous else "None.")
     )
 
@@ -112,7 +113,7 @@ def section_is_clean(text,opening=False):
     return not (result["banned_phrases"] or result["generic_opening"])
 
 
-def build_section(topic,part,previous,ask,log=print):
+def build_section(topic,part,previous,ask,log=print,brief=None):
     """Bounded unattended recovery from short/invalid model responses.
 
     If a compliant drafted narration passes the language audit but the
@@ -124,7 +125,7 @@ def build_section(topic,part,previous,ask,log=print):
     edit_attempts=0
     for attempt in range(1,MAX_DRAFT_ATTEMPTS+1):
         draft_attempts=attempt
-        prompt=draft_section_prompt(topic,part,previous)
+        prompt=draft_section_prompt(topic,part,previous,brief)
         if attempt>1:
             prompt+=(
                 "\nSTRICT LENGTH REPAIR: The previous response failed "

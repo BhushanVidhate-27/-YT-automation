@@ -23,16 +23,28 @@ MODEL = "Lightricks/LTX-Video"
 
 def select_shots(edits, allowed_scenes):
     selected = {}
+    last_motion_index = -2
     budget = sum(shot["duration_seconds"] for shot in edits) * MAX_FRACTION
     for index, shot in enumerate(edits):
         scene = shot["source_scene"]
         seconds = shot["duration_seconds"]
         if (scene in allowed_scenes and scene not in selected
                 and shot.get("overlay_type", "none") == "none"
+                and index >= last_motion_index + 2
                 and seconds <= min(MAX_SECONDS, budget)):
             selected[scene] = index
+            last_motion_index = index
             budget -= seconds
     return selected
+
+
+def spread_scenes(scenes):
+    """Keep chronological scene relevance while distributing motion across the edit."""
+    scenes = sorted(scenes)
+    if len(scenes) <= MAX_CLIPS:
+        return scenes
+    return [scenes[round(i * (len(scenes) - 1) / (MAX_CLIPS - 1))]
+            for i in range(MAX_CLIPS)]
 
 
 def generate(images, plan, scenes, destination):
