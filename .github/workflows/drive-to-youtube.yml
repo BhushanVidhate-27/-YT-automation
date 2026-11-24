@@ -31,7 +31,10 @@ jobs:
       YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-      ENABLE_PRIVATE_UPLOAD: ${{ inputs.upload_private || vars.ENABLE_PRIVATE_UPLOAD || 'false' }}
+      # A successful one-click manual production automatically uploads its
+      # NEW episode privately. Scheduled runs stay on the existing opt-in policy.
+      ENABLE_PRIVATE_UPLOAD: ${{ ((github.event_name == 'workflow_run' && github.event.workflow_run.event == 'workflow_dispatch') || (github.event_name == 'workflow_dispatch' && inputs.upload_private) || vars.ENABLE_PRIVATE_UPLOAD == 'true') && 'true' || 'false' }}
+      ONLY_PRODUCTION_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.event == 'workflow_dispatch' && format('gha_{0}_{1}', github.event.workflow_run.id, github.event.workflow_run.run_attempt) || '' }}
       YOUTUBE_UPLOAD_PROVIDER: ${{ vars.YOUTUBE_UPLOAD_PROVIDER || 'direct' }}
       ZERNIO_YOUTUBE_ACCOUNT_ID: ${{ vars.ZERNIO_YOUTUBE_ACCOUNT_ID }}
       ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
