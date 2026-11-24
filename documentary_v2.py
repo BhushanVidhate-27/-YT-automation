@@ -365,8 +365,11 @@ def main():
         if path is None:
             # Archives first, optionally free stock. Never present sourced media as an AI reconstruction.
             target=WORK/("image_%03d.jpg"%i)
-            path,source=free_media.source_image(topic+" "+entry["narration"][:110],
-                i,target,seen_sources)
+            # Search for the actual depicted subject first, not the
+            # generic beginning of the episode title.
+            subject_query=(entry.get("subject","")+" "+entry.get("single_action","")).strip()
+            path,source=free_media.source_image(
+                subject_query or topic,i,target,seen_sources)
             if path is not None:
                 source_credits.append({"scene":i+1,**source})
             else:
@@ -377,6 +380,20 @@ def main():
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     for pic in images:
         standards.validate_source_image(pic)
+    visual_mix=standards.visual_source_quality(
+        len(images),len(generated_scenes),len(source_credits),fallback_count,
+        max_fallback_fraction=float(os.getenv("MAX_PROCEDURAL_FRACTION","0.40")))
+    (OUT/"visual_source_report.json").write_text(
+        json.dumps(visual_mix,indent=2),encoding="utf-8")
+    if (os.getenv("REQUIRE_VISUAL_SOURCE_GATE","false").lower()=="true"
+            and not visual_mix["passes_source_mix_gate"]):
+        raise RuntimeError(
+            "Visual quality gate blocked this episode: "+
+            str(visual_mix["procedural_backup_cards"])+"/"+str(len(images))+
+            " scenes use plain backup cards. Supply a working image provider, "
+            "license-safe archival images or a compatible motion source. "
+            "No low-quality episode will be marked READY."
+        )
     motion = {}
     if (os.getenv("ENABLE_KAGGLE_MOTION") == "true"
             and os.getenv("VIDEO_RENDERER", "ffmpeg").lower() == "ffmpeg"):
@@ -418,7 +435,8 @@ def main():
              "captions_are_word_aligned":False,
              "captions_burned_in":burned,
              "i2v_generation_used":any(motion_shots.values()),
-             "i2v_shots":motion_shots}
+             "i2v_shots":motion_shots,
+             "visual_source_mix":visual_mix}
     (OUT/"quality_report.json").write_text(json.dumps(quality,ensure_ascii=False,indent=2))
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
             "local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",
