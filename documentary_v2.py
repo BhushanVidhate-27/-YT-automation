@@ -37,7 +37,25 @@ def post(url,headers,payload,attempts=3):
 
 def llm(prompt):
     r=post(os.environ["MODEL_BASE_URL"].rstrip("/")+"/chat/completions",{"Authorization":"Bearer "+os.environ["MODEL_API_KEY"]},{"model":os.environ["MODEL_NAME"],"messages":[{"role":"user","content":prompt}],"response_format":{"type":"json_object"}})
-    content=r.json()["choices"][0]["message"]["content"].strip()
+    response=r.json()
+    choice=response["choices"][0]
+    usage=response.get("usage") or {}
+    finish=choice.get("finish_reason")
+    # Record only counters and a known finish reason; never raw model output or credentials.
+    diagnostic={"finish_reason":finish if finish in ("stop","length","content_filter","tool_calls","function_call") else "unknown"}
+    for field in ("prompt_tokens","completion_tokens","total_tokens"):
+        value=usage.get(field) if isinstance(usage,dict) else None
+        diagnostic[field]=value if isinstance(value,int) and not isinstance(value,bool) and value>=0 else None
+    diagnostic["prompt_chars"]=len(prompt)
+    print("LLM_USAGE "+json.dumps(diagnostic),flush=True)
+    with (OUT/"llm_usage.jsonl").open("a",encoding="utf-8") as stream:
+        stream.write(json.dumps(diagnostic)+"\n")
+    if finish=="length":
+        raise ValueError("Model output truncated: finish_reason=length")
+    content=choice["message"]["content"]
+    if not isinstance(content,str):
+        raise ValueError("Model returned no text")
+    content=content.strip()
     if content.startswith("```"):
         content=re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$","",content,flags=re.I)
     return json.loads(content)
@@ -60,6 +78,7 @@ def script(topic):
     if entertainment and brief is not None:
         brief["reference_pacing_summary"]=research.get("reference_pacing_summary",{})
     if entertainment:
+        import entertainment_script
         import entertainment_audience
         audience=entertainment_audience.build(topic,
                     research if research.get("topic")==topic else {},llm,OUT)
@@ -70,7 +89,8 @@ def script(topic):
             act_brief={**(brief or {}),
                        "audience_context":entertainment_audience.for_act(audience,i+1)}
         identity=hashlib.sha256(json.dumps([topic, sections, act_brief, spoken_script.SCHEMA_VERSION, entertainment,
-                                             os.getenv("TARGET_WORDS_PER_ACT","265") if entertainment else None],
+                                             os.getenv("TARGET_WORDS_PER_ACT","265") if entertainment else None,
+                                             entertainment_script.SCRIPT_POLICY_VERSION if entertainment else None],
                                        ensure_ascii=False).encode("utf-8")).hexdigest()
         cached=OUT/("section_%02d.json"%(i+1))
         data=None
@@ -80,7 +100,8 @@ def script(topic):
                 narration=str(candidate.get("narration","")).strip()
                 if (candidate.get("policy_version")==spoken_script.SCHEMA_VERSION
                         and candidate.get("source_digest")==identity
-                        and spoken_script.section_is_clean(narration,opening=(i==0))):
+                        and spoken_script.section_is_clean(narration,opening=(i==0))
+                        and (not entertainment or not entertainment_script.validate_act(narration,i+1))):
                     data=candidate
                     print("Reusing validated script section",i+1,flush=True)
             except (ValueError,OSError,TypeError,AttributeError):
@@ -108,6 +129,11 @@ def script(topic):
     report=spoken_script.finalize_script(sections,OUT/"script_audit.json")
     report["entertainment_mode"]=entertainment
     report["section_checks"]=section_checks
+    if entertainment:
+        budget=5*entertainment_script.section_word_target()
+        report["episode_word_budget"]={"target":budget,"actual":words,
+            "difference":words-budget,"within_preferred_15_percent":abs(words-budget)<=budget*.15,
+            "note":"word budget is advisory; measured TTS duration is the delivery check"}
     (OUT/"script_audit.json").write_text(
         json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
     result={"title":topic,"narration":" ".join(sections),"word_count":words,

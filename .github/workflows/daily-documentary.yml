@@ -81,15 +81,36 @@ jobs:
             ~/.cache/huggingface
             ~/.cache/torch
           key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Restore checkpoints for this production run only
+        id: script-checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            output/discovery.json
+            output/audience_strategy.json
+            output/section_*.json
+          key: episode-script-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            episode-script-v2-${{ github.run_id }}-
       - name: Discover original entertainment episode from million-view reference
         if: env.ENTERTAINMENT_MODE == 'true'
-        run: python entertainment_discovery.py
+        run: |
+          if [ -s output/discovery.json ]; then
+            echo "Resuming discovery for this run"
+          else
+            python entertainment_discovery.py
+          fi
       - name: Choose target length, scene count, style and captions from reference
         if: env.ENTERTAINMENT_MODE == 'true'
         run: python entertainment_autopilot.py
       - name: Discover previously published historical topic and plan original angle
         if: env.ENTERTAINMENT_MODE != 'true'
-        run: python discover_documentary.py
+        run: |
+          if [ -s output/discovery.json ]; then
+            echo "Resuming discovery for this run"
+          else
+            python discover_documentary.py
+          fi
       - name: Render original bilingual documentary
         env:
           KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
@@ -111,6 +132,15 @@ jobs:
           fi
       - name: Deliver verified episode to Google Drive
         run: python drive_handoff.py --production-id "gha_${{ github.run_id }}_${{ github.run_attempt }}"
+      - name: Save script checkpoint after failed production
+        if: failure() && steps.script-checkpoint.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            output/discovery.json
+            output/audience_strategy.json
+            output/section_*.json
+          key: episode-script-v2-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Attach metadata for troubleshooting
         uses: actions/upload-artifact@v4
         if: always()
@@ -123,6 +153,8 @@ jobs:
             output/entertainment_visual_plan.json
             output/entertainment_style.json
             output/script.json
+            output/section_*.json
+            output/llm_usage.jsonl
             output/render_report.json
             output/scene_plan.json
             output/edit_decisions.json
