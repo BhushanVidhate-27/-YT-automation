@@ -364,6 +364,12 @@ def short_preview_script():
 def main():
     if os.getenv("PUBLISH","false").lower()=="true":
         raise RuntimeError("Publishing blocked pending historical and image review")
+    # Fail before narration/image API spending on unsupported pilot routes.
+    if os.getenv("ENTERTAINMENT_MODE","false").lower()=="true":
+        if os.getenv("VIDEO_RENDERER","ffmpeg").lower()!="ffmpeg":
+            raise RuntimeError("Entertainment stickman animation requires VIDEO_RENDERER=ffmpeg; HyperFrames does not composite the actor yet")
+        if os.getenv("DOCUMENTARY_ONE_MINUTE")=="true":
+            raise RuntimeError("The one-minute Roman documentary preview is not an entertainment pilot; use Daily production with trial_upload=true")
     short_preview = os.getenv("DOCUMENTARY_ONE_MINUTE") == "true"
     if short_preview:
         topic = "How Roman mortar could seal cracks"
