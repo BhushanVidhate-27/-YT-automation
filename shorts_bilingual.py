@@ -274,7 +274,7 @@ def quality_stage(timelines):
     from shorts_production import verify_final
     for lang in ("hi","en"):
         verify_final(OUT/f"short_{lang}.mp4",sum(timelines[lang]))
-    save("short_report.json",{"languages":["hi","en"],"motion":"all shots GPU generated","human_fact_and_visual_review_required":True,"publication":"public requested; automated technical checks only"})
+    save("short_report.json",{"languages":["hi","en"],"motion":"all shots GPU generated","human_fact_and_visual_review_required":True,"publication":"public requested" if os.getenv("SHORTS_PUBLIC_UPLOAD")=="true" else "Drive review"})
 
 def render(scripts,timelines):
     keyframes(scripts)
@@ -289,9 +289,11 @@ def main():
     from shorts_upload import resume
     service=drive_client()
     run_id=os.environ["GITHUB_RUN_ID"]
+    publish=os.getenv("SHORTS_PUBLIC_UPLOAD")=="true"
     folders=list_children(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+run_id)
     if any(list_children(service,f["id"],"SHORTS_READY.json") for f in folders):
-        resume(run_id)
+        if publish:
+            resume(run_id)
         return
     evidence=research()
     data=scripts(evidence,generate_json)
@@ -299,7 +301,8 @@ def main():
     render(data,timeline)
     thumbnails(data)
     package(data)
-    resume(run_id)
+    if publish:
+        resume(run_id)
 
 def thumbnails(data):
     for lang in ("hi","en"):
