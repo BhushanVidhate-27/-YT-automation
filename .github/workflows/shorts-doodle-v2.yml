@@ -1,6 +1,9 @@
 name: Shorts V2 — doodle experiment
 on:
   workflow_dispatch:
+  push:
+    branches: ['experiment/shorts-doodle-v2']
+    paths: ['ops/doodle-v2-test.txt']
   pull_request:
     branches: [main]
     paths: ['shorts_doodle_v2.py', '.github/workflows/shorts-doodle-v2.yml']
@@ -28,7 +31,7 @@ jobs:
           python shorts_doodle_v2.py --smoke
           python -m unittest discover -s tests -p 'test_shorts_*.py' -v
   generate:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/experiment/shorts-doodle-v2')
     runs-on: ubuntu-latest
     timeout-minutes: 340
     container:
@@ -50,6 +53,22 @@ jobs:
           python -m unittest discover -s tests -p 'test_shorts_*.py'
       - name: Verify renderer
         run: python shorts_doodle_v2.py --smoke
+      - name: Check both director endpoints (nonblocking probe)
+        run: |
+          python - <<'PY'
+          import json
+          from shorts_doodle_v2 import ask, OUT
+          results={}
+          for model in ('jailbreak/claude-sonnet-4-6','zai-org/glm-5.3-flash:free'):
+              try:
+                  results[model] = 'ok' if ask('Return only JSON {"ok":true}',model).get('ok') is True else 'unexpected response'
+              except Exception as e:
+                  results[model] = type(e).__name__
+          print(results)
+          OUT.mkdir(exist_ok=True)
+          (OUT/'model_probe.json').write_text(json.dumps(results,indent=2))
+          if 'ok' not in results.values(): raise SystemExit('Neither model endpoint passed')
+          PY
       - name: Restore voice weights
         uses: actions/cache@v4
         with:
@@ -67,7 +86,7 @@ jobs:
         timeout-minutes: 12
         run: python -u shorts_stages.py voice-en
       - name: Direct and render bilingual doodles
-        timeout-minutes: 90
+        timeout-minutes: 100
         run: python -u shorts_doodle_v2.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -78,6 +97,7 @@ jobs:
             short_output/short_*.mp4
             short_output/thumbnail_*.jpg
             short_output/*.srt
+            short_output/doodle_smoke.mp4
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
