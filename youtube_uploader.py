@@ -332,9 +332,10 @@ def process(service,youtube,folder,manifest_item,manifest,live=False,known=None,
     ids=[youtube_map[lang]["id"] for lang in ("en","hi")]
     data=youtube.videos().list(part="status",id=",".join(ids)).execute()
     states={item["id"]:item.get("status",{}).get("privacyStatus") for item in data.get("items",[])}
-    if any(states.get(video_id)!="private" for video_id in ids):
-        raise RuntimeError("YouTube private-upload verification failed; refusing completed status")
-    manifest["status"]="UPLOADED_PRIVATE"
+    expected_states={youtube_map[lang]["id"]:("public" if youtube_map[lang].get("public_test_verified") else "private") for lang in ("en","hi")}
+    if any(states.get(video_id)!=expected_states[video_id] for video_id in ids):
+        raise RuntimeError("YouTube upload visibility verification failed; refusing completed status")
+    manifest["status"]="UPLOADED_MIXED" if "public" in expected_states.values() else "UPLOADED_PRIVATE"
     update_manifest(service,manifest_item["id"],manifest)
     return {"production_id":production_id,"youtube":youtube_map}
 
