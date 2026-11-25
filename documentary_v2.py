@@ -488,9 +488,12 @@ def main():
     else:
         bible=enh.master_profile(topic,llm,OUT)
         plan=enh.plan_visuals(topic,scenes,bible,llm,OUT)
-        edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
         if os.getenv("EXPLAINER_MODE","false").lower()=="true":
-            edits=[{**e,"camera":"hold","transition":"cut","overlay_type":"none","overlay_text":""} for e in edits]
+            from explainer_editorial import edit_decisions
+            edits=edit_decisions(scenes)
+            (OUT/"edit_decisions.json").write_text(json.dumps(edits,ensure_ascii=False,indent=2))
+        else:
+            edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
     standards.validate_storyboard(plan,len(scenes))
     (OUT/"scene_plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2))
     # Pass the same grounded subject/action into any renderer's shot JSON.
@@ -548,6 +551,8 @@ def main():
             else:
                 path=image(entry["image_prompt"],i,topic,entry["narration"])
         except ImageQuotaExhausted:
+            if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+                raise RuntimeError("Explainer image quota exhausted; preserve checkpoint, do not replace sentence art with unrelated media")
             fallback_mode=True
             print("Image quota reached. Trying properly attributed free media before local graphics.",flush=True)
             path=None
@@ -576,6 +581,8 @@ def main():
         max_fallback_fraction=float(os.getenv("MAX_PROCEDURAL_FRACTION","0.40")))
     (OUT/"visual_source_report.json").write_text(
         json.dumps(visual_mix,indent=2),encoding="utf-8")
+    if os.getenv("EXPLAINER_MODE","false").lower()=="true" and len(generated_scenes)!=len(scenes):
+        raise RuntimeError("Explainer requires an original illustration for each sentence beat")
     if (os.getenv("REQUIRE_VISUAL_SOURCE_GATE","false").lower()=="true"
             and not visual_mix["passes_source_mix_gate"]):
         raise RuntimeError(
@@ -665,8 +672,10 @@ def main():
             "target_shots_per_minute":cfg["target_shots_per_minute"],
             "quality_report":"quality_report.json",
             "editorial_status":"UNREVIEWED","image_status":"artistic reconstructions",
-            "hindi_alignment":("measured synthesized phrase durations" if entertainment else "estimated proportional timing (not forced alignment)"),
+            "hindi_alignment":"measured synthesized utterance durations (not forced alignment)",
             "hindi_tts":"online Edge TTS unofficial service; may fail or change"}
+    if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+        report.update({"editorial_mode":"sentence_ink_explainer","sentence_beats":len(scenes),"pause_seconds":0.30,"native_motion_requested":False,"alignment":"measured utterance boundaries, frame-rounded; not word-aligned","visual_review_verified":False})
     if entertainment:
         autopilot_file=OUT/"entertainment_autopilot.json"
         if autopilot_file.exists():
