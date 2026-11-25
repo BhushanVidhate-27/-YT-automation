@@ -6,7 +6,7 @@ on:
     paths: ['ops/doodle-v2-test.txt']
   pull_request:
     branches: [main]
-    paths: ['shorts_doodle_v2.py', '.github/workflows/shorts-doodle-v2.yml']
+    paths: ['shorts_doodle*.py', '.github/workflows/shorts-doodle-v2.yml', 'tests/test_doodle_v2.py']
 permissions:
   contents: read
   packages: read
@@ -29,6 +29,7 @@ jobs:
         run: |
           python -m py_compile shorts_*.py
           python shorts_doodle_v2.py --smoke
+          python -m unittest discover -s tests -p 'test_doodle_v2.py' -v
           python -m unittest discover -s tests -p 'test_shorts_*.py' -v
   generate:
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/experiment/shorts-doodle-v2')
@@ -50,6 +51,7 @@ jobs:
       - name: Validate code before expensive generation
         run: |
           python -m py_compile shorts_*.py kaggle_motion.py kaggle_motion_worker.py
+          python -m unittest discover -s tests -p 'test_doodle_v2.py' -v
           python -m unittest discover -s tests -p 'test_shorts_*.py'
       - name: Verify renderer
         run: python shorts_doodle_v2.py --smoke
@@ -98,6 +100,7 @@ jobs:
             short_output/thumbnail_*.jpg
             short_output/*.srt
             short_output/doodle_smoke.mp4
+            short_output/visual_review_*.jpg
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
