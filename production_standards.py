@@ -149,9 +149,12 @@ def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
     max_seconds=cfg["max_shot_seconds"] if max_seconds is None else max_seconds
     seconds=sum(float(t) for t in durations)
     rate=60*len(durations)/seconds if seconds>0 else 0
-    if rate+1e-6<min_rate:raise ValueError(
+    explainer=os.getenv("EXPLAINER_MODE","false").lower()=="true"
+    if explainer and any(shot.get("source_scene")!=i or shot.get("camera")!="hold" or shot.get("beat")!=0 for i,shot in enumerate(edits)):
+        raise ValueError("Explainer must hold one distinct art beat per spoken segment")
+    if not explainer and rate+1e-6<min_rate:raise ValueError(
         "Video edit density %.1f below minimum %d shots/minute"%(rate,min_rate))
-    if any(float(t)<=0 or float(t)>max_seconds+1e-5 for t in durations):
+    if any(not math.isfinite(float(t)) or float(t)<=0 or (not explainer and float(t)>max_seconds+1e-5) for t in durations):
         raise ValueError("Shot exceeds maximum length or has invalid duration")
     transition_stats=profiles.transition_policy(edits)
     for i,shot in enumerate(edits):
