@@ -3,6 +3,7 @@
 The LLM edits prose, not evidence. Historical fact and rights review remain manual.
 """
 import json
+import os
 import re
 from pathlib import Path
 
@@ -81,6 +82,17 @@ def draft_section_prompt(topic,part,previous,brief=None,prior_sections=None):
         "already_narrated_acts":history,
         "research_brief_not_fact_evidence":brief or {},
     }
+    if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+        return ("Write one original act for a question-led educational ink explainer. "
+                "Start act one with a concrete curiosity hook, then answer the title through "
+                "simple cause-and-effect examples. Each sentence must communicate one visual idea "
+                "that can be illustrated immediately. Prefer natural 8–18 word sentences, "
+                "use connected transitions, maintain a consistent subject, avoid repetitive hooks. "
+                "Distinguish established facts from uncertainty; no invented evidence, statistics "
+                "or citations. Write 240–290 spoken words, no headings or bullet lists. "
+                "Use the preceding acts for continuity; act five resolves the question. "
+                'Return strict JSON only: {"narration":"..."}. CONTEXT: '
+                + json.dumps(plan,ensure_ascii=False))
     return (
         "ROLE: Award-winning history documentary writer and fact-cautious story editor. "
         "Create one ORIGINAL narrated act for a 16:9 hand-painted 2D documentary. "
@@ -133,6 +145,8 @@ def polish_section(draft,topic,part,ask):
         "Return JSON only: {\"narration\":\"...\"}. Text to edit: "
         +draft
     )
+    if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+        prompt += "\nKeep one concrete visual idea per sentence, with brief conversational sentences and causal links. Do not add facts."
     value=ask(prompt)
     polished=str(value.get("narration","")).strip() if isinstance(value,dict) else ""
     if not polished:
