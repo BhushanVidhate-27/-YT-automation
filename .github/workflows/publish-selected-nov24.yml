@@ -6,13 +6,19 @@ on:
     paths: ['ops/publish-selected-nov24.txt']
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: selected-nov24-public-test
   cancel-in-progress: false
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     env:
       PYTHONUNBUFFERED: '1'
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -24,18 +30,17 @@ jobs:
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Install official OAuth client and check media tools
+      - name: Verify preinstalled media and OAuth runtime
+        id: runtime
         run: |
-          pip install google-api-python-client google-auth google-auth-httplib2 Pillow requests
+          python -c "import googleapiclient, google.oauth2.credentials, PIL, requests"
+          ffmpeg -version
           ffprobe -version
       - name: Publish existing animated Short (no regeneration)
         id: short
         timeout-minutes: 14
         run: python -u publish_selected_test.py short
       - name: Promote existing long-form upload in place
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.runtime.outcome == 'success'
         timeout-minutes: 12
         run: python -u publish_selected_test.py long

@@ -113,7 +113,13 @@ def publish_long():
         body={"id":LONG_VIDEO,"status":{"privacyStatus":"public","selfDeclaredMadeForKids":status.get("selfDeclaredMadeForKids",False)}}
         if "containsSyntheticMedia" in status:
             body["status"]["containsSyntheticMedia"]=status["containsSyntheticMedia"]
-        yt.videos().update(part="status",body=body).execute()
+        from google.auth.exceptions import RefreshError
+        try:
+            yt.videos().update(part="status",body=body).execute()
+        except RefreshError as exc:
+            if "invalid_scope" in str(exc):
+                raise RuntimeError("Existing YouTube refresh token does not authorize youtube.force-ssl; one-time OAuth reauthorization is required to promote this existing video. No duplicate upload attempted.") from None
+            raise
     wait_processed(yt,LONG_VIDEO)
     entry["privacy"]="public"
     entry["public_test_verified"]=True
