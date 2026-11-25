@@ -65,7 +65,10 @@ def init():
         b.save("short_brief.json",plan["brief"])
         for lang,script in plan["scripts"].items():
             b.validate_script(script,lang)
-            b.save(f"script_{lang}.json",script)
+            path=OUT/f"script_{lang}.json"
+            if path.is_file() and read(path.name)!=script:
+                raise RuntimeError("Recovered script does not match durable plan")
+            b.save(path.name,script)
     refs,topics=history(service,root,run_id) if not ready else (set(),set())
     b.save("shorts_history.json",{"ids":sorted(refs),"topics":sorted(topics)})
     b.save("stage_identity.json",{"run_id":run_id})
@@ -129,6 +132,16 @@ def checkpoint(stage,fn):
             return
     except (OSError,ValueError,KeyError):
         pass
+    order=["discovery","captions","storyboard","reserve","voice-hi","voice-en","keyframes","kaggle","edit","quality","thumbnails","package","upload"]
+    if key in order and key not in ("reserve","package","upload"):
+        for downstream in order[order.index(key)+1:]:
+            records.pop(downstream,None)
+        if key in ("discovery","captions"):
+            for name in ("short_brief.json","script_hi.json","script_en.json"):
+                (OUT/name).unlink(missing_ok=True)
+        if key=="storyboard" and previous.get("status")=="complete":
+            for name in ("short_brief.json","script_hi.json","script_en.json"):
+                (OUT/name).unlink(missing_ok=True)
     start=time.monotonic()
     print("START",stage,flush=True)
     try:
