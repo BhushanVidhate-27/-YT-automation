@@ -236,21 +236,29 @@ def motion_check(path):
     if len(frames)<3 or np.mean(np.abs(np.diff(frames,axis=0)))<0.7:
         raise RuntimeError("Generated shot is effectively static")
 
-def keyframes(scripts):
+def keyframes(scripts, *, shared=False):
     from PIL import Image, ImageOps
     from shorts_production import make_keyframe
     for lang in ("hi","en"):
         beats=scripts[lang]["beats"]
         for i,b in enumerate(beats):
+            if shared and lang == "en":
+                from shutil import copyfile
+                copyfile(OUT/f"key_hi_{i}.jpg", OUT/f"key_en_{i}.jpg")
+                continue
             src=make_keyframe(b["image_prompt"],scripts[lang]["visual_bible"],OUT/f"source_{lang}_{i}.jpg")
             dest=OUT/f"key_{lang}_{i}.jpg"
             with Image.open(src) as im:
                 ImageOps.fit(im.convert("RGB"),(288,512)).save(dest)
 
-def motion_stage(scripts):
+def motion_stage(scripts, *, shared=False):
     import kaggle_motion
     from shorts_production import generate_motion
     for lang in ("hi","en"):
+        if shared and lang == "en":
+            # Same locked visuals; the edit trims them to English speech independently.
+            save("motion_paths_en.json", json.loads((OUT/"motion_paths_hi.json").read_text()))
+            continue
         beats=scripts[lang]["beats"]
         images={i:OUT/f"key_{lang}_{i}.jpg" for i in range(len(beats))}
         plan={i:{"single_action":b["action"]} for i,b in enumerate(beats)}
@@ -327,13 +335,13 @@ def thumbnails(data):
         with Image.open(src) as im:
             ImageOps.fit(im.convert("RGB"),(720,1280)).save(OUT/f"thumbnail_{lang}.jpg")
 
-def package(data, *, run_id=None):
+def package(data, *, run_id=None, brief=None):
     from drive_handoff import drive_client,create_folder
     run_id = run_id or os.environ["GITHUB_RUN_ID"]
     service=drive_client()
     folder=create_folder(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+run_id)
     from shorts_upload import deliver
-    deliver(service,folder,OUT,run_id,data)
+    deliver(service,folder,OUT,run_id,data,brief=brief)
 
 if __name__=="__main__":
     import sys

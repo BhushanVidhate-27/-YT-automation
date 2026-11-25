@@ -54,15 +54,21 @@ To deliver at exactly 06:00 IST, introduce a separate approved scheduling/public
 
 ## YouTube Shorts posting
 
+**Shorts — bilingual motion** runs daily at **6:00 AM IST** from the default branch. GitHub may start scheduled jobs late. It selects an unused episode from `shorts_catalog/episodes.json`, saves the locked plan to Drive, creates shared motion footage, and edits English and Hindi Shorts to their separately measured narration. After both pass technical checks, it uploads both publicly and verifies their YouTube status. The schedule starts production at 6:00 AM IST and publishing follows the render. No ChatGPT session, script model gateway, Supadata or Zernio account is needed for this job.
+
+The daily job uses only the checked-in episode catalog. Add distinct source-backed topics, original paired narration, and visual beats there before the catalog runs out. Every episode ID is reserved in Drive before rendering. The workflow stops when it has no unused episode. To pause only the cron job, set the repository variable `PAUSE_SCHEDULED_SHORTS=true`.
+
 Run **Shorts — bilingual motion** from Actions. The `posting` input supports:
 
 - `drive-only` saves both finished Shorts to Drive and Actions for review.
 - `public` explicitly posts both English and Hindi Shorts from that run using the YouTube Data API.
-- `repository-setting` follows the Actions repository variable `ENABLE_SHORTS_PUBLIC_UPLOAD`. Create it with value `true` under **Settings → Secrets and variables → Actions → Variables** to enable public posting for runs that follow the setting. An absent variable defaults to Drive delivery.
+- `repository-setting` follows the Actions repository variable `ENABLE_SHORTS_PUBLIC_UPLOAD` for manually dispatched runs and the existing push trigger. An absent variable defaults to Drive delivery. The daily schedule publishes publicly unless paused.
 
 To post a reviewed pair already delivered to Drive, run **Shorts — resume public upload** with the original bilingual production run ID. This uses that run's `SHORTS_READY.json` and recovers recorded YouTube IDs. The selected-video test and the standalone **Run me — Shorts** vector preview are separate workflows. The preview is for Drive review and does not create the bilingual upload manifest.
 
 If rendering stopped after saving its Drive plan, start **Shorts — bilingual motion** with `resume_run_id` set to the original run ID. It reuses the saved scripts and topic. If Edge TTS fails or its speech cannot fit the shot timing, the workflow regenerates all Hindi narration with one Kokoro voice.
+
+The automated publishing gate checks the source-backed scripts against the catalog, verifies checksums on both rendered files downloaded from Drive, and checks media, motion and playback. It does not independently judge the semantic accuracy of every AI-generated shot. Keep visual instructions literal and limited to the sourced explanation.
 
 Public Shorts use the existing `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, and `YOUTUBE_REFRESH_TOKEN` with `youtube.upload` and `youtube.readonly`. `ENABLE_PRIVATE_UPLOAD` and Zernio settings control the separate documentary uploader. For a video already uploaded privately, change its visibility in YouTube Studio or authorize the `youtube.force-ssl` scope for the API workflow that updates existing uploads in place.
 

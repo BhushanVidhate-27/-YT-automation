@@ -1,4 +1,5 @@
 """Public Shorts uploads; durable Drive checkpoints, independent of long-form."""
+import hashlib
 import json
 import os
 import re
@@ -8,7 +9,7 @@ from pathlib import Path
 LANGS=("hi","en")
 REQUIRED=[f"{prefix}_{lang}.{ext}" for lang in LANGS for prefix,ext in (("short","mp4"),("thumbnail","jpg"),("captions","srt"),("script","json"))]+["short_report.json"]
 
-def deliver(service,folder,out,run_id,data):
+def deliver(service,folder,out,run_id,data,*,brief=None):
     from drive_handoff import upload_file,list_children,download_json
     if not re.fullmatch(r"[0-9]+",run_id):
         raise ValueError("Invalid run ID")
@@ -16,19 +17,34 @@ def deliver(service,folder,out,run_id,data):
     if matches:
         if len(matches)!=1: raise RuntimeError("Duplicate Shorts manifest")
         return matches[0]["id"],download_json(service,matches[0]["id"])
-    files=[upload_file(service,folder,out/name) for name in REQUIRED]
+    if brief is not None:
+        from shorts_catalog import validate_lock
+        validate_lock(brief, data)
+    files=[]
+    for name in REQUIRED:
+        path=out/name
+        entry=upload_file(service,folder,path)
+        if brief is not None:
+            with path.open("rb") as f:
+                entry["sha256"]=hashlib.file_digest(f,"sha256").hexdigest()
+        files.append(entry)
     titles={lang:(str(data[lang]["title"]).strip()[:85]+" #Shorts") for lang in LANGS}
     manifest={"version":2,"kind":"shorts","production_id":"shorts-"+run_id,"status":"READY","target_privacy":"public","youtube":{},"files":files,"titles":titles}
+    if brief is not None:
+        manifest["catalog"]=brief
     path=out/"SHORTS_READY.json"
     path.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
     item=upload_file(service,folder,path)
     return item["drive_id"],manifest
 
-def upload_public(yt,path,title,lang,marker):
+def upload_public(yt,path,title,lang,marker,*,source_urls=()):
     from googleapiclient.http import MediaFileUpload
     from googleapiclient.errors import HttpError
+    description="Original educational Short with AI-assisted illustrations and narration. #Shorts"
+    if source_urls:
+        description += ("\n\nSources\n" if lang=="en" else "\n\nस्रोत\n") + "\n".join(source_urls)
     request=yt.videos().insert(part="snippet,status",
-        body={"snippet":{"title":title,"description":"Original AI-assisted educational Short. #Shorts\n\n"+marker,"categoryId":"27","defaultLanguage":lang,"tags":["Shorts"]},
+        body={"snippet":{"title":title,"description":description+"\n\n"+marker,"categoryId":"27","defaultLanguage":lang,"tags":["Shorts"]},
               "status":{"privacyStatus":"public","selfDeclaredMadeForKids":False,"containsSyntheticMedia":True}},
         media_body=MediaFileUpload(str(path),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True),notifySubscribers=False)
     failures=0
@@ -60,13 +76,16 @@ def wait_processed(yt,vid):
         if attempt<39:time.sleep(15)
     raise RuntimeError("Processing pending; resume upload workflow without rendering again")
 
-def upload(service,manifest_id,manifest,out):
+def upload(service,manifest_id,manifest,out,*,require_catalog=False):
     from youtube_uploader import youtube_client,existing_uploads,upload_caption
     from drive_handoff import update_manifest,download_media
     from googleapiclient.http import MediaFileUpload
     if manifest.get("kind")!="shorts" or manifest.get("target_privacy")!="public" or manifest.get("status") not in ("READY","PARTIAL","UPLOADED_PUBLIC"):
         raise ValueError("Invalid public Shorts upload manifest; old private manifests are not republished")
     if not re.fullmatch(r"shorts-[0-9]+",manifest["production_id"]):raise ValueError("Invalid production ID")
+    brief=manifest.get("catalog")
+    if require_catalog and not brief:
+        raise ValueError("Automatic public upload requires a locked catalog episode")
     expected={f["name"]:f for f in manifest["files"]}
     if not set(REQUIRED)<=set(expected):raise ValueError("Incomplete Shorts manifest")
     yt=youtube_client()
@@ -75,7 +94,19 @@ def upload(service,manifest_id,manifest,out):
         path=out/name
         download_media(service,expected[name]["drive_id"],path)
         if path.stat().st_size!=int(expected[name]["size"]):raise RuntimeError("Incomplete Drive download")
+        if brief:
+            with path.open("rb") as f:
+                if hashlib.file_digest(f,"sha256").hexdigest()!=expected[name].get("sha256"):
+                    raise RuntimeError("Drive file differs from the verified render: " + name)
         return path
+    sources=()
+    if brief:
+        from shorts_catalog import validate_lock
+        scripts={lang:json.loads(fetch(f"script_{lang}.json").read_text(encoding="utf-8")) for lang in LANGS}
+        validate_lock(brief, scripts)
+        sources=brief["source_urls"]
+        if any(manifest["titles"][lang]!=scripts[lang]["title"]+" #Shorts" for lang in LANGS):
+            raise ValueError("Manifest titles differ from the locked episode")
     # Confirm both movies and thumbnails exist before any public upload.
     from shorts_production import verify_final
     from PIL import Image
@@ -91,7 +122,7 @@ def upload(service,manifest_id,manifest,out):
         entry=manifest["youtube"].get(lang)
         marker="YT-AUTO-EPISODE:"+manifest["production_id"]+":"+lang
         if not entry:
-            vid=known.get(marker) or upload_public(yt,out/f"short_{lang}.mp4",manifest["titles"][lang],lang,marker)
+            vid=known.get(marker) or upload_public(yt,out/f"short_{lang}.mp4",manifest["titles"][lang],lang,marker,source_urls=sources)
             entry=manifest["youtube"][lang]={"id":vid}
             manifest["status"]="PARTIAL"
             update_manifest(service,manifest_id,manifest)
@@ -115,7 +146,7 @@ def upload(service,manifest_id,manifest,out):
     (out/"youtube_upload.json").write_text(json.dumps(manifest["youtube"],indent=2))
     return manifest["youtube"]
 
-def resume(run_id):
+def resume(run_id,*,require_catalog=False):
     from drive_handoff import drive_client,list_children,download_json
     if not re.fullmatch(r"[0-9]+",run_id):raise ValueError("Invalid original run ID")
     service=drive_client()
@@ -127,7 +158,7 @@ def resume(run_id):
     if manifest.get("production_id")!="shorts-"+run_id:raise RuntimeError("Manifest run mismatch")
     out=Path("short_output")
     out.mkdir(exist_ok=True)
-    return upload(service,items[0]["id"],manifest,out)
+    return upload(service,items[0]["id"],manifest,out,require_catalog=require_catalog)
 
 if __name__=="__main__":
     resume(os.environ["SHORTS_RESUME_RUN_ID"])

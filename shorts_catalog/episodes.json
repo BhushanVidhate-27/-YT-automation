@@ -1,0 +1,501 @@
+[
+  {
+    "id": "lightning-thunder-delay",
+    "topic": "Why thunder arrives after lightning",
+    "source_urls": [
+      "https://www.weather.gov/safety/lightning-science-thunder"
+    ],
+    "titles": {
+      "en": "Why you see lightning before hearing thunder",
+      "hi": "बिजली पहले दिखती है, गरज बाद में क्यों सुनाई देती है?"
+    },
+    "visual_bible": "Portrait educational animation, deep navy storm clouds above an empty landscape, ivory lightning and soft cyan rings for sound. Keep the camera sheltered indoors whenever a viewer is implied. Single brief flash, no rapid flicker, no text or logos.",
+    "beats": [
+      [
+        "Lightning flashes. Why does the thunder wait?",
+        "बिजली चमकती है। गरज सुनने में देर क्यों लगती है?",
+        "Distant thundercloud seen from inside through a broad window",
+        "Show a single brief flash in the distance"
+      ],
+      [
+        "The flash and the sound start at the same strike.",
+        "चमक और आवाज़, दोनों एक ही बिजली से पैदा होती हैं।",
+        "Brief distant lightning channel with a soft ring beginning around it",
+        "Start the light and the sound ring from the same location"
+      ],
+      [
+        "Lightning heats the air around its path very quickly.",
+        "बिजली अपने रास्ते की हवा को तेज़ी से गरम करती है।",
+        "Simple cutaway of the thin glowing lightning channel in cool dark air",
+        "Show a narrow warm glow appear around the channel"
+      ],
+      [
+        "That hot air expands and sends out a sound wave.",
+        "गरम हवा फैलती है और आवाज़ की लहर बनाती है।",
+        "Abstract cross section of air expanding around the lightning channel",
+        "Send one pale sound wave outward"
+      ],
+      [
+        "Light travels much faster than sound through the air.",
+        "हवा में रोशनी आवाज़ से बहुत तेज़ चलती है।",
+        "Wide diagram of storm cloud and a distant window",
+        "Light reaches the window while a sound ring lags behind"
+      ],
+      [
+        "So the flash reaches you before the sound wave.",
+        "इसलिए चमक पहले दिखती है और आवाज़ बाद में आती है।",
+        "In a dim room, window briefly lit by distant lightning",
+        "A sound wave reaches the window after the light has faded"
+      ],
+      [
+        "A more distant strike gives sound farther to travel.",
+        "बिजली जितनी दूर गिरे, आवाज़ को उतना दूर आना पड़ता है।",
+        "Wide view of a faraway storm beyond hills and a sheltered window",
+        "Let the sound ring move steadily across the long distance"
+      ],
+      [
+        "That gap is the time sound needs to reach you.",
+        "यही अंतर बताता है कि आवाज़ पहुँचने में देर लगी।",
+        "Storm and window shown with a single light beam and one sound ring",
+        "End as the delayed sound ring reaches the window"
+      ]
+    ]
+  },
+  {
+    "id": "blue-sky-red-sunset",
+    "topic": "Why the daytime sky is blue and sunsets turn red",
+    "source_urls": [
+      "https://spaceplace.nasa.gov/blue-sky/en/"
+    ],
+    "titles": {
+      "en": "Why the same sky looks blue, then orange",
+      "hi": "वही आसमान कभी नीला और कभी नारंगी क्यों दिखता है?"
+    },
+    "visual_bible": "Portrait flat editorial science animation, clean atmospheric layers over the same low horizon, cool blue for scattered light, amber and red for sunset. Clear wide rays, original diagrams, no labels, text, logos or stars in daylight.",
+    "beats": [
+      [
+        "One sky looks blue at noon and orange at sunset.",
+        "वही आसमान दोपहर में नीला और शाम को नारंगी दिखता है।",
+        "Two views of the same quiet horizon, blue daylight and warm sunset",
+        "Reveal the two sky colors across the matching horizon"
+      ],
+      [
+        "Sunlight looks white, but it contains many colors.",
+        "धूप सफ़ेद दिखती है, लेकिन उसमें कई रंग होते हैं।",
+        "A single bright white beam entering a glass prism",
+        "Spread the white beam into a gentle fan of colors"
+      ],
+      [
+        "Air molecules scatter light as it enters the atmosphere.",
+        "वायुमंडल में हवा के अणु रोशनी को बिखेरते हैं।",
+        "Simple cutaway of sunlight entering a thin atmospheric layer",
+        "Show a few rays scattering away from the incoming shaft"
+      ],
+      [
+        "Blue light scatters more easily than red light.",
+        "नीली रोशनी लाल रोशनी से ज़्यादा बिखरती है।",
+        "A blue ray and red ray passing through the same air layer",
+        "Scatter blue paths sideways while most red paths continue"
+      ],
+      [
+        "Scattered blue light reaches your eyes from across the sky.",
+        "बिखरी नीली रोशनी आसमान के कई हिस्सों से हम तक आती है।",
+        "Observer silhouette beneath a blue dome with lightly marked ray paths",
+        "Send soft blue light down from multiple parts of the dome"
+      ],
+      [
+        "At sunset, sunlight takes a longer path through air.",
+        "शाम को धूप हवा में ज़्यादा लंबा रास्ता तय करती है।",
+        "The low sun viewed over a curved atmospheric cross section",
+        "Trace a long shallow ray through the air toward the horizon"
+      ],
+      [
+        "More blue scatters away, leaving warmer colors along that path.",
+        "ज़्यादा नीली रोशनी बिखरती है, तो लाल और नारंगी रंग बचते हैं।",
+        "A long shallow sunray through a clear layered atmosphere",
+        "Scatter the blue rays to either side and let amber reach the horizon"
+      ],
+      [
+        "Same sunlight, different path. That changes the colors you see.",
+        "धूप वही है, रास्ता बदलता है, और रंग अलग दिखते हैं।",
+        "Return to the matching sky views with the two light paths",
+        "Dissolve from overhead blue rays to the shallow orange sunset path"
+      ]
+    ]
+  },
+  {
+    "id": "ice-floats",
+    "topic": "Why ordinary ice floats in water",
+    "source_urls": [
+      "https://www.usgs.gov/water-science-school/science/water-density"
+    ],
+    "titles": {
+      "en": "Why ice floats in the water it came from",
+      "hi": "बर्फ़ पानी में डूबने के बजाय तैरती क्यों है?"
+    },
+    "visual_bible": "Portrait science film with one clear tumbler, a single clear ice cube, midnight blue studio, restrained cyan highlights. Molecular views use simple dots and an open repeating lattice, shown as stylized diagrams. No text or logos.",
+    "beats": [
+      [
+        "Drop an ice cube into water. It floats.",
+        "पानी में बर्फ़ का टुकड़ा डालो। वह तैरता है।",
+        "Extreme close-up of an ice cube just above clear water",
+        "Drop the cube, splash briefly, and let it bob back up"
+      ],
+      [
+        "But that ice is just water in solid form.",
+        "लेकिन बर्फ़ भी पानी है, बस ठोस रूप में।",
+        "Same ice cube floating in the same clear glass",
+        "Move from the waterline to the same partly submerged cube"
+      ],
+      [
+        "Freezing changes how the water molecules fit together.",
+        "जमने पर पानी के अणुओं की बनावट बदल जाती है।",
+        "Stylized cutaway from liquid water into the solid ice",
+        "Reveal the liquid and solid molecular arrangements"
+      ],
+      [
+        "In liquid water, molecules move past one another.",
+        "तरल पानी में अणु एक दूसरे के पास से गुज़रते हैं।",
+        "Close view of tightly spaced moving water molecules",
+        "Let the dots move around their neighbors"
+      ],
+      [
+        "In ice, they settle into a more open pattern.",
+        "बर्फ़ में वही अणु एक खुली जाली बनाते हैं।",
+        "The same dots in an open repeating ice lattice",
+        "Bring the dots into an open repeating lattice"
+      ],
+      [
+        "The same amount of water takes up more space.",
+        "अब उतना ही पानी ज़्यादा जगह घेरता है।",
+        "Two equal sets of dots, one spread out in a wider space",
+        "Expand the outline around the open lattice without adding dots"
+      ],
+      [
+        "That makes ordinary ice less dense than liquid water.",
+        "इसलिए साधारण बर्फ़ का घनत्व तरल पानी से कम होता है।",
+        "Return to the cube and liquid, with an inset of the open pattern",
+        "Dissolve the lattice into the floating ice cube"
+      ],
+      [
+        "So the cube stays at the surface as it melts.",
+        "इसीलिए पिघलते हुए भी बर्फ़ सतह पर रहती है।",
+        "Same floating cube at the surface of the glass",
+        "Hold the waterline while the top corners slowly round"
+      ]
+    ]
+  },
+  {
+    "id": "moon-phases",
+    "topic": "Why the moon changes shape over a month",
+    "source_urls": [
+      "https://science.nasa.gov/moon/moon-phases/"
+    ],
+    "titles": {
+      "en": "What actually changes during the Moon’s phases?",
+      "hi": "चाँद का आकार बदलता हुआ क्यों दिखता है?"
+    },
+    "visual_bible": "Portrait editorial astronomy model. One dark indigo background, Sun always lighting from the left in orbital diagrams, ivory Moon and small blue Earth. Show stylized diagrams only, not realistic distance or scale, no text or logos.",
+    "beats": [
+      [
+        "The Moon looks like a thin slice, then a circle.",
+        "चाँद कभी पतली कली जैसा, कभी गोल दिखता है।",
+        "Same Moon at crescent and full phases in two circular windows",
+        "Switch smoothly between the two views"
+      ],
+      [
+        "But the Moon itself stays round through those changes.",
+        "इन बदलावों के दौरान चाँद खुद गोल ही रहता है।",
+        "A round Moon sphere with one illuminated side",
+        "Reveal the unlit portion without changing the outline"
+      ],
+      [
+        "Sunlight always lights roughly half of the Moon.",
+        "सूरज की रोशनी चाँद के करीब आधे हिस्से पर पड़ती है।",
+        "One beam direction aimed at a Moon sphere",
+        "Keep one hemisphere illuminated, with a soft boundary"
+      ],
+      [
+        "The Moon moves around Earth as the days pass.",
+        "दिन बीतने के साथ चाँद पृथ्वी के चारों ओर घूमता है।",
+        "Simple Earth and Moon orbital diagram with left-side sunlight",
+        "Move the Moon along a short arc around Earth"
+      ],
+      [
+        "From Earth, we see different amounts of that bright half.",
+        "पृथ्वी से हमें उस चमकते हिस्से का अलग आकार दिखता है।",
+        "Orbital view with small Earth-view Moon inset",
+        "Change the inset while the Moon moves across its orbit"
+      ],
+      [
+        "Near new moon, the side facing us is mostly dark.",
+        "अमावस्या के पास हमारी ओर वाला हिस्सा लगभग अँधेरा दिखता है।",
+        "Moon between sunlight and Earth in a simplified orbital view",
+        "Show a mostly dark Earth-view inset"
+      ],
+      [
+        "Near full moon, we see nearly the whole bright side.",
+        "पूर्णिमा के पास हमें लगभग पूरा चमकता हिस्सा दिखाई देता है।",
+        "Moon on the far side of Earth from the Sun with the orbit slightly offset",
+        "Show a nearly fully lit Earth-view inset"
+      ],
+      [
+        "The phase changes because our view of sunlight changes.",
+        "हम रोशनी को अलग कोण से देखते हैं, इसलिए कलाएँ बदलती हैं।",
+        "Sequence of crescent, quarter, and full Moon diagrams",
+        "Reveal the three phases on the same round outline"
+      ]
+    ]
+  },
+  {
+    "id": "ocean-salt",
+    "topic": "How salt gets into the ocean",
+    "source_urls": [
+      "https://oceanservice.noaa.gov/facts/whysalty.html",
+      "https://oceanservice.noaa.gov/facts/riversnotsalty.html"
+    ],
+    "titles": {
+      "en": "Why the ocean tastes salty and rivers usually don’t",
+      "hi": "नदियों का पानी समुद्र जितना खारा क्यों नहीं होता?"
+    },
+    "visual_bible": "Portrait painted science animation, clear ochre rock, teal rivers and deep indigo ocean. Use tiny amber dots to symbolize dissolved ions, never visible salt grains in water. No text or logos.",
+    "beats": [
+      [
+        "The river runs into the sea. Why is the sea saltier?",
+        "नदी समुद्र में मिलती है। फिर समुद्र ज़्यादा खारा क्यों है?",
+        "River mouth splitting through sand into an indigo sea",
+        "Let teal river water stream toward the sea"
+      ],
+      [
+        "Rainwater dissolves small amounts of minerals from rocks.",
+        "बारिश के पानी में चट्टानों से थोड़ा खनिज घुलता है।",
+        "Rainwater running across cracked rock with tiny symbolic ions",
+        "Carry a few amber dots away in the water"
+      ],
+      [
+        "Rivers carry some of those dissolved ions to the ocean.",
+        "नदियाँ इन घुले कणों में से कुछ समुद्र तक ले जाती हैं।",
+        "Clear river channel leading to the same ocean",
+        "Move amber dots down the river toward the sea"
+      ],
+      [
+        "Water leaves the ocean when it evaporates.",
+        "समुद्र का कुछ पानी भाप बनकर ऊपर उठ जाता है।",
+        "Sunny ocean surface with stylized water vapor",
+        "Lift faint vapor above the surface"
+      ],
+      [
+        "The dissolved salt stays behind when the water evaporates.",
+        "पानी भाप बनता है, लेकिन घुला नमक वहीं रह जाता है।",
+        "Ocean cutaway with amber dots below the surface and vapor above",
+        "Move vapor upward while the amber dots stay underwater"
+      ],
+      [
+        "Hot vents on the sea floor also exchange minerals with seawater.",
+        "समुद्र तल के गरम सोतों पर भी खनिजों का आदान प्रदान होता है।",
+        "Stylized seafloor vent with dark mineral plume",
+        "Raise a small plume into the surrounding water"
+      ],
+      [
+        "Some dissolved minerals also leave the water or get used.",
+        "कुछ घुले खनिज पानी से निकलते हैं या इस्तेमाल होते हैं।",
+        "Seafloor deposits and a clearly stylized shell",
+        "Gather a few symbolic ions near the sediment and shell"
+      ],
+      [
+        "The sea's saltiness reflects that balance built over time.",
+        "समुद्र का खारापन समय के साथ बने इसी संतुलन का नतीजा है।",
+        "Wide return to the river mouth, ocean and seafloor in cutaway",
+        "Follow the connected flows from land to ocean"
+      ]
+    ]
+  },
+  {
+    "id": "aurora-colors",
+    "topic": "Why auroras glow green",
+    "source_urls": [
+      "https://science.nasa.gov/sun/auroras/",
+      "https://spaceplace.nasa.gov/aurora/en/"
+    ],
+    "titles": {
+      "en": "Why the northern lights often glow green",
+      "hi": "उत्तरी आसमान की ऑरोरा में अक्सर हरा रंग क्यों दिखता है?"
+    },
+    "visual_bible": "Portrait night-sky animation, one quiet dark polar horizon, precise green aurora ribbons, simple luminous dots in cutaways of Earth and its atmosphere. No text or logos.",
+    "beats": [
+      [
+        "What makes these green curtains glow in the night?",
+        "रात में ये हरे पर्दे जैसे आकार क्यों चमकते हैं?",
+        "Night sky above a dark mountain with a soft green curtain",
+        "Drift one green curtain slowly across the sky"
+      ],
+      [
+        "The Sun sends a stream of charged particles into space.",
+        "सूरज से आवेशित कणों की धारा अंतरिक्ष में जाती है।",
+        "Wide stylized solar wind diagram dotted with particles",
+        "Send a thin stream of dots away from the Sun"
+      ],
+      [
+        "That stream interacts with Earth's magnetic field.",
+        "पृथ्वी का चुंबकीय क्षेत्र इस धारा की दिशा बदलता है।",
+        "Earth with gentle curved magnetic field lines",
+        "Bend the approaching stream around Earth's magnetic field"
+      ],
+      [
+        "Charged particles can travel down toward the poles.",
+        "आवेशित कण ध्रुवों की ओर नीचे आ सकते हैं।",
+        "Polar region with a few luminous magnetic paths",
+        "Move particles toward the upper atmosphere over a pole"
+      ],
+      [
+        "There, they collide with gases high in the atmosphere.",
+        "वहाँ वे ऊपरी वायुमंडल की गैसों से टकराते हैं।",
+        "Stylized close diagram of a particle approaching an oxygen atom",
+        "Briefly brighten an atom when the particle reaches it"
+      ],
+      [
+        "The energized gas can then give off visible light.",
+        "ऊर्जा पाकर गैस के अणु और परमाणु रोशनी छोड़ सकते हैं।",
+        "Dark upper-atmosphere diagram with tiny glowing points",
+        "Let the points release gentle light after the collisions"
+      ],
+      [
+        "Oxygen can glow green. Different gases give different colors.",
+        "ऑक्सीजन हरी चमक दे सकती है। अलग गैसें अलग रंग देती हैं।",
+        "Macro view of green glows with a separate dim violet region",
+        "Expand the green glow while the other color stays separate"
+      ],
+      [
+        "Together, those tiny flashes make a moving curtain of light.",
+        "ऐसी छोटी चमकें मिलकर रोशनी का लहराता पर्दा बनाती हैं।",
+        "Return to the green curtain above the same mountain",
+        "Let the green ribbon ripple slowly across the dark horizon"
+      ]
+    ]
+  },
+  {
+    "id": "rainbow-raindrop",
+    "topic": "How raindrops turn sunlight into a rainbow",
+    "source_urls": [
+      "https://www.weather.gov/fgz/Rainbow"
+    ],
+    "titles": {
+      "en": "How a single raindrop helps make a rainbow",
+      "hi": "बारिश की एक बूँद इंद्रधनुष बनाने में कैसे मदद करती है?"
+    },
+    "visual_bible": "Portrait illustrated optics demonstration, a clear round water droplet on navy, one white ray and separated colored rays. Retain a consistent ray path. Pastel natural colors, no text or logos.",
+    "beats": [
+      [
+        "Rain and sunlight can make a rainbow together.",
+        "बारिश और धूप मिलकर इंद्रधनुष बना सकती हैं।",
+        "Sunlit rain above a landscape and a distant soft rainbow",
+        "Reveal the rainbow as sunlight enters the rain"
+      ],
+      [
+        "The trick starts inside a single water droplet.",
+        "इसकी शुरुआत पानी की एक छोटी बूँद के अंदर होती है।",
+        "Macro view of one round raindrop holding a glint",
+        "Move in toward the point where light hits the drop"
+      ],
+      [
+        "When sunlight enters the drop, its path bends.",
+        "धूप बूँद में घुसती है, तो उसका रास्ता मुड़ता है।",
+        "Cutaway with a white ray entering a transparent drop",
+        "Turn the light ray slightly at the water boundary"
+      ],
+      [
+        "Different colors bend by different amounts.",
+        "अलग अलग रंग अलग मात्रा में मुड़ते हैं।",
+        "Same ray separated into a tiny fan of colors",
+        "Separate the light into faint distinct colors"
+      ],
+      [
+        "Some light reflects from the back of the droplet.",
+        "कुछ रोशनी बूँद के पिछले हिस्से से लौटती है।",
+        "Mirror-like curved back of the same clear droplet",
+        "Reflect the ray back across the inside of the drop"
+      ],
+      [
+        "The light bends again as it leaves the drop.",
+        "बूँद से निकलते समय रोशनी फिर मुड़ती है।",
+        "Colors emerging in different directions on the entry side",
+        "Show the colored rays leave the droplet at slightly different angles"
+      ],
+      [
+        "Many droplets send different colors into your line of sight.",
+        "कई बूँदें अलग रंगों की रोशनी हमारी ओर भेजती हैं।",
+        "Wide cross section with many rain droplets and a sheltered viewer",
+        "Bring separate colored rays toward the viewer"
+      ],
+      [
+        "You see their colors together as a familiar arc.",
+        "उनके रंग साथ दिखते हैं और इंद्रधनुष का चाप बनता है।",
+        "Backlit rain with the Sun behind the viewer and the rainbow ahead",
+        "Reveal a quiet full rainbow arc opposite the sunlight"
+      ]
+    ]
+  },
+  {
+    "id": "coastal-tides",
+    "topic": "Why the ocean rises and falls at the coast",
+    "source_urls": [
+      "https://oceanservice.noaa.gov/facts/tides.html",
+      "https://oceanservice.noaa.gov/facts/moon-tide.html"
+    ],
+    "titles": {
+      "en": "Why the sea level keeps changing at the same beach",
+      "hi": "एक ही समुद्र तट पर पानी कभी ऊपर, कभी नीचे क्यों होता है?"
+    },
+    "visual_bible": "Portrait educational animation, the same quiet coast and dark stone sea wall, turquoise sea with a clearly distinct waterline. Orbital views are simplified diagrams, no text or logos.",
+    "beats": [
+      [
+        "At the same beach, the waterline keeps moving.",
+        "एक ही समुद्र तट पर पानी की रेखा बदलती रहती है।",
+        "Fixed coast view with a stone wall partly covered by water",
+        "Raise the waterline gradually against the same wall"
+      ],
+      [
+        "The sea rises and falls in a pattern called tides.",
+        "समुद्र का यह बार बार चढ़ना उतरना ज्वार भाटा कहलाता है।",
+        "Side-by-side views of the same shore at two tidal levels",
+        "Move between high water and low water at the same coast"
+      ],
+      [
+        "The Moon's gravity helps drive those ocean changes.",
+        "चाँद का गुरुत्वाकर्षण समुद्र के इन बदलावों में योगदान देता है।",
+        "Simple portrait diagram of Earth, ocean and nearby Moon",
+        "Show gentle changes in the ocean around the rotating Earth"
+      ],
+      [
+        "The Sun's gravity contributes to the tides as well.",
+        "सूरज का गुरुत्वाकर्षण भी ज्वार भाटे में योगदान देता है।",
+        "Expand the simplified Earth and Moon diagram to include the Sun",
+        "Reveal the farther Sun while keeping Earth and Moon visible"
+      ],
+      [
+        "That creates long waves across the oceans.",
+        "इन प्रभावों से महासागरों में लंबी लहरें बनती हैं।",
+        "Wide ocean basin with a broad shallow wave",
+        "Move the long wave slowly through the basin"
+      ],
+      [
+        "When a crest reaches the shore, the water level rises.",
+        "जब लहर का ऊपरी हिस्सा किनारे आता है, पानी चढ़ता है।",
+        "Return to the stone wall viewed from a fixed angle",
+        "Raise the water gently along the face of the sea wall"
+      ],
+      [
+        "Local coastlines and sea depth can change the timing.",
+        "किनारे की बनावट और समुद्र की गहराई समय बदल सकती हैं।",
+        "Two distinct bays with different shapes and underwater depths",
+        "Show the long wave reaching the two bays at different times"
+      ],
+      [
+        "That's why tide times are predicted for each location.",
+        "इसीलिए हर जगह के लिए ज्वार भाटे का समय अलग निकाला जाता है।",
+        "Same two coastlines shown next to each other, one higher than the other",
+        "End on different water levels at the two coasts"
+      ]
+    ]
+  }
+]
