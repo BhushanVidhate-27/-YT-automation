@@ -88,7 +88,7 @@ def script(topic):
         if entertainment:
             act_brief={**(brief or {}),
                        "audience_context":entertainment_audience.for_act(audience,i+1)}
-        identity=hashlib.sha256(json.dumps([topic, sections, act_brief, spoken_script.SCHEMA_VERSION, entertainment,
+        identity=hashlib.sha256(json.dumps([topic, sections, act_brief, spoken_script.SCHEMA_VERSION, entertainment, os.getenv("EXPLAINER_MODE","false"),
                                              os.getenv("TARGET_WORDS_PER_ACT","265") if entertainment else None,
                                              entertainment_script.SCRIPT_POLICY_VERSION if entertainment else None],
                                        ensure_ascii=False).encode("utf-8")).hexdigest()
