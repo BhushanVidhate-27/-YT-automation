@@ -52,11 +52,11 @@ class ShortsStageTests(unittest.TestCase):
 
     @patch("shorts_upload.resume")
     def test_public_stage_requires_opt_in_and_uses_current_run(self, resume):
-        with patch.dict(os.environ,{"GITHUB_RUN_ID":"123","SHORTS_PUBLIC_UPLOAD":"false"}):
+        with patch.dict(os.environ,{"GITHUB_RUN_ID":"123","SHORTS_PUBLIC_UPLOAD":"false"},clear=True):
             with self.assertRaisesRegex(RuntimeError,"Public posting is disabled"):
                 stages.publish_current_run()
         resume.assert_not_called()
-        with patch.dict(os.environ,{"GITHUB_RUN_ID":"123","SHORTS_PUBLIC_UPLOAD":"true"}):
+        with patch.dict(os.environ,{"GITHUB_RUN_ID":"123","SHORTS_PUBLIC_UPLOAD":"true"},clear=True):
             stages.publish_current_run()
         resume.assert_called_once_with("123")
 
