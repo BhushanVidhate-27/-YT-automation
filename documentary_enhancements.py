@@ -29,7 +29,7 @@ def master_profile(topic, ask, out_dir):
     """Persist a text-only character bible, not imaginary model memory."""
     path = Path(out_dir) / "character_bible.json"
     stamp=Path(out_dir)/"character_bible.inputs.sha256"
-    digest=hashlib.sha256(json.dumps([topic,standards.STYLE_BLOCK],ensure_ascii=False).encode("utf-8")).hexdigest()
+    digest=hashlib.sha256(json.dumps([topic,standards.active_style_block()],ensure_ascii=False).encode("utf-8")).hexdigest()
     if path.exists() and stamp.exists() and stamp.read_text().strip()==digest:
         try:
             cached=json.loads(path.read_text(encoding="utf-8"))
@@ -223,10 +223,11 @@ def local_fallback_card(topic, narration, index, destination):
 def translate_scenes(scenes, ask, out_dir):
     """Translate small batches preserving indexing, avoiding a massive gateway request."""
     dest = Path(out_dir) / "hindi_scenes.json"
-    if dest.exists():
-        data = json.loads(dest.read_text(encoding="utf-8"))
-        if len(data) == len(scenes):
-            return data
+    stamp=Path(out_dir)/"hindi_scenes.inputs.sha256"
+    digest=hashlib.sha256(json.dumps(scenes,ensure_ascii=False).encode("utf-8")).hexdigest()
+    if dest.exists() and stamp.exists() and stamp.read_text().strip()==digest:
+        data=json.loads(dest.read_text(encoding="utf-8"))
+        if len(data)==len(scenes):return data
     translated = []
     for start in range(0, len(scenes), 4):
         batch = scenes[start:start + 4]
@@ -243,10 +244,11 @@ def translate_scenes(scenes, ask, out_dir):
                   if isinstance(v, dict) and "index" in v and "hindi" in v}
         for i in range(len(batch)):
             value = str(by_idx.get(start + i, "")).strip()
-            if len(value) < 15 or not re.search("[\u0900-\u097f]", value):
+            if not value or not re.search("[\u0900-\u097f]", value):
                 raise ValueError("Missing or invalid Hindi translation for scene " + str(start + i))
             translated.append(value)
     dest.write_text(json.dumps(translated, ensure_ascii=False, indent=2), encoding="utf-8")
+    stamp.write_text(digest,encoding="utf-8")
     return translated
 
 
