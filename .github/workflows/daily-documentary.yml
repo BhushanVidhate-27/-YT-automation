@@ -32,18 +32,19 @@ jobs:
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
       GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+      EXPLAINER_MODE: 'true'
       TARGET_SCENES: '36' # overridden by reference-aware autopilot for entertainment
-      MAX_IMAGE_REQUESTS: '45'
+      MAX_IMAGE_REQUESTS: '180'
       VIDEO_RENDERER: 'ffmpeg'
-      MAX_SHOT_SECONDS: '8'
-      MIN_SHOT_SECONDS: '3'
+      MAX_SHOT_SECONDS: '12'
+      MIN_SHOT_SECONDS: '1'
       MIN_SHOTS_PER_MINUTE: '10'
       TARGET_SHOTS_PER_MINUTE: '12'
       VIDEO_FPS: '24'
       VIDEO_WIDTH: '1280'
       VIDEO_HEIGHT: '720'
       BURN_SUBTITLES: ${{ github.event_name == 'workflow_dispatch' && 'true' || vars.BURN_SUBTITLES || 'false' }}
-      ENABLE_KAGGLE_MOTION: ${{ github.event_name == 'schedule' && vars.ENABLE_KAGGLE_MOTION == 'true' && 'true' || 'false' }}
+      ENABLE_KAGGLE_MOTION: 'false'
       IMAGE_PROVIDER: 'cloudflare'
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
@@ -56,14 +57,14 @@ jobs:
       REQUIRE_VISUAL_SOURCE_GATE: ${{ github.event_name == 'workflow_dispatch' && 'false' || 'true' }}
       MAX_PROCEDURAL_FRACTION: '0.40'
       PUBLISH: 'false'
-      ENTERTAINMENT_MODE: ${{ github.event_name == 'workflow_dispatch' && 'true' || (vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true' && 'true' || 'false') }}
+      ENTERTAINMENT_MODE: 'false'
       REFERENCE_MEDIA_DRIVE_FOLDER_ID: ${{ vars.REFERENCE_MEDIA_DRIVE_FOLDER_ID || '' }}
       REFERENCE_MEDIA_ROOT: ${{ vars.REFERENCE_MEDIA_ROOT || '' }}
       REFERENCE_MEDIA_LICENSE_CONFIRMED: ${{ vars.REFERENCE_MEDIA_LICENSE_CONFIRMED || 'false' }}
       ENTERTAINMENT_VISUAL_STYLE: 'auto' # style inferred after YouTube discovery
       ENTERTAINMENT_TOPIC: '' # discover original story automatically
-      ENABLE_STICKMAN_PILOT: ${{ github.event_name == 'workflow_dispatch' && 'true' || (vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true' && 'true' || 'false') }}
-      REQUIRE_NO_SLIDESHOW_GATE: ${{ github.event_name == 'schedule' && vars.ENABLE_ENTERTAINMENT_PRODUCTION == 'true' && 'true' || 'false' }}
+      ENABLE_STICKMAN_PILOT: 'false'
+      REQUIRE_NO_SLIDESHOW_GATE: 'false'
       TRIAL_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
@@ -104,14 +105,18 @@ jobs:
         if: env.ENTERTAINMENT_MODE == 'true'
         run: python entertainment_autopilot.py
       - name: Discover previously published historical topic and plan original angle
-        if: env.ENTERTAINMENT_MODE != 'true'
+        if: env.ENTERTAINMENT_MODE != 'true' && env.EXPLAINER_MODE != 'true'
         run: |
           if [ -s output/discovery.json ]; then
             echo "Resuming discovery for this run"
           else
             python discover_documentary.py
           fi
-      - name: Render original bilingual documentary
+      - name: Choose unused original explainer title
+        if: env.EXPLAINER_MODE == 'true'
+        run: |
+          if [ ! -s output/discovery.json ]; then python explainer_editorial.py; fi
+      - name: Render original bilingual explainer
         env:
           KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
