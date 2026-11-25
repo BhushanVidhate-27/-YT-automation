@@ -71,6 +71,18 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Read scoped recovery trigger
+        if: github.event_name == 'push'
+        run: |
+          python - <<'PY'
+          import os,re
+          from pathlib import Path
+          value=Path("ops/doodle-v2-production-trigger.txt").read_text().strip()
+          if value.startswith("resume:"):
+              run=value.removeprefix("resume:").strip()
+              if not re.fullmatch(r"[0-9]+",run):raise ValueError("Invalid recovery run")
+              with open(os.environ["GITHUB_ENV"],"a") as f:f.write("SHORTS_RESUME_RUN_ID="+run+"\n")
+          PY
       - name: Restore checkpoints or discover and reserve a fresh source-backed episode
         id: state
         timeout-minutes: 45
