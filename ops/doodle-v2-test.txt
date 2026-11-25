@@ -1,2 +1,3 @@
 One-time isolated V2 bilingual live model and animation test. No publication.
 Revision 2: articulated character, decoded video quality check, visual review sheets. Queue behind first live test, never cancel.
+Revision 3: Claude-only compact scene format, validation feedback and JSON extraction.
