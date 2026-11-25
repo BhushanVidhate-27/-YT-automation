@@ -16,7 +16,7 @@ permissions:
   contents: read
   packages: read
 concurrency:
-  group: bilingual-shorts
+  group: ${{ github.event_name == 'pull_request' && format('bilingual-shorts-ci-{0}', github.event.pull_request.number) || 'bilingual-shorts' }}
   cancel-in-progress: false
 jobs:
   offline-ci:
