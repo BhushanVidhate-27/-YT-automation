@@ -1,9 +1,13 @@
 import copy
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import shorts_catalog
-from shorts_upload import upload
+from shorts_upload import REQUIRED, upload
 
 
 class ShortsCatalogTests(unittest.TestCase):
@@ -35,3 +39,20 @@ class ShortsCatalogTests(unittest.TestCase):
                 "status":"READY", "production_id":"shorts-123",
             }, None, require_catalog=True)
         client.assert_not_called()
+
+    @patch("shorts_upload.upload_public")
+    @patch("youtube_uploader.youtube_client")
+    @patch("youtube_uploader.existing_uploads", return_value={})
+    def test_same_size_drive_corruption_cannot_be_posted(self, _, client, publish):
+        brief, scripts = shorts_catalog.select(set(), set())
+        original = json.dumps(scripts["hi"], ensure_ascii=False).encode()
+        files = [{"name":name,"drive_id":name,"size":len(original),
+                  "sha256":hashlib.sha256(original).hexdigest()} for name in REQUIRED]
+        manifest = {"kind":"shorts","status":"READY","target_privacy":"public",
+                    "production_id":"shorts-123","catalog":brief,"files":files}
+        with TemporaryDirectory() as folder, patch(
+                "drive_handoff.download_media", side_effect=lambda _, __, path:
+                path.write_bytes(original[:-1] + b"!")):
+            with self.assertRaisesRegex(RuntimeError, "differs from the verified render"):
+                upload(None, "manifest", manifest, Path(folder), require_catalog=True)
+        publish.assert_not_called()
