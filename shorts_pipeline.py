@@ -234,11 +234,13 @@ def verify(path,seconds,*,width=WIDTH,height=HEIGHT,fps=FPS):
 
 def synthesize(beats, *, lang="en"):
     from kokoro import KPipeline
-    lang_code, voice_name = {"en": ("a", "af_heart"), "hi": ("h", "hm_omega")}[lang]
+    # The default Hindi voice speaks slowly relative to five-second action beats.
+    lang_code, voice_name, speed = {"en": ("a", "af_heart", 1.0),
+                                   "hi": ("h", "hm_omega", 1.12)}[lang]
     voice=KPipeline(lang_code=lang_code, device="cpu")
     for index,beat in enumerate(beats):
         chunks=[np.asarray(chunk,dtype=np.float32) for _,_,chunk in
-                voice(beat["narration"],voice=voice_name,speed=1.0) if chunk is not None]
+                voice(beat["narration"],voice=voice_name,speed=speed) if chunk is not None]
         if not chunks:
             raise RuntimeError("No speech for beat "+str(index+1))
         samples=np.concatenate(chunks)
