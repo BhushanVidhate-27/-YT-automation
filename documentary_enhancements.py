@@ -58,7 +58,7 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
     dest = Path(out_dir) / "visual_plan.json"
     stamp=Path(out_dir)/"visual_plan.inputs.sha256"
     digest=hashlib.sha256(json.dumps(
-        [topic,scenes,character,standards.STYLE_BLOCK],sort_keys=True,
+        [topic,scenes,character,standards.STYLE_BLOCK,os.getenv("EXPLAINER_MODE","false")],sort_keys=True,
         ensure_ascii=False).encode("utf-8")).hexdigest()
     if dest.exists() and stamp.exists() and stamp.read_text().strip()==digest:
         try:
@@ -111,6 +111,8 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
             "Match every index; do not include shell commands or CSS. Input: "
             + json.dumps(numbered, ensure_ascii=False)
         )
+        if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+            prompt += " For this explainer use sparse original ink line illustrations, pale uncluttered backgrounds, a simple expressive recurring human figure, limited color accents and one clear visual idea per narrated sentence. Prefer causal diagrams and object closeups over scenic cinematic portraits. Keep adjacent illustrations visually connected."
         data = ask(prompt)
         by_index = {int(v["index"]): v for v in data.get("scenes", []) if isinstance(v, dict) and "index" in v}
         for offset, narration in enumerate(batch):
