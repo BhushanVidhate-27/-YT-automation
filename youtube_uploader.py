@@ -71,7 +71,9 @@ def existing_uploads(youtube):
     return markers
 
 
-def upload_private(youtube,path,title,description,metadata=None):
+def upload_private(youtube,path,title,description,metadata=None,*,privacy="private"):
+    if privacy not in ("private","public"):
+        raise ValueError("Unsupported upload visibility")
     metadata=metadata or {}
     tags=metadata.get("tags",[])
     if not isinstance(tags,list) or len(",".join(tags))>500:
@@ -83,7 +85,7 @@ def upload_private(youtube,path,title,description,metadata=None):
         body={
             "snippet":{"title":title,"description":description,"tags":tags,
                        "categoryId":"27","defaultLanguage":"en" if "_en." in str(path) else "hi"},
-            "status":{"privacyStatus":"private","selfDeclaredMadeForKids":False,
+            "status":{"privacyStatus":privacy,"selfDeclaredMadeForKids":False,
                       "containsSyntheticMedia":bool(metadata.get("containsSyntheticMedia",True))},
         },
         media_body=MediaFileUpload(str(path),mimetype="video/mp4",
@@ -330,9 +332,10 @@ def process(service,youtube,folder,manifest_item,manifest,live=False,known=None,
     ids=[youtube_map[lang]["id"] for lang in ("en","hi")]
     data=youtube.videos().list(part="status",id=",".join(ids)).execute()
     states={item["id"]:item.get("status",{}).get("privacyStatus") for item in data.get("items",[])}
-    if any(states.get(video_id)!="private" for video_id in ids):
-        raise RuntimeError("YouTube private-upload verification failed; refusing completed status")
-    manifest["status"]="UPLOADED_PRIVATE"
+    expected_states={youtube_map[lang]["id"]:("public" if youtube_map[lang].get("public_test_verified") else "private") for lang in ("en","hi")}
+    if any(states.get(video_id)!=expected_states[video_id] for video_id in ids):
+        raise RuntimeError("YouTube upload visibility verification failed; refusing completed status")
+    manifest["status"]="UPLOADED_MIXED" if "public" in expected_states.values() else "UPLOADED_PRIVATE"
     update_manifest(service,manifest_item["id"],manifest)
     return {"production_id":production_id,"youtube":youtube_map}
 

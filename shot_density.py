@@ -53,7 +53,7 @@ def expand_shots(images,durations,edits,max_shot_seconds=None,min_shot_seconds=N
         for j in range(cuts):
             pictures.append(image)
             lengths.append(seconds/cuts)
-            camera=_cameras(scene,j,last_camera)
+            camera="hold" if os.getenv("EXPLAINER_MODE","false").lower()=="true" and j==0 else _cameras(scene,j,last_camera)
             last_camera=camera
             shot=dict(edit)
             shot["camera"]=camera

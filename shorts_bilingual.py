@@ -141,15 +141,28 @@ def voices(scripts, languages=("hi","en")):
             samples, rate = sf.read(wav,dtype="float32")
             if rate != RATE or not len(samples) or not np.isfinite(samples).all() or np.max(np.abs(samples))<0.001:
                 raise RuntimeError("Invalid narration audio")
-            frames=math.ceil(len(samples)/(RATE//24))
-            samples=np.pad(samples,(0,frames*(RATE//24)-len(samples)))
-            sf.write(wav,samples,RATE)
-            seconds=frames/24
-            if not 0.5<=seconds<=5:
-                raise ValueError(f"{lang} beat {i} duration {seconds}; revise script")
-            timeline.append(seconds)
+        from shorts_timing import plan
+        raw_durations=[sf.info(OUT/f"{lang}_{i}.wav").frames/RATE for i in range(len(scripts[lang]["beats"]))]
+        print("Raw narration durations",lang,raw_durations,flush=True)
+        for i,(frames,tempo) in enumerate(plan(raw_durations)):
+            wav=OUT/f"{lang}_{i}.wav"
+            adjusted=OUT/f"{lang}_{i}_retimed.wav"
+            run("ffmpeg","-v","error","-y","-i",str(wav),"-af",f"atempo={tempo:.8f}","-ar",str(RATE),"-ac","1",str(adjusted))
+            samples,rate=sf.read(adjusted,dtype="float32")
+            target=frames*(RATE//24)
+            if len(samples)>target:
+                # Do not truncate spoken words: retry slightly faster within the bound.
+                retry=min(1.25,tempo*len(samples)/target*1.03)
+                run("ffmpeg","-v","error","-y","-i",str(wav),"-af",f"atempo={retry:.8f}","-ar",str(RATE),"-ac","1",str(adjusted))
+                samples,rate=sf.read(adjusted,dtype="float32")
+            if rate!=RATE or not len(samples) or len(samples)>target or not np.isfinite(samples).all() or np.max(np.abs(samples))<.001:
+                raise ValueError(f"{lang} beat {i} cannot be retimed without truncation")
+            sf.write(wav,np.pad(samples,(0,target-len(samples))),RATE)
+            adjusted.unlink()
+            timeline.append(frames/24)
         if not 24<=sum(timeline)<=59:
             raise ValueError("Measured Shorts duration outside 24–59s")
+        print("Adjusted narration durations",lang,timeline,flush=True)
         timelines[lang]=timeline
     path=OUT/"audio_timeline.json"
     if path.is_file():
