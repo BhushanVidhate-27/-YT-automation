@@ -96,10 +96,10 @@ def ask(prompt,model=MODEL):
 COMPACT="""Create one recognizable educational doodle scene using JSON only.
 Return {"groups":[{"move":[0,0],"shapes":[["l",0,[20,20,40,40]],["e",1,[40,40,60,60]]]}],"character":null}.
 Groups share motion. move = dx,dy in integer percent -15..15.
-Shapes are [kind, accent 0 or 1, flattened integer coordinates 8..92].
+Shapes are [kind, accent 0 or 1, flattened integer coordinates 8..92]. Every shape must span at least 3 coordinate units on one axis.
 Kinds l=line with at least two points, p=polygon with at least three points,
 e=ellipse exactly two corners (top-left then bottom-right).
-Use 10 to 20 total shapes, 3 to 6 groups, at least two groups moving in
+Use 14 to 24 total shapes, 3 to 6 groups, at least two groups moving in
 different directions. Draw concrete objects and causal arrows rather than
 abstract lines. Keep objects in the center, never use raster images or 3D.
 Optional character: {"side":"left","pose":"think","end_pose":"point_right","expression":"curious"}.
@@ -117,8 +117,11 @@ def expand(raw,en,hi):
         if any(type(v)!=int or not -15<=v<=15 for v in (dx,dy)): raise ValueError("group movement")
         for kind,accent,coords in g["shapes"]:
             if kind not in ("l","p","e") or type(accent)!=int or accent not in (0,1): raise ValueError("shape kind/accent")
-            if len(coords)%2 or any(type(v)!=int or not 8<=v<=92 for v in coords): raise ValueError("coordinate format")
+            if len(coords)%2 or any(type(v) not in (int,float) or not math.isfinite(v) or not 8<=v<=92 for v in coords): raise ValueError("coordinate format")
             pts=[[coords[j]/100,coords[j+1]/100] for j in range(0,len(coords),2)]
+            # Tiny decorative specks are not meaningful shapes; omit them, retaining
+            # the full scene validator (minimum ten visible paths and independent motion).
+            if len(pts)<2 or max(max(q[j] for q in pts)-min(q[j] for q in pts) for j in (0,1))<.025: continue
             paths.append({"kind":{"l":"line","p":"polygon","e":"ellipse"}[kind],"accent":bool(accent),
                           "points":pts,"group":i,"dx":dx/100,"dy":dy/100,"delay":min(.25,i*.04)})
     # Exact source words, no additional generative constraint on the model.
@@ -131,7 +134,7 @@ def expand(raw,en,hi):
 def direct(en,hi,bible,previous):
     payload={"english":en,"hindi":hi,"visual_bible":bible,"previous_scene":previous}
     feedback=""
-    for attempt in range(4):
+    for attempt in range(6):
         try:
             raw=ask(COMPACT+"\n"+json.dumps(payload,ensure_ascii=False)+feedback)
             scene=expand(raw,en,hi)
