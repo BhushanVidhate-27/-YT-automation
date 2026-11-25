@@ -143,6 +143,9 @@ def script(topic):
     return result
 
 def segment(text,target=36):
+    if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+        from explainer_editorial import sentence_beats
+        return sentence_beats(text)
     sentences=[x.strip() for x in re.split(r"(?<=[.!?])\s+",text) if x.strip()]
     size=max(22,math.ceil(len(text.split())/max(1,target)))
     scenes=[]; group=[]
@@ -272,7 +275,7 @@ def audio(scenes,spoken_scenes=None):
                 timing_path.write_text(json.dumps(timing,ensure_ascii=False),encoding="utf-8")
             audio_engine.mark_cached(file,key,"kokoro-0.9",voice_name)
         if rate!=24000:raise RuntimeError("Unexpected Kokoro audio rate")
-        pause=np.zeros(3600,dtype=np.float32)
+        pause=np.zeros(7200 if os.getenv("EXPLAINER_MODE","false").lower()=="true" else 3600,dtype=np.float32)
         segments.extend([samples,pause])
         if capture:
             offset=sum(durations)
@@ -486,6 +489,8 @@ def main():
         bible=enh.master_profile(topic,llm,OUT)
         plan=enh.plan_visuals(topic,scenes,bible,llm,OUT)
         edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
+        if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+            edits=[{**e,"camera":"hold","transition":"cut","overlay_type":"none","overlay_text":""} for e in edits]
     standards.validate_storyboard(plan,len(scenes))
     (OUT/"scene_plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2))
     # Pass the same grounded subject/action into any renderer's shot JSON.
