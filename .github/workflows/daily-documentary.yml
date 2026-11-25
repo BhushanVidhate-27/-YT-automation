@@ -1,11 +1,11 @@
 name: Run me
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '30 19 * * *' # 01:00 IST next day
   push:
     branches: [main]
     paths: ['ops/long-explainer-build.txt']
-  schedule:
-    - cron: '30 19 * * *' # 01:00 IST next day
 permissions:
   contents: read
   packages: read
@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   produce:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || vars.ENABLE_DAILY_PRODUCTION == 'true' }}
+    # Native scheduled production; no repository variable or manual dispatch required.
     runs-on: ubuntu-latest
     timeout-minutes: 180
     container:
