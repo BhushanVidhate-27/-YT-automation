@@ -6,6 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 import shorts_bilingual as b
 import shorts_doodle_rig as rig
 OUT=b.OUT
+MODEL='jailbreak/claude-sonnet-4-6'
 RULES="""You direct a vertical 720x1280 educational doodle explainer. Return only JSON.
 Motion-design skill adaptations: one idea per scene; immediate specific hook, no logo;
 2-5 word kinetic title, center-weighted safe area, one accent, stagger 40-80ms,
@@ -57,37 +58,89 @@ def validate(scene):
         if type(delay) not in (int,float) or not 0<=delay<=.35: raise ValueError("delay")
         if type(p.get("accent",False))!=bool: raise ValueError("accent")
     if len({v for v in groups.values() if v!=(0,0)})<2: raise ValueError("independent motion required")
-def ask(prompt,model):
+def decode_object(raw):
+    """Extract one complete JSON object, even with prose or Markdown around it."""
+    if not isinstance(raw,str): raise ValueError("response content not text")
+    decoder=json.JSONDecoder()
+    for match in re.finditer(r"\{",raw):
+        try:
+            data,_=decoder.raw_decode(raw[match.start():])
+        except ValueError:
+            continue
+        if isinstance(data,dict):
+            return data
+    raise ValueError("no complete JSON object")
+
+def ask(prompt,model=MODEL):
     import requests,time
     from urllib.parse import urlparse
-    from shorts_text import decode
+    if model!=MODEL: raise ValueError("V2 uses Claude only")
     base=os.environ["MODEL_BASE_URL"].rstrip("/")
     if urlparse(base).scheme!="https": raise RuntimeError("Invalid model URL")
     for attempt in range(2):
         try:
             r=requests.post(base+"/chat/completions",headers={"Authorization":"Bearer "+os.environ["MODEL_API_KEY"]},
-                json={"model":model,"messages":[{"role":"user","content":prompt}],"max_tokens":4500},timeout=(10,100))
+                json={"model":MODEL,"messages":[{"role":"user","content":prompt}],"max_tokens":8000},timeout=(10,120))
             r.raise_for_status(); choice=r.json()["choices"][0]
             if choice.get("finish_reason")=="length": raise ValueError("truncated")
-            return decode(choice["message"]["content"])
+            raw=choice["message"]["content"]
+            if isinstance(raw,list):
+                raw="".join(x.get("text","") for x in raw if isinstance(x,dict) and x.get("type")=="text")
+            return decode_object(raw)
         except (requests.RequestException,ValueError,KeyError,TypeError,IndexError) as e:
-            print("Director request failed",model,type(e).__name__,getattr(getattr(e,"response",None),"status_code",None),flush=True)
+            detail=str(e) if isinstance(e,ValueError) else type(e).__name__
+            print("Claude request failed:",detail[:100],getattr(getattr(e,"response",None),"status_code",None),flush=True)
             if attempt==0: time.sleep(2)
-    raise RuntimeError("Model request failed")
+    raise RuntimeError("Claude request failed")
+
+COMPACT="""Create one recognizable educational doodle scene using JSON only.
+Return {"groups":[{"move":[0,0],"shapes":[["l",0,[20,20,40,40]],["e",1,[40,40,60,60]]]}],"character":null}.
+Groups share motion. move = dx,dy in integer percent -15..15.
+Shapes are [kind, accent 0 or 1, flattened integer coordinates 8..92].
+Kinds l=line with at least two points, p=polygon with at least three points,
+e=ellipse exactly two corners (top-left then bottom-right).
+Use 10 to 20 total shapes, 3 to 6 groups, at least two groups moving in
+different directions. Draw concrete objects and causal arrows rather than
+abstract lines. Keep objects in the center, never use raster images or 3D.
+Optional character: {"side":"left","pose":"think","end_pose":"point_right","expression":"curious"}.
+Pose choices: explain, point_left, point_right, think, surprise, walk, celebrate, idle.
+Expression choices: neutral, happy, curious, surprised. side: left, center, right.
+Leave lower drawing area clear for the character. Make the scene illustrate the
+given facts, not invent facts. Use consistent character and color treatment.
+No title fields, prose, or extra keys. Return a complete compact JSON object."""
+def expand(raw,en,hi):
+    paths=[]
+    groups=raw["groups"]
+    if not isinstance(groups,list) or not 3<=len(groups)<=6: raise ValueError("expected 3-6 groups")
+    for i,g in enumerate(groups):
+        dx,dy=g["move"]
+        if any(type(v)!=int or not -15<=v<=15 for v in (dx,dy)): raise ValueError("group movement")
+        for kind,accent,coords in g["shapes"]:
+            if kind not in ("l","p","e") or type(accent)!=int or accent not in (0,1): raise ValueError("shape kind/accent")
+            if len(coords)%2 or any(type(v)!=int or not 8<=v<=92 for v in coords): raise ValueError("coordinate format")
+            pts=[[coords[j]/100,coords[j+1]/100] for j in range(0,len(coords),2)]
+            paths.append({"kind":{"l":"line","p":"polygon","e":"ellipse"}[kind],"accent":bool(accent),
+                          "points":pts,"group":i,"dx":dx/100,"dy":dy/100,"delay":min(.25,i*.04)})
+    # Exact source words, no additional generative constraint on the model.
+    def heading(beat): return " ".join(beat["narration"].split()[:4]).strip(".,!?।")
+    scene={"title_en":heading(en),"title_hi":heading(hi),"paths":paths}
+    if raw.get("character") is not None: scene["character"]=raw["character"]
+    validate(scene)
+    return scene
+
 def direct(en,hi,bible,previous):
     payload={"english":en,"hindi":hi,"visual_bible":bible,"previous_scene":previous}
-    for model in ("jailbreak/claude-sonnet-4-6","zai-org/glm-5.3-flash:free"):
+    feedback=""
+    for attempt in range(4):
         try:
-            scene=ask(RULES+"\n"+json.dumps(payload,ensure_ascii=False),model)
-            validate(scene)
-            for lang,beat in (("en",en),("hi",hi)):
-                norm=lambda s: re.sub(r"[^\w\s\u0900-\u097f]","",s.casefold()).split()
-                if not set(norm(scene["title_"+lang])).issubset(set(norm(beat["narration"]))): raise ValueError("title not source locked")
-            print("Director success:",model,flush=True)
-            return scene,model
+            raw=ask(COMPACT+"\n"+json.dumps(payload,ensure_ascii=False)+feedback)
+            scene=expand(raw,en,hi)
+            print("Director success:",MODEL,"attempt",attempt+1,flush=True)
+            return scene,MODEL
         except (RuntimeError,ValueError,KeyError,TypeError,IndexError) as e:
-            print("Director rejected:",model,type(e).__name__,flush=True)
-    raise RuntimeError("No valid animation plan; refusing slideshow fallback")
+            feedback="\nPrevious attempt rejected: "+str(e)[:150]+". Return a corrected complete object."
+            print("Claude scene rejected:",attempt+1,type(e).__name__,str(e)[:150],flush=True)
+    raise RuntimeError("Claude could not produce a valid scene; no slideshow fallback")
 def clamp(v): return max(0,min(1,v))
 @lru_cache(maxsize=128)
 def font(lang,size):
