@@ -1,6 +1,5 @@
 """Reference-first bilingual Shorts; errors stop publication, never substitute stills."""
 import asyncio
-import math
 import time
 import json
 import os
@@ -10,6 +9,12 @@ from pathlib import Path
 
 OUT = Path("short_output")
 ROOT = Path(__file__).resolve().parent
+
+def run_identity():
+    run_id = os.getenv("SHORTS_RESUME_RUN_ID") or os.environ["GITHUB_RUN_ID"]
+    if not re.fullmatch(r"[0-9]+", run_id):
+        raise ValueError("Invalid run ID")
+    return run_id
 
 def run(*args):
     return subprocess.check_output(args, text=True, timeout=180)
@@ -105,7 +110,7 @@ def scripts(evidence, ask, resume=False):
             result[lang]=data
             continue
         print("Generating storyboard:",lang,flush=True)
-        prompt="Write an independent native "+("Hindi Devanagari" if lang=="hi" else "English")+" original 30–55 second short using this brief. No copying or translating reference narration. JSON with title, visual_bible (fixed detailed subject appearance, materials, palette, lighting, environment), and beats (6–12), each narration (max 14 words), image_prompt (portrait cinematic shot, no letters), action (concrete physical movement synchronized to speech). Open on a specific visual contradiction or curiosity hook, escalate through cause and effect, deliver a clear payoff, no generic introduction or subscribe filler. Every beat must depict one action physically possible in five seconds. Avoid invented facts and unsupported sensational claims. "+json.dumps(brief,ensure_ascii=False)
+        prompt="Write an independent native "+("Hindi Devanagari" if lang=="hi" else "English")+" original 30–50 second short using this brief. No copying or translating reference narration. Aim for 8–10 connected beats, 7–11 spoken words per beat, and natural speech at about 150 words per minute. Use a shorter sentence when the visible action is complex. Avoid underwritten six-beat scripts that cannot reach the duration without padding. Return JSON with title, visual_bible (fixed detailed subject appearance, materials, palette, lighting, environment), and beats (6–12), each narration (max 14 words), image_prompt (portrait cinematic shot, no letters), action (concrete physical movement synchronized to speech). Open on a specific visual contradiction or curiosity hook, escalate through cause and effect, deliver a clear payoff, no generic introduction or subscribe filler. Every beat must depict one action physically possible in five seconds. Avoid invented facts and unsupported sensational claims. "+json.dumps(brief,ensure_ascii=False)
         for attempt in range(3):
             data=ask(prompt)
             try:
@@ -121,49 +126,100 @@ def scripts(evidence, ask, resume=False):
 def duration(path):
     return float(run("ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(path)))
 
-def voices(scripts, languages=("hi","en")):
+
+def synthesize_hindi(text, mp3):
     import edge_tts
-    from shorts_pipeline import synthesize, RATE
+    from aiohttp import ClientConnectionError, ClientResponseError
+
+    pending = mp3.with_suffix(".pending.mp3")
+    errors = (TimeoutError, ClientConnectionError, ClientResponseError,
+              edge_tts.exceptions.EdgeTTSException)
+    try:
+        for attempt in range(3):
+            try:
+                asyncio.run(asyncio.wait_for(
+                    edge_tts.Communicate(text, "hi-IN-MadhurNeural").save(str(pending)),
+                    timeout=25,
+                ))
+                pending.replace(mp3)
+                return
+            except errors as error:
+                status = getattr(error, "status", None)
+                if attempt == 2 or (status is not None and status not in (408, 429, 500, 502, 503, 504)):
+                    raise HindiVoiceUnavailable(type(error).__name__) from error
+                print("Hindi voice retry:", type(error).__name__, flush=True)
+                time.sleep(2 ** (attempt + 1))
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+class HindiVoiceUnavailable(RuntimeError):
+    """Edge TTS cannot render a Hindi beat."""
+
+
+def fit_voice_timeline(wavs, lang):
+    """Fit real speech to whole video frames without clipping spoken audio."""
+    from shorts_pipeline import RATE
+    from shorts_timing import FPS, plan
     import numpy as np
+    import soundfile as sf
+
+    durations = [sf.info(wav).frames / RATE for wav in wavs]
+    print("Raw narration durations", lang, durations, flush=True)
+    timeline = []
+    for i, (wav, (frames, tempo)) in enumerate(zip(wavs, plan(durations))):
+        adjusted = wav.with_name(wav.stem + "_retimed.wav")
+        target = frames * (RATE // FPS)
+        samples, rate = sf.read(wav, dtype="float32")
+        try:
+            if tempo != 1 or len(samples) > target:
+                for attempt in range(2):
+                    run("ffmpeg", "-v", "error", "-y", "-i", str(wav), "-af",
+                        f"atempo={tempo:.8f}", "-ar", str(RATE), "-ac", "1", str(adjusted))
+                    samples, rate = sf.read(adjusted, dtype="float32")
+                    if len(samples) <= target:
+                        break
+                    tempo = min(1.25, tempo * len(samples) / target * 1.03)
+            if (rate != RATE or not 0 < len(samples) <= target or
+                    samples.ndim != 1 or not np.isfinite(samples).all() or
+                    np.max(np.abs(samples)) < .001):
+                raise ValueError(f"{lang} beat {i} cannot be retimed without truncation")
+            sf.write(adjusted, np.pad(samples, (0, target - len(samples))), RATE)
+            adjusted.replace(wav)
+        finally:
+            adjusted.unlink(missing_ok=True)
+        timeline.append(frames / FPS)
+    if not 24 <= sum(timeline) <= 59:
+        raise ValueError("Measured Shorts duration outside 24–59s")
+    print("Adjusted narration durations", lang, timeline, flush=True)
+    return timeline
+
+
+def voices(scripts, languages=("hi","en")):
+    from shorts_pipeline import synthesize, RATE
     import soundfile as sf
     timelines={}
     for lang in languages:
-        timeline=[]
-        english = iter(synthesize(scripts[lang]["beats"])) if lang=="en" else None
-        for i,b in enumerate(scripts[lang]["beats"]):
-            wav=OUT/f"{lang}_{i}.wav"
-            if lang=="hi":
-                mp3=wav.with_suffix(".mp3")
-                asyncio.run(asyncio.wait_for(edge_tts.Communicate(b["narration"],"hi-IN-MadhurNeural").save(str(mp3)),timeout=60))
-                run("ffmpeg","-v","error","-y","-i",str(mp3),"-ar","24000","-ac","1",str(wav))
-            else:
-                sf.write(wav,next(english),RATE)
-            samples, rate = sf.read(wav,dtype="float32")
-            if rate != RATE or not len(samples) or not np.isfinite(samples).all() or np.max(np.abs(samples))<0.001:
-                raise RuntimeError("Invalid narration audio")
-        from shorts_timing import plan
-        raw_durations=[sf.info(OUT/f"{lang}_{i}.wav").frames/RATE for i in range(len(scripts[lang]["beats"]))]
-        print("Raw narration durations",lang,raw_durations,flush=True)
-        for i,(frames,tempo) in enumerate(plan(raw_durations)):
-            wav=OUT/f"{lang}_{i}.wav"
-            adjusted=OUT/f"{lang}_{i}_retimed.wav"
-            run("ffmpeg","-v","error","-y","-i",str(wav),"-af",f"atempo={tempo:.8f}","-ar",str(RATE),"-ac","1",str(adjusted))
-            samples,rate=sf.read(adjusted,dtype="float32")
-            target=frames*(RATE//24)
-            if len(samples)>target:
-                # Do not truncate spoken words: retry slightly faster within the bound.
-                retry=min(1.25,tempo*len(samples)/target*1.03)
-                run("ffmpeg","-v","error","-y","-i",str(wav),"-af",f"atempo={retry:.8f}","-ar",str(RATE),"-ac","1",str(adjusted))
-                samples,rate=sf.read(adjusted,dtype="float32")
-            if rate!=RATE or not len(samples) or len(samples)>target or not np.isfinite(samples).all() or np.max(np.abs(samples))<.001:
-                raise ValueError(f"{lang} beat {i} cannot be retimed without truncation")
-            sf.write(wav,np.pad(samples,(0,target-len(samples))),RATE)
-            adjusted.unlink()
-            timeline.append(frames/24)
-        if not 24<=sum(timeline)<=59:
-            raise ValueError("Measured Shorts duration outside 24–59s")
-        print("Adjusted narration durations",lang,timeline,flush=True)
-        timelines[lang]=timeline
+        beats = scripts[lang]["beats"]
+        wavs = [OUT / f"{lang}_{i}.wav" for i in range(len(beats))]
+        provider = "kokoro"
+        if lang == "hi":
+            try:
+                for beat, wav in zip(beats, wavs):
+                    mp3 = wav.with_suffix(".mp3")
+                    synthesize_hindi(beat["narration"], mp3)
+                    run("ffmpeg", "-v", "error", "-y", "-i", str(mp3),
+                        "-ar", str(RATE), "-ac", "1", str(wav))
+                timelines[lang] = fit_voice_timeline(wavs, lang)
+                provider = "edge-tts"
+            except (HindiVoiceUnavailable, ValueError, subprocess.CalledProcessError) as error:
+                print("Edge voice failed; rendering the full Hindi track with Kokoro:",
+                      type(error).__name__, flush=True)
+        if provider == "kokoro":
+            for wav, samples in zip(wavs, synthesize(beats, lang=lang), strict=True):
+                sf.write(wav, samples, RATE)
+            timelines[lang] = fit_voice_timeline(wavs, lang)
+        save(f"voice_provider_{lang}.json", {"provider":provider, "language":lang})
     path=OUT/"audio_timeline.json"
     if path.is_file():
         previous=json.loads(path.read_text(encoding="utf-8"))
@@ -232,7 +288,7 @@ def quality_stage(timelines):
     from shorts_production import verify_final
     for lang in ("hi","en"):
         verify_final(OUT/f"short_{lang}.mp4",sum(timelines[lang]))
-    save("short_report.json",{"languages":["hi","en"],"motion":"all shots GPU generated","human_fact_and_visual_review_required":True,"publication":"public requested; automated technical checks only"})
+    save("short_report.json",{"languages":["hi","en"],"motion":"all shots GPU generated","human_fact_and_visual_review_required":True,"publication":"public requested" if os.getenv("SHORTS_PUBLIC_UPLOAD")=="true" else "Drive review"})
 
 def render(scripts,timelines):
     keyframes(scripts)
@@ -247,9 +303,11 @@ def main():
     from shorts_upload import resume
     service=drive_client()
     run_id=os.environ["GITHUB_RUN_ID"]
+    publish=os.getenv("SHORTS_PUBLIC_UPLOAD")=="true"
     folders=list_children(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+run_id)
     if any(list_children(service,f["id"],"SHORTS_READY.json") for f in folders):
-        resume(run_id)
+        if publish:
+            resume(run_id)
         return
     evidence=research()
     data=scripts(evidence,generate_json)
@@ -257,7 +315,8 @@ def main():
     render(data,timeline)
     thumbnails(data)
     package(data)
-    resume(run_id)
+    if publish:
+        resume(run_id)
 
 def thumbnails(data):
     for lang in ("hi","en"):
@@ -268,12 +327,13 @@ def thumbnails(data):
         with Image.open(src) as im:
             ImageOps.fit(im.convert("RGB"),(720,1280)).save(OUT/f"thumbnail_{lang}.jpg")
 
-def package(data):
-    from drive_handoff import drive_client,create_folder,upload_file
+def package(data, *, run_id=None):
+    from drive_handoff import drive_client,create_folder
+    run_id = run_id or os.environ["GITHUB_RUN_ID"]
     service=drive_client()
-    folder=create_folder(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+os.environ["GITHUB_RUN_ID"])
+    folder=create_folder(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+run_id)
     from shorts_upload import deliver
-    deliver(service,folder,OUT,os.environ["GITHUB_RUN_ID"],data)
+    deliver(service,folder,OUT,run_id,data)
 
 if __name__=="__main__":
     import sys

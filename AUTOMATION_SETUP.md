@@ -28,7 +28,7 @@ YouTube OAuth refresh token must have consent to both `youtube.readonly` and `yo
 
 ## Safety and current limitations
 
-- No public publication is implemented. Uploads remain private. Historical content, video rights, licensed imagery and accuracy must be reviewed before public release.
+- The standard documentary uploader submits private uploads. Public Shorts posting has its own workflow and setting below. Review historical content, video rights, licensed imagery and accuracy before public release.
 - Video transcripts are **background research only**: use distinct original narrative structure and commentary, not reused narration or close paraphrasing. The job can use title/description when no caption file is available. `yt-dlp` caption fetching can fail or be restricted.
 - Research currently **does not independently check cited historical claims**; editorial output is UNREVIEWED. Do not assume LLM-generated accuracy.
 - Drive `READY.json` is uploaded last, after verifying Drive file sizes. It is not a guarantee that uploaded historical claims or visuals are publishable.
@@ -51,6 +51,20 @@ YouTube OAuth refresh token must have consent to both `youtube.readonly` and `yo
 7. After validation, set `ENABLE_DAILY_PRODUCTION=true`.
 
 To deliver at exactly 06:00 IST, introduce a separate approved scheduling/publication stage after editorial review; current pipeline intentionally does not auto-publicize unreviewed videos.
+
+## YouTube Shorts posting
+
+Run **Shorts — bilingual motion** from Actions. The `posting` input supports:
+
+- `drive-only` saves both finished Shorts to Drive and Actions for review.
+- `public` explicitly posts both English and Hindi Shorts from that run using the YouTube Data API.
+- `repository-setting` follows the Actions repository variable `ENABLE_SHORTS_PUBLIC_UPLOAD`. Create it with value `true` under **Settings → Secrets and variables → Actions → Variables** to enable public posting for runs that follow the setting. An absent variable defaults to Drive delivery.
+
+To post a reviewed pair already delivered to Drive, run **Shorts — resume public upload** with the original bilingual production run ID. This uses that run's `SHORTS_READY.json` and recovers recorded YouTube IDs. The selected-video test and the standalone **Run me — Shorts** vector preview are separate workflows. The preview is for Drive review and does not create the bilingual upload manifest.
+
+If rendering stopped after saving its Drive plan, start **Shorts — bilingual motion** with `resume_run_id` set to the original run ID. It reuses the saved scripts and topic. If Edge TTS fails or its speech cannot fit the shot timing, the workflow regenerates all Hindi narration with one Kokoro voice.
+
+Public Shorts use the existing `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, and `YOUTUBE_REFRESH_TOKEN` with `youtube.upload` and `youtube.readonly`. `ENABLE_PRIVATE_UPLOAD` and Zernio settings control the separate documentary uploader. For a video already uploaded privately, change its visibility in YouTube Studio or authorize the `youtube.force-ssl` scope for the API workflow that updates existing uploads in place.
 
 ## Optional Kaggle image-to-video
 

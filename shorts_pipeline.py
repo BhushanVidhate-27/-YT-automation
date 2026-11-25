@@ -232,19 +232,31 @@ def verify(path,seconds,*,width=WIDTH,height=HEIGHT,fps=FPS):
             "video_codec":"h264","audio_codec":"aac","color_space":"bt709"}
 
 
-def synthesize(beats):
+def synthesize(beats, *, lang="en"):
     from kokoro import KPipeline
-    voice=KPipeline(lang_code="a")
+    # The default Hindi voice speaks slowly relative to five-second action beats.
+    lang_code, voice_name, speed = {"en": ("a", "af_heart", 1.0),
+                                   "hi": ("h", "hm_omega", 1.12)}[lang]
+    voice=KPipeline(lang_code=lang_code, device="cpu")
     for index,beat in enumerate(beats):
-        chunks=[np.asarray(chunk,dtype=np.float32) for _,_,chunk in
-                voice(beat["narration"],voice="af_heart",speed=1.0)]
-        if not chunks:
+        samples = synthesize_beat(voice, beat["narration"], voice_name, speed)
+        if lang == "hi" and len(samples) > 6.1 * RATE:
+            # Leave some headroom below 5 s at the edit's maximum 1.25x retiming.
+            faster = synthesize_beat(voice, beat["narration"], voice_name, 1.24)
+            if 0 < len(faster) < len(samples):
+                samples = faster
+        if not len(samples):
             raise RuntimeError("No speech for beat "+str(index+1))
-        samples=np.concatenate(chunks)
         if not np.isfinite(samples).all() or np.max(np.abs(samples))<1e-4:
             raise RuntimeError("Invalid speech")
         print(f"Narration beat {index+1}/{len(beats)}",flush=True)
         yield samples
+
+
+def synthesize_beat(pipeline, text, name, speed):
+    chunks = [np.asarray(chunk, dtype=np.float32) for _, _, chunk in
+              pipeline(text, voice=name, speed=speed) if chunk is not None]
+    return np.concatenate(chunks) if chunks else np.empty(0, dtype=np.float32)
 
 
 def render(episode,out,samples,*,width=WIDTH,height=HEIGHT,fps=FPS,test=False):
