@@ -163,6 +163,12 @@ def voice(lang):
 def timeline():
     return {lang:read(f"timeline_{lang}.json") for lang in ("hi","en")}
 
+def publish_current_run():
+    from shorts_upload import resume
+    if os.getenv("SHORTS_PUBLIC_UPLOAD") != "true":
+        raise RuntimeError("Public posting is disabled for this Shorts production run")
+    return resume(identity())
+
 def main(stage):
     OUT.mkdir(exist_ok=True)
     from shorts_text import primary,fallback
@@ -179,7 +185,7 @@ def main(stage):
         "quality":lambda:b.quality_stage(timeline()),
         "thumbnails":lambda:b.thumbnails(data()),
         "package":lambda:b.package(data()),
-        "upload":lambda:__import__("shorts_upload").resume(identity()),
+        "upload":publish_current_run,
     }
     if stage=="init":
         init()

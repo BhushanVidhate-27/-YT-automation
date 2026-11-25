@@ -43,6 +43,16 @@ class ShortsStageTests(unittest.TestCase):
     def test_topic_normalization(self):
         self.assertEqual(stages.normalized("  Water: FLOW! "), "water flow")
 
+    @patch("shorts_upload.resume")
+    def test_public_stage_requires_opt_in_and_uses_current_run(self, resume):
+        with patch.dict(os.environ,{"GITHUB_RUN_ID":"123","SHORTS_PUBLIC_UPLOAD":"false"}):
+            with self.assertRaisesRegex(RuntimeError,"Public posting is disabled"):
+                stages.publish_current_run()
+        resume.assert_not_called()
+        with patch.dict(os.environ,{"GITHUB_RUN_ID":"123","SHORTS_PUBLIC_UPLOAD":"true"}):
+            stages.publish_current_run()
+        resume.assert_called_once_with("123")
+
     def test_history_reads_other_plans_only(self):
         folders=[{"name":"bilingual_short_123","id":"self","mimeType":"application/vnd.google-apps.folder"},{"name":"bilingual_short_456","id":"other","mimeType":"application/vnd.google-apps.folder"}]
         def listing(service,parent,name=None):
