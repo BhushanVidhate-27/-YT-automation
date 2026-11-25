@@ -1,0 +1,107 @@
+name: Shorts V2 — daily Claude doodles
+on:
+  schedule:
+    - cron: '30 0 * * *' # 06:00 IST
+  workflow_dispatch:
+    inputs:
+      resume_run_id:
+        description: 'Optional V2 run ID to resume without duplicate publication'
+        type: string
+  push:
+    branches: ['experiment/shorts-doodle-v2']
+    paths: ['ops/doodle-v2-production-trigger.txt']
+  pull_request:
+    branches: [main]
+    paths: ['shorts_doodle*.py', 'tests/test_doodle*.py', '.github/workflows/shorts-doodle-production.yml']
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('doodle-production-ci-{0}', github.event.pull_request.number) || 'doodle-v2-production' }}
+  cancel-in-progress: false
+jobs:
+  offline-ci:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python -m py_compile shorts_doodle*.py
+          python -m unittest discover -s tests -p 'test_doodle*.py' -v
+          python shorts_doodle_v2.py --smoke
+  produce:
+    if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || vars.PAUSE_SCHEDULED_DOODLE != 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      SHORTS_RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+      SHORTS_PUBLIC_UPLOAD: 'true'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate runtime and V2 code
+        run: |
+          python -m py_compile shorts_doodle*.py
+          python -m unittest discover -s tests -p 'test_doodle*.py' -v
+          python shorts_doodle_v2.py --smoke
+          ffprobe -version
+      - name: Verify YouTube account before expensive generation
+        run: python -c 'from youtube_uploader import youtube_client; assert youtube_client().channels().list(part="id",mine=True).execute().get("items"), "No YouTube channel"'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Restore checkpoints or discover and reserve a fresh source-backed episode
+        id: state
+        timeout-minutes: 45
+        run: python -u shorts_doodle_production.py init
+      - name: Generate Hindi narration
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 15
+        run: python -u shorts_stages.py voice-hi
+      - name: Generate English narration
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 15
+        run: python -u shorts_stages.py voice-en
+      - name: Claude direction, articulated 2D animation, captions and visual checks
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 150
+        run: python -u shorts_doodle_v2.py
+      - name: Backup verified bilingual videos to Drive
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 20
+        run: python -u shorts_doodle_production.py deliver
+      - name: Publish two Shorts and verify public processing
+        timeout-minutes: 35
+        run: python -u shorts_doodle_production.py publish
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: doodle-v2-production
+          path: |
+            short_output/*.json
+            short_output/short_*.mp4
+            short_output/thumbnail_*.jpg
+            short_output/visual_review_*.jpg
+            short_output/*.srt
+          retention-days: 14
