@@ -1,6 +1,11 @@
 name: Shorts — bilingual motion
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ['ops/shorts-production-trigger.txt']
 permissions:
   contents: read
   packages: read
@@ -8,15 +13,35 @@ concurrency:
   group: bilingual-shorts
   cancel-in-progress: false
 jobs:
-  generate:
+  offline-ci:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 12
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression and non-publishing smoke tests
+        run: |
+          python -m py_compile shorts_*.py
+          python -m unittest discover -s tests -p 'test_shorts_*.py' -v
+  generate:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
     container:
       image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
+      PYTHONUNBUFFERED: '1'
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
       SUPADATA_API_KEY: ${{ secrets.SUPADATA_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -53,8 +78,74 @@ jobs:
           key: kokoro-model-weights-${{ runner.os }}-py311-v1
       - name: Verify YouTube upload account
         run: python -c 'from youtube_uploader import youtube_client; assert youtube_client().channels().list(part="id",mine=True).execute().get("items"), "No YouTube channel"'
-      - name: Research, render, thumbnails, Drive and public YouTube upload
-        run: python shorts_bilingual.py
+      - name: Restore prior attempt checkpoints
+        if: github.run_attempt > 1
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: bilingual-shorts-recovery
+          path: short_output
+      - name: Inspect Drive plan and public upload checkpoint
+        id: state
+        timeout-minutes: 5
+        run: python -u shorts_stages.py init
+      - name: Discover reference metadata
+        if: steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true'
+        timeout-minutes: 5
+        run: python -u shorts_stages.py discovery
+      - name: Supadata timestamped captions
+        if: steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true'
+        timeout-minutes: 6
+        run: python -u shorts_stages.py captions
+      - name: WusRouter primary script and storyboard
+        id: primary
+        if: steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true'
+        timeout-minutes: 15
+        continue-on-error: true
+        run: python -u shorts_stages.py primary
+      - name: Gemini text fallback
+        if: steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true' && steps.primary.outcome == 'failure'
+        timeout-minutes: 15
+        run: python -u shorts_stages.py fallback
+      - name: Reserve unique reference and topic in Drive
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 5
+        run: python -u shorts_stages.py reserve
+      - name: Hindi narration first
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 12
+        run: python -u shorts_stages.py voice-hi
+      - name: English narration
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 12
+        run: python -u shorts_stages.py voice-en
+      - name: Keyframe generation
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 45
+        run: python -u shorts_stages.py keyframes
+      - name: Kaggle motion
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 180
+        run: python -u shorts_stages.py kaggle
+      - name: Edit and captions
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 20
+        run: python -u shorts_stages.py edit
+      - name: Automated technical quality checks
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 8
+        run: python -u shorts_stages.py quality
+      - name: Thumbnails
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 6
+        run: python -u shorts_stages.py thumbnails
+      - name: Drive delivery manifest
+        if: steps.state.outputs.ready != 'true'
+        timeout-minutes: 12
+        run: python -u shorts_stages.py package
+      - name: Public YouTube upload and verification
+        timeout-minutes: 25
+        run: python -u shorts_stages.py upload
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -64,4 +155,12 @@ jobs:
             short_output/short_*.mp4
             short_output/thumbnail_*.jpg
             short_output/*.srt
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilingual-shorts-recovery
+          path: short_output/
+          overwrite: true
+          if-no-files-found: warn
           retention-days: 7
