@@ -71,7 +71,9 @@ def existing_uploads(youtube):
     return markers
 
 
-def upload_private(youtube,path,title,description,metadata=None):
+def upload_private(youtube,path,title,description,metadata=None,*,privacy="private"):
+    if privacy not in ("private","public"):
+        raise ValueError("Unsupported upload visibility")
     metadata=metadata or {}
     tags=metadata.get("tags",[])
     if not isinstance(tags,list) or len(",".join(tags))>500:
@@ -83,7 +85,7 @@ def upload_private(youtube,path,title,description,metadata=None):
         body={
             "snippet":{"title":title,"description":description,"tags":tags,
                        "categoryId":"27","defaultLanguage":"en" if "_en." in str(path) else "hi"},
-            "status":{"privacyStatus":"private","selfDeclaredMadeForKids":False,
+            "status":{"privacyStatus":privacy,"selfDeclaredMadeForKids":False,
                       "containsSyntheticMedia":bool(metadata.get("containsSyntheticMedia",True))},
         },
         media_body=MediaFileUpload(str(path),mimetype="video/mp4",
