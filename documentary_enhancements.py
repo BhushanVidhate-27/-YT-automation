@@ -321,6 +321,15 @@ def hindi_audio_with_durations(scenes,work_dir,out_dir,capture_words=False):
         files.append(dest)
         durations.append(media_duration(dest))
         print("Hindi narration",i+1,"/",len(scenes),flush=True)
+    if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+        # Put a measured 300 ms pause after each Hindi sentence without changing TTS cache.
+        padded=[]
+        for i,file in enumerate(files):
+            dest=work_dir/("explainer_hi_%03d.wav"%i)
+            subprocess.run(["ffmpeg","-v","error","-y","-i",str(file),"-af","apad=pad_dur=0.30","-ar","24000","-ac","1",str(dest)],check=True,timeout=60)
+            padded.append(dest)
+        durations=[media_duration(file) for file in padded]
+        files=padded
     playlist=work_dir/"hindi_concat.txt"
     playlist.write_text("".join("file '"+file.name+"'\n" for file in files),
                         encoding="utf-8")
