@@ -1,6 +1,9 @@
 name: Run me
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ops/long-explainer-build.txt']
   schedule:
     - cron: '30 19 * * *' # 01:00 IST next day
 permissions:
@@ -11,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   produce:
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.ENABLE_DAILY_PRODUCTION == 'true' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'push' || vars.ENABLE_DAILY_PRODUCTION == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     container:
@@ -34,6 +37,7 @@ jobs:
       GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
       EXPLAINER_MODE: 'true'
       TARGET_SCENES: '36' # overridden by reference-aware autopilot for entertainment
+      PYTHONUNBUFFERED: '1'
       MAX_IMAGE_REQUESTS: '180'
       VIDEO_RENDERER: 'ffmpeg'
       MAX_SHOT_SECONDS: '12'
@@ -54,8 +58,8 @@ jobs:
       ENGLISH_VOICE: 'af_heart'
       LICENSED_MUSIC_FILE: ${{ vars.LICENSED_MUSIC_FILE || '' }}
       MUSIC_LICENSE_CONFIRMED: ${{ vars.MUSIC_LICENSE_CONFIRMED || 'false' }}
-      REQUIRE_VISUAL_SOURCE_GATE: ${{ github.event_name == 'workflow_dispatch' && 'false' || 'true' }}
-      MAX_PROCEDURAL_FRACTION: '0.40'
+      REQUIRE_VISUAL_SOURCE_GATE: 'true'
+      MAX_PROCEDURAL_FRACTION: '0.0'
       PUBLISH: 'false'
       ENTERTAINMENT_MODE: 'false'
       REFERENCE_MEDIA_DRIVE_FOLDER_ID: ${{ vars.REFERENCE_MEDIA_DRIVE_FOLDER_ID || '' }}
@@ -90,6 +94,17 @@ jobs:
             output/discovery.json
             output/audience_strategy.json
             output/section_*.json
+            output/character_bible*.json
+            output/character_bible*.sha256
+            output/visual_plan*.json
+            output/visual_plan*.sha256
+            output/hindi_scenes*.json
+            output/hindi_scenes*.sha256
+            output/scenes/image_*.jpg
+            output/scenes/image_*.source.json
+            output/scenes/audio_*.wav
+            output/scenes/audio_*.mp3
+            output/scenes/audio_*.json
           key: episode-script-v2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             episode-script-v2-${{ github.run_id }}-
@@ -145,6 +160,17 @@ jobs:
             output/discovery.json
             output/audience_strategy.json
             output/section_*.json
+            output/character_bible*.json
+            output/character_bible*.sha256
+            output/visual_plan*.json
+            output/visual_plan*.sha256
+            output/hindi_scenes*.json
+            output/hindi_scenes*.sha256
+            output/scenes/image_*.jpg
+            output/scenes/image_*.source.json
+            output/scenes/audio_*.wav
+            output/scenes/audio_*.mp3
+            output/scenes/audio_*.json
           key: episode-script-v2-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Attach metadata for troubleshooting
         uses: actions/upload-artifact@v4
