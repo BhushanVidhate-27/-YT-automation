@@ -37,6 +37,9 @@ def _cut_count(seconds,ideal,max_length,min_length):
 
 def expand_shots(images,durations,edits,max_shot_seconds=None,min_shot_seconds=None):
     cfg=standards.policy()
+    if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+        from explainer_editorial import sentence_timeline
+        return sentence_timeline(images,durations,edits,cfg["fps"])
     maximum=cfg["max_shot_seconds"] if max_shot_seconds is None else float(max_shot_seconds)
     minimum=cfg["min_shot_seconds"] if min_shot_seconds is None else float(min_shot_seconds)
     # Minimum cuts per minute is enforceable even if max_shot_seconds is relaxed.
