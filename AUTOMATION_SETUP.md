@@ -62,6 +62,8 @@ Run **Shorts — bilingual motion** from Actions. The `posting` input supports:
 
 To post a reviewed pair already delivered to Drive, run **Shorts — resume public upload** with the original bilingual production run ID. This uses that run's `SHORTS_READY.json` and recovers recorded YouTube IDs. The selected-video test and the standalone **Run me — Shorts** vector preview are separate workflows. The preview is for Drive review and does not create the bilingual upload manifest.
 
+If rendering stopped after saving its Drive plan, start **Shorts — bilingual motion** with `resume_run_id` set to the original run ID. It reuses the saved scripts and topic. If Edge TTS fails or its speech cannot fit the shot timing, the workflow regenerates all Hindi narration with one Kokoro voice.
+
 Public Shorts use the existing `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, and `YOUTUBE_REFRESH_TOKEN` with `youtube.upload` and `youtube.readonly`. `ENABLE_PRIVATE_UPLOAD` and Zernio settings control the separate documentary uploader. For a video already uploaded privately, change its visibility in YouTube Studio or authorize the `youtube.force-ssl` scope for the API workflow that updates existing uploads in place.
 
 ## Optional Kaggle image-to-video

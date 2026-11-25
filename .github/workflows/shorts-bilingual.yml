@@ -7,6 +7,9 @@ on:
         type: choice
         options: [drive-only, public, repository-setting]
         default: repository-setting
+      resume_run_id:
+        description: 'Optional original run ID with a saved Drive plan'
+        type: string
   pull_request:
     branches: [main]
   push:
@@ -46,6 +49,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: '1'
       SHORTS_PUBLIC_UPLOAD: ${{ (inputs.posting == 'public' || (inputs.posting != 'drive-only' && vars.ENABLE_SHORTS_PUBLIC_UPLOAD == 'true')) && 'true' || 'false' }}
+      SHORTS_RESUME_RUN_ID: ${{ inputs.resume_run_id }}
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       MODEL_NAME: ${{ secrets.MODEL_NAME }}
@@ -167,7 +171,7 @@ jobs:
         if: env.SHORTS_PUBLIC_UPLOAD != 'true'
         run: |
           echo 'Both Shorts are ready for review in the Drive production folder.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'To publish this pair, run Shorts — resume public upload with this run ID.' >> "$GITHUB_STEP_SUMMARY"
+          echo "To publish this pair, run Shorts — resume public upload with run ID ${SHORTS_RESUME_RUN_ID:-$GITHUB_RUN_ID}." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

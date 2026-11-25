@@ -43,6 +43,13 @@ class ShortsStageTests(unittest.TestCase):
     def test_topic_normalization(self):
         self.assertEqual(stages.normalized("  Water: FLOW! "), "water flow")
 
+    def test_resume_shares_original_identity_and_rejects_non_ids(self):
+        with patch.dict(os.environ,{"GITHUB_RUN_ID":"123","SHORTS_RESUME_RUN_ID":"456"}):
+            self.assertEqual(stages.identity(),"456")
+        with patch.dict(os.environ,{"GITHUB_RUN_ID":"123","SHORTS_RESUME_RUN_ID":"../456"}):
+            with self.assertRaisesRegex(ValueError,"Invalid run ID"):
+                stages.identity()
+
     @patch("shorts_upload.resume")
     def test_public_stage_requires_opt_in_and_uses_current_run(self, resume):
         with patch.dict(os.environ,{"GITHUB_RUN_ID":"123","SHORTS_PUBLIC_UPLOAD":"false"}):

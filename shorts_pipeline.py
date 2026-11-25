@@ -232,12 +232,13 @@ def verify(path,seconds,*,width=WIDTH,height=HEIGHT,fps=FPS):
             "video_codec":"h264","audio_codec":"aac","color_space":"bt709"}
 
 
-def synthesize(beats):
+def synthesize(beats, *, lang="en"):
     from kokoro import KPipeline
-    voice=KPipeline(lang_code="a")
+    lang_code, voice_name = {"en": ("a", "af_heart"), "hi": ("h", "hm_omega")}[lang]
+    voice=KPipeline(lang_code=lang_code, device="cpu")
     for index,beat in enumerate(beats):
         chunks=[np.asarray(chunk,dtype=np.float32) for _,_,chunk in
-                voice(beat["narration"],voice="af_heart",speed=1.0)]
+                voice(beat["narration"],voice=voice_name,speed=1.0) if chunk is not None]
         if not chunks:
             raise RuntimeError("No speech for beat "+str(index+1))
         samples=np.concatenate(chunks)

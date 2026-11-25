@@ -1,6 +1,5 @@
 """Reference-first bilingual Shorts; errors stop publication, never substitute stills."""
 import asyncio
-import math
 import time
 import json
 import os
@@ -10,6 +9,12 @@ from pathlib import Path
 
 OUT = Path("short_output")
 ROOT = Path(__file__).resolve().parent
+
+def run_identity():
+    run_id = os.getenv("SHORTS_RESUME_RUN_ID") or os.environ["GITHUB_RUN_ID"]
+    if not re.fullmatch(r"[0-9]+", run_id):
+        raise ValueError("Invalid run ID")
+    return run_id
 
 def run(*args):
     return subprocess.check_output(args, text=True, timeout=180)
@@ -127,6 +132,8 @@ def synthesize_hindi(text, mp3):
     from aiohttp import ClientConnectionError, ClientResponseError
 
     pending = mp3.with_suffix(".pending.mp3")
+    errors = (TimeoutError, ClientConnectionError, ClientResponseError,
+              edge_tts.exceptions.EdgeTTSException)
     try:
         for attempt in range(3):
             try:
@@ -136,15 +143,18 @@ def synthesize_hindi(text, mp3):
                 ))
                 pending.replace(mp3)
                 return
-            except (TimeoutError, ClientConnectionError, ClientResponseError,
-                    edge_tts.exceptions.EdgeTTSException) as error:
+            except errors as error:
                 status = getattr(error, "status", None)
                 if attempt == 2 or (status is not None and status not in (408, 429, 500, 502, 503, 504)):
-                    raise
+                    raise HindiVoiceUnavailable(type(error).__name__) from error
                 print("Hindi voice retry:", type(error).__name__, flush=True)
                 time.sleep(2 ** (attempt + 1))
     finally:
         pending.unlink(missing_ok=True)
+
+
+class HindiVoiceUnavailable(RuntimeError):
+    """Edge TTS cannot render a Hindi beat."""
 
 
 def fit_voice_timeline(wavs, lang):
@@ -187,25 +197,29 @@ def fit_voice_timeline(wavs, lang):
 
 def voices(scripts, languages=("hi","en")):
     from shorts_pipeline import synthesize, RATE
-    import numpy as np
     import soundfile as sf
     timelines={}
     for lang in languages:
-        wavs=[]
-        english = iter(synthesize(scripts[lang]["beats"])) if lang=="en" else None
-        for i,b in enumerate(scripts[lang]["beats"]):
-            wav=OUT/f"{lang}_{i}.wav"
-            if lang=="hi":
-                mp3=wav.with_suffix(".mp3")
-                synthesize_hindi(b["narration"], mp3)
-                run("ffmpeg","-v","error","-y","-i",str(mp3),"-ar","24000","-ac","1",str(wav))
-            else:
-                sf.write(wav,next(english),RATE)
-            samples, rate = sf.read(wav,dtype="float32")
-            if rate != RATE or not len(samples) or not np.isfinite(samples).all() or np.max(np.abs(samples))<0.001:
-                raise RuntimeError("Invalid narration audio")
-            wavs.append(wav)
-        timelines[lang]=fit_voice_timeline(wavs, lang)
+        beats = scripts[lang]["beats"]
+        wavs = [OUT / f"{lang}_{i}.wav" for i in range(len(beats))]
+        provider = "kokoro"
+        if lang == "hi":
+            try:
+                for beat, wav in zip(beats, wavs):
+                    mp3 = wav.with_suffix(".mp3")
+                    synthesize_hindi(beat["narration"], mp3)
+                    run("ffmpeg", "-v", "error", "-y", "-i", str(mp3),
+                        "-ar", str(RATE), "-ac", "1", str(wav))
+                timelines[lang] = fit_voice_timeline(wavs, lang)
+                provider = "edge-tts"
+            except (HindiVoiceUnavailable, ValueError, subprocess.CalledProcessError) as error:
+                print("Edge voice failed; rendering the full Hindi track with Kokoro:",
+                      type(error).__name__, flush=True)
+        if provider == "kokoro":
+            for wav, samples in zip(wavs, synthesize(beats, lang=lang), strict=True):
+                sf.write(wav, samples, RATE)
+            timelines[lang] = fit_voice_timeline(wavs, lang)
+        save(f"voice_provider_{lang}.json", {"provider":provider, "language":lang})
     path=OUT/"audio_timeline.json"
     if path.is_file():
         previous=json.loads(path.read_text(encoding="utf-8"))
@@ -313,12 +327,13 @@ def thumbnails(data):
         with Image.open(src) as im:
             ImageOps.fit(im.convert("RGB"),(720,1280)).save(OUT/f"thumbnail_{lang}.jpg")
 
-def package(data):
-    from drive_handoff import drive_client,create_folder,upload_file
+def package(data, *, run_id=None):
+    from drive_handoff import drive_client,create_folder
+    run_id = run_id or os.environ["GITHUB_RUN_ID"]
     service=drive_client()
-    folder=create_folder(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+os.environ["GITHUB_RUN_ID"])
+    folder=create_folder(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"bilingual_short_"+run_id)
     from shorts_upload import deliver
-    deliver(service,folder,OUT,os.environ["GITHUB_RUN_ID"],data)
+    deliver(service,folder,OUT,run_id,data)
 
 if __name__=="__main__":
     import sys

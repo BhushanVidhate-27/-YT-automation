@@ -16,11 +16,7 @@ def read(name):
 def data():
     return {lang:read(f"script_{lang}.json") for lang in ("hi","en")}
 
-def identity():
-    run_id=os.environ["GITHUB_RUN_ID"]
-    if not re.fullmatch(r"[0-9]+",run_id):
-        raise ValueError("Invalid run ID")
-    return run_id
+identity = b.run_identity
 
 def normalized(topic):
     return " ".join(re.findall(r"\w+",topic.casefold()))
@@ -48,11 +44,22 @@ def init():
     service=drive_client()
     root=os.environ["GOOGLE_DRIVE_FOLDER_ID"]
     run_id=identity()
-    folder=create_folder(service,root,"bilingual_short_"+run_id)
+    folder_name = "bilingual_short_" + run_id
+    resuming = bool(os.getenv("SHORTS_RESUME_RUN_ID"))
+    if resuming:
+        matches = [row for row in list_children(service, root, folder_name)
+                   if row.get("mimeType") == "application/vnd.google-apps.folder"]
+        if len(matches) != 1:
+            raise RuntimeError("Resume needs one existing Shorts folder for the original run ID")
+        folder = matches[0]["id"]
+    else:
+        folder = create_folder(service, root, folder_name)
     ready=list_children(service,folder,"SHORTS_READY.json")
     plans=list_children(service,folder,"SHORTS_PLAN.json")
     if len(ready)>1 or len(plans)>1:
         raise RuntimeError("Duplicate Shorts manifests")
+    if resuming and not (ready or plans):
+        raise RuntimeError("Original run has no saved Shorts plan or completed manifest")
     if ready:
         manifest=download_json(service,ready[0]["id"])
         if manifest.get("production_id")!="shorts-"+run_id:
@@ -184,7 +191,7 @@ def main(stage):
         "edit":lambda:b.edit_stage(data(),timeline()),
         "quality":lambda:b.quality_stage(timeline()),
         "thumbnails":lambda:b.thumbnails(data()),
-        "package":lambda:b.package(data()),
+        "package":lambda:b.package(data(), run_id=identity()),
         "upload":publish_current_run,
     }
     if stage=="init":
