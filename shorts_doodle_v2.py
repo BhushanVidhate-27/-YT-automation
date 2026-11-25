@@ -4,6 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import shorts_bilingual as b
+import shorts_doodle_rig as rig
 OUT=b.OUT
 RULES="""You direct a vertical 720x1280 educational doodle explainer. Return only JSON.
 Motion-design skill adaptations: one idea per scene; immediate specific hook, no logo;
@@ -25,12 +26,18 @@ kind line (2+ points), polygon (3+), ellipse (two bounding corners).
 Group 0..12; members of same group have identical dx/dy; at least two
 nonzero independently moving groups (different directions), dx/dy -0.18..0.18.
 delay 0..0.35 fraction of scene; build meaningful foreground/background layers.
-For each scene draw an actual recognizable representation of the narration."""
+For each scene draw an actual recognizable representation of the narration.
+Optional character object: {"side":"left","pose":"think","end_pose":"point_right","expression":"curious"}.
+Use the reusable character when a human reaction, explanation, or demonstration helps.
+Allowed poses: explain, point_left, point_right, think, surprise, walk, celebrate, idle.
+Allowed expressions: neutral, happy, curious, surprised. side: left, center, right.
+Leave the lower drawing area clear where the character stands. No 3D."""
 def validate(scene):
     for lang in ("en","hi"):
         title=scene["title_"+lang]
         if not isinstance(title,str) or not 2<=len(title.split())<=5 or len(title)>65 or any(ord(c)<32 for c in title): raise ValueError("title")
     if not re.search(r"[\u0900-\u097f]",scene["title_hi"]): raise ValueError("Hindi title")
+    if scene.get("character") is not None: rig.validate(scene["character"])
     paths=scene["paths"]
     if not 10<=len(paths)<=32: raise ValueError("path count")
     groups={}
@@ -120,6 +127,8 @@ def frame(scene,t,duration,lang):
                 d.polygon(xy,fill="#f5c3a9" if p.get("accent") else "#dbe3df")
                 d.line(xy,fill=color,width=8,joint="curve")
             elif len(q)>1: d.line(q,fill=color,width=9,joint="curve")
+    if scene.get('character') is not None:
+        rig.draw(d,scene['character'],t,duration)
     return im
 def render(scene,seconds,path,lang):
     validate(scene);frames=round(seconds*24)
@@ -137,7 +146,7 @@ def sample():
     for i in range(10):
         group=i%3; x=.12+(i%3)*.25; y=.12+(i//3)*.17
         paths.append({"kind":"polygon" if i%2 else "ellipse","points": [[x,y],[x+.19,y+.12],[x,y+.12]] if i%2 else [[x,y],[x+.19,y+.12]],"accent":i%3==0,"group":group,"dx":.10 if group==0 else -.08 if group==1 else 0,"dy":0})
-    return {"title_en":"Objects move","title_hi":"वस्तुएँ चलती हैं","paths":paths}
+    return {"title_en":"Objects move","title_hi":"वस्तुएँ चलती हैं","paths":paths,"character":{"side":"left","pose":"think","end_pose":"point_right","expression":"curious"}}
 def smoke():
     scene=sample();validate(scene)
     assert frame(scene,0,4,"en").tobytes()!=frame(scene,2,4,"en").tobytes()
@@ -167,8 +176,10 @@ def main():
         frame(plans[0],timelines[lang][0]*.8,timelines[lang][0],lang).save(OUT/f"thumbnail_{lang}.jpg")
     b.edit_stage(scripts,timelines)
     b.quality_stage(timelines)
+    from shorts_doodle_review import review
+    review(OUT, timelines)
     report=s.read("short_report.json")
-    report.update(motion="procedural vector strokes, grouped movement and kinetic titles",director_models=models,human_visual_review_required=True,publication="experimental artifact only")
+    report.update(motion="procedural vector strokes, grouped movement and kinetic titles",director_models=models,human_visual_review_required=True,character_scenes=sum(bool(x.get("character")) for x in plans),publication="experimental artifact only")
     b.save("short_report.json",report)
 if __name__=="__main__":
     import sys
