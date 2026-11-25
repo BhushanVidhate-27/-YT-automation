@@ -266,6 +266,23 @@ animation model, agent, plugin or editing backend. Do not bypass the shared
 - Keep YouTube PRIVATE only; a successful automated encode/thumbnail job
   does NOT constitute historical, licensing or editorial review.
 
+## Scheduled bilingual Shorts
+
+- The independent `shorts-bilingual.yml` workflow starts at 06:00 IST daily.
+  The user authorized public posting from this workflow after automated
+  checks. That authorization applies to the locked source-backed Shorts
+  catalog, while the documentary/private-preview rules remain separate.
+- `shorts_catalog/episodes.json` is the production script and visual source
+  of truth. Add original English and Hindi narration with the same meaning
+  on each shared beat. Keep URLs for sources used to verify the facts. Do not
+  send creator transcripts or catalog narration through a rewriting model.
+- Reserve an episode in Drive, render both language timelines from measured
+  speech, and verify source locks, artifact hashes and both playable renders
+  before uploading either. Automated checks do not independently validate
+  the semantic content of each synthetic frame. Fail closed on an empty
+  catalog, changed script or missing evidence. Retry a reserved episode by
+  its original run ID. `PAUSE_SCHEDULED_SHORTS=true` pauses the schedule.
+
 ## 4. Provider implementation checklist
 
 Before enabling any newly plugged-in image, video, audio or editing provider:

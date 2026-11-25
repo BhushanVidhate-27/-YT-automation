@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 import shorts_bilingual as b
+import shorts_catalog as catalog
 
 OUT=b.OUT
 
@@ -39,6 +40,24 @@ def history(service,root,run_id):
             topics.add(normalized(plan["brief"]["topic"]))
     return refs,topics
 
+
+def select_catalog():
+    history = read("shorts_history.json")
+    brief, scripts = catalog.select(set(history["ids"]), set(history["topics"]))
+    b.save("short_brief.json", brief)
+    b.save("reference_research.json", {"evidence":[{"id":brief["catalog_id"]}], "failures":[]})
+    for lang, script in scripts.items():
+        b.save(f"script_{lang}.json", script)
+    print("Selected source-backed episode:", brief["catalog_id"], flush=True)
+
+
+def checked_plan():
+    brief = read("short_brief.json")
+    scripts = data()
+    if os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
+        catalog.validate_lock(brief, scripts)
+    return brief, scripts
+
 def init():
     from drive_handoff import drive_client,list_children,create_folder,download_json
     service=drive_client()
@@ -68,6 +87,8 @@ def init():
         plan=download_json(service,plans[0]["id"])
         if plan["run_id"]!=run_id:
             raise RuntimeError("Plan run mismatch")
+        if os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
+            catalog.validate_lock(plan["brief"], plan["scripts"])
         b.save("reference_research.json",{"evidence":plan["evidence"],"failures":[]})
         b.save("short_brief.json",plan["brief"])
         for lang,script in plan["scripts"].items():
@@ -91,8 +112,7 @@ def reserve():
     run_id=identity()
     folder=create_folder(service,root,"bilingual_short_"+run_id)
     evidence=read("reference_research.json")["evidence"]
-    brief=read("short_brief.json")
-    scripts=data()
+    brief,scripts=checked_plan()
     for lang,script in scripts.items(): b.validate_script(script,lang)
     plan={"run_id":run_id,"evidence":evidence,"brief":brief,"scripts":scripts}
     existing=list_children(service,folder,"SHORTS_PLAN.json")
@@ -117,6 +137,7 @@ def outputs(stage):
     if stage=="discovery": return [OUT/"reference_metadata.json"]
     if stage=="captions": return [OUT/"reference_research.json"]
     if stage=="storyboard": return [OUT/"short_brief.json",OUT/"script_hi.json",OUT/"script_en.json"]
+    if stage=="catalog": return outputs("storyboard") + [OUT/"reference_research.json"]
     if stage.startswith("voice-"):
         lang=stage[-2:]
         return [OUT/f"{lang}_{i}.wav" for i in range(len(data()[lang]["beats"]))]+[OUT/f"timeline_{lang}.json"]
@@ -139,7 +160,7 @@ def checkpoint(stage,fn):
             return
     except (OSError,ValueError,KeyError):
         pass
-    order=["discovery","captions","storyboard","reserve","voice-hi","voice-en","keyframes","kaggle","edit","quality","thumbnails","package","upload"]
+    order=["discovery","captions","storyboard","catalog","reserve","voice-hi","voice-en","keyframes","kaggle","edit","quality","thumbnails","package","upload"]
     if key in order and key not in ("reserve","package","upload"):
         for downstream in order[order.index(key)+1:]:
             records.pop(downstream,None)
@@ -174,24 +195,32 @@ def publish_current_run():
     from shorts_upload import resume
     if os.getenv("SHORTS_PUBLIC_UPLOAD") != "true":
         raise RuntimeError("Public posting is disabled for this Shorts production run")
+    if os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
+        return resume(identity(), require_catalog=True)
     return resume(identity())
+
+
+def package():
+    brief, scripts = checked_plan()
+    b.package(scripts, run_id=identity(), brief=brief if brief.get("catalog_id") else None)
 
 def main(stage):
     OUT.mkdir(exist_ok=True)
     from shorts_text import primary,fallback
     stages={
+        "catalog":select_catalog,
         "discovery":lambda:b.research(metadata_only=True),
         "captions":lambda:b.research(cached_metadata=read("reference_metadata.json")["videos"],excluded_ids=read("shorts_history.json")["ids"]),
         "primary":lambda:b.scripts(read("reference_research.json")["evidence"],primary,resume=True),
         "fallback":lambda:b.scripts(read("reference_research.json")["evidence"],fallback,resume=True),
         "reserve":reserve,
         "voice-hi":lambda:voice("hi"),"voice-en":lambda:voice("en"),
-        "keyframes":lambda:b.keyframes(data()),
-        "kaggle":lambda:b.motion_stage(data()),
+        "keyframes":lambda:b.keyframes(checked_plan()[1], shared=os.getenv("SHORTS_CATALOG_REQUIRED") == "true"),
+        "kaggle":lambda:b.motion_stage(checked_plan()[1], shared=os.getenv("SHORTS_CATALOG_REQUIRED") == "true"),
         "edit":lambda:b.edit_stage(data(),timeline()),
         "quality":lambda:b.quality_stage(timeline()),
         "thumbnails":lambda:b.thumbnails(data()),
-        "package":lambda:b.package(data(), run_id=identity()),
+        "package":package,
         "upload":publish_current_run,
     }
     if stage=="init":
