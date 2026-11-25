@@ -246,5 +246,256 @@
         "Reveal the three phases on the same round outline"
       ]
     ]
+  },
+  {
+    "id": "ocean-salt",
+    "topic": "How salt gets into the ocean",
+    "source_urls": [
+      "https://oceanservice.noaa.gov/facts/whysalty.html",
+      "https://oceanservice.noaa.gov/facts/riversnotsalty.html"
+    ],
+    "titles": {
+      "en": "Why the ocean tastes salty and rivers usually don’t",
+      "hi": "नदियों का पानी समुद्र जितना खारा क्यों नहीं होता?"
+    },
+    "visual_bible": "Portrait painted science animation, clear ochre rock, teal rivers and deep indigo ocean. Use tiny amber dots to symbolize dissolved ions, never visible salt grains in water. No text or logos.",
+    "beats": [
+      [
+        "The river runs into the sea. Why is the sea saltier?",
+        "नदी समुद्र में मिलती है। फिर समुद्र ज़्यादा खारा क्यों है?",
+        "River mouth splitting through sand into an indigo sea",
+        "Let teal river water stream toward the sea"
+      ],
+      [
+        "Rainwater dissolves small amounts of minerals from rocks.",
+        "बारिश के पानी में चट्टानों से थोड़ा खनिज घुलता है।",
+        "Rainwater running across cracked rock with tiny symbolic ions",
+        "Carry a few amber dots away in the water"
+      ],
+      [
+        "Rivers carry some of those dissolved ions to the ocean.",
+        "नदियाँ इन घुले कणों में से कुछ समुद्र तक ले जाती हैं।",
+        "Clear river channel leading to the same ocean",
+        "Move amber dots down the river toward the sea"
+      ],
+      [
+        "Water leaves the ocean when it evaporates.",
+        "समुद्र का कुछ पानी भाप बनकर ऊपर उठ जाता है।",
+        "Sunny ocean surface with stylized water vapor",
+        "Lift faint vapor above the surface"
+      ],
+      [
+        "The dissolved salt stays behind when the water evaporates.",
+        "पानी भाप बनता है, लेकिन घुला नमक वहीं रह जाता है।",
+        "Ocean cutaway with amber dots below the surface and vapor above",
+        "Move vapor upward while the amber dots stay underwater"
+      ],
+      [
+        "Hot vents on the sea floor also exchange minerals with seawater.",
+        "समुद्र तल के गरम सोतों पर भी खनिजों का आदान प्रदान होता है।",
+        "Stylized seafloor vent with dark mineral plume",
+        "Raise a small plume into the surrounding water"
+      ],
+      [
+        "Some dissolved minerals also leave the water or get used.",
+        "कुछ घुले खनिज पानी से निकलते हैं या इस्तेमाल होते हैं।",
+        "Seafloor deposits and a clearly stylized shell",
+        "Gather a few symbolic ions near the sediment and shell"
+      ],
+      [
+        "The sea's saltiness reflects that balance built over time.",
+        "समुद्र का खारापन समय के साथ बने इसी संतुलन का नतीजा है।",
+        "Wide return to the river mouth, ocean and seafloor in cutaway",
+        "Follow the connected flows from land to ocean"
+      ]
+    ]
+  },
+  {
+    "id": "aurora-colors",
+    "topic": "Why auroras glow green",
+    "source_urls": [
+      "https://science.nasa.gov/sun/auroras/",
+      "https://spaceplace.nasa.gov/aurora/en/"
+    ],
+    "titles": {
+      "en": "Why the northern lights often glow green",
+      "hi": "उत्तरी आसमान की ऑरोरा में अक्सर हरा रंग क्यों दिखता है?"
+    },
+    "visual_bible": "Portrait night-sky animation, one quiet dark polar horizon, precise green aurora ribbons, simple luminous dots in cutaways of Earth and its atmosphere. No text or logos.",
+    "beats": [
+      [
+        "What makes these green curtains glow in the night?",
+        "रात में ये हरे पर्दे जैसे आकार क्यों चमकते हैं?",
+        "Night sky above a dark mountain with a soft green curtain",
+        "Drift one green curtain slowly across the sky"
+      ],
+      [
+        "The Sun sends a stream of charged particles into space.",
+        "सूरज से आवेशित कणों की धारा अंतरिक्ष में जाती है।",
+        "Wide stylized solar wind diagram dotted with particles",
+        "Send a thin stream of dots away from the Sun"
+      ],
+      [
+        "That stream interacts with Earth's magnetic field.",
+        "पृथ्वी का चुंबकीय क्षेत्र इस धारा की दिशा बदलता है।",
+        "Earth with gentle curved magnetic field lines",
+        "Bend the approaching stream around Earth's magnetic field"
+      ],
+      [
+        "Charged particles can travel down toward the poles.",
+        "आवेशित कण ध्रुवों की ओर नीचे आ सकते हैं।",
+        "Polar region with a few luminous magnetic paths",
+        "Move particles toward the upper atmosphere over a pole"
+      ],
+      [
+        "There, they collide with gases high in the atmosphere.",
+        "वहाँ वे ऊपरी वायुमंडल की गैसों से टकराते हैं।",
+        "Stylized close diagram of a particle approaching an oxygen atom",
+        "Briefly brighten an atom when the particle reaches it"
+      ],
+      [
+        "The energized gas can then give off visible light.",
+        "ऊर्जा पाकर गैस के अणु और परमाणु रोशनी छोड़ सकते हैं।",
+        "Dark upper-atmosphere diagram with tiny glowing points",
+        "Let the points release gentle light after the collisions"
+      ],
+      [
+        "Oxygen can glow green. Different gases give different colors.",
+        "ऑक्सीजन हरी चमक दे सकती है। अलग गैसें अलग रंग देती हैं।",
+        "Macro view of green glows with a separate dim violet region",
+        "Expand the green glow while the other color stays separate"
+      ],
+      [
+        "Together, those tiny flashes make a moving curtain of light.",
+        "ऐसी छोटी चमकें मिलकर रोशनी का लहराता पर्दा बनाती हैं।",
+        "Return to the green curtain above the same mountain",
+        "Let the green ribbon ripple slowly across the dark horizon"
+      ]
+    ]
+  },
+  {
+    "id": "rainbow-raindrop",
+    "topic": "How raindrops turn sunlight into a rainbow",
+    "source_urls": [
+      "https://www.weather.gov/fgz/Rainbow"
+    ],
+    "titles": {
+      "en": "How a single raindrop helps make a rainbow",
+      "hi": "बारिश की एक बूँद इंद्रधनुष बनाने में कैसे मदद करती है?"
+    },
+    "visual_bible": "Portrait illustrated optics demonstration, a clear round water droplet on navy, one white ray and separated colored rays. Retain a consistent ray path. Pastel natural colors, no text or logos.",
+    "beats": [
+      [
+        "Rain and sunlight can make a rainbow together.",
+        "बारिश और धूप मिलकर इंद्रधनुष बना सकती हैं।",
+        "Sunlit rain above a landscape and a distant soft rainbow",
+        "Reveal the rainbow as sunlight enters the rain"
+      ],
+      [
+        "The trick starts inside a single water droplet.",
+        "इसकी शुरुआत पानी की एक छोटी बूँद के अंदर होती है।",
+        "Macro view of one round raindrop holding a glint",
+        "Move in toward the point where light hits the drop"
+      ],
+      [
+        "When sunlight enters the drop, its path bends.",
+        "धूप बूँद में घुसती है, तो उसका रास्ता मुड़ता है।",
+        "Cutaway with a white ray entering a transparent drop",
+        "Turn the light ray slightly at the water boundary"
+      ],
+      [
+        "Different colors bend by different amounts.",
+        "अलग अलग रंग अलग मात्रा में मुड़ते हैं।",
+        "Same ray separated into a tiny fan of colors",
+        "Separate the light into faint distinct colors"
+      ],
+      [
+        "Some light reflects from the back of the droplet.",
+        "कुछ रोशनी बूँद के पिछले हिस्से से लौटती है।",
+        "Mirror-like curved back of the same clear droplet",
+        "Reflect the ray back across the inside of the drop"
+      ],
+      [
+        "The light bends again as it leaves the drop.",
+        "बूँद से निकलते समय रोशनी फिर मुड़ती है।",
+        "Colors emerging in different directions on the entry side",
+        "Show the colored rays leave the droplet at slightly different angles"
+      ],
+      [
+        "Many droplets send different colors into your line of sight.",
+        "कई बूँदें अलग रंगों की रोशनी हमारी ओर भेजती हैं।",
+        "Wide cross section with many rain droplets and a sheltered viewer",
+        "Bring separate colored rays toward the viewer"
+      ],
+      [
+        "You see their colors together as a familiar arc.",
+        "उनके रंग साथ दिखते हैं और इंद्रधनुष का चाप बनता है।",
+        "Backlit rain with the Sun behind the viewer and the rainbow ahead",
+        "Reveal a quiet full rainbow arc opposite the sunlight"
+      ]
+    ]
+  },
+  {
+    "id": "coastal-tides",
+    "topic": "Why the ocean rises and falls at the coast",
+    "source_urls": [
+      "https://oceanservice.noaa.gov/facts/tides.html",
+      "https://oceanservice.noaa.gov/facts/moon-tide.html"
+    ],
+    "titles": {
+      "en": "Why the sea level keeps changing at the same beach",
+      "hi": "एक ही समुद्र तट पर पानी कभी ऊपर, कभी नीचे क्यों होता है?"
+    },
+    "visual_bible": "Portrait educational animation, the same quiet coast and dark stone sea wall, turquoise sea with a clearly distinct waterline. Orbital views are simplified diagrams, no text or logos.",
+    "beats": [
+      [
+        "At the same beach, the waterline keeps moving.",
+        "एक ही समुद्र तट पर पानी की रेखा बदलती रहती है।",
+        "Fixed coast view with a stone wall partly covered by water",
+        "Raise the waterline gradually against the same wall"
+      ],
+      [
+        "The sea rises and falls in a pattern called tides.",
+        "समुद्र का यह बार बार चढ़ना उतरना ज्वार भाटा कहलाता है।",
+        "Side-by-side views of the same shore at two tidal levels",
+        "Move between high water and low water at the same coast"
+      ],
+      [
+        "The Moon's gravity helps drive those ocean changes.",
+        "चाँद का गुरुत्वाकर्षण समुद्र के इन बदलावों में योगदान देता है।",
+        "Simple portrait diagram of Earth, ocean and nearby Moon",
+        "Show gentle changes in the ocean around the rotating Earth"
+      ],
+      [
+        "The Sun's gravity contributes to the tides as well.",
+        "सूरज का गुरुत्वाकर्षण भी ज्वार भाटे में योगदान देता है।",
+        "Expand the simplified Earth and Moon diagram to include the Sun",
+        "Reveal the farther Sun while keeping Earth and Moon visible"
+      ],
+      [
+        "That creates long waves across the oceans.",
+        "इन प्रभावों से महासागरों में लंबी लहरें बनती हैं।",
+        "Wide ocean basin with a broad shallow wave",
+        "Move the long wave slowly through the basin"
+      ],
+      [
+        "When a crest reaches the shore, the water level rises.",
+        "जब लहर का ऊपरी हिस्सा किनारे आता है, पानी चढ़ता है।",
+        "Return to the stone wall viewed from a fixed angle",
+        "Raise the water gently along the face of the sea wall"
+      ],
+      [
+        "Local coastlines and sea depth can change the timing.",
+        "किनारे की बनावट और समुद्र की गहराई समय बदल सकती हैं।",
+        "Two distinct bays with different shapes and underwater depths",
+        "Show the long wave reaching the two bays at different times"
+      ],
+      [
+        "That's why tide times are predicted for each location.",
+        "इसीलिए हर जगह के लिए ज्वार भाटे का समय अलग निकाला जाता है।",
+        "Same two coastlines shown next to each other, one higher than the other",
+        "End on different water levels at the two coasts"
+      ]
+    ]
   }
 ]
