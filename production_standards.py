@@ -32,8 +32,20 @@ ENTERTAINMENT_STYLE_BLOCK = (
 )
 
 
+EXPLAINER_STYLE_BLOCK = (
+    "ORIGINAL EDUCATIONAL INK EXPLAINER: clean hand-drawn black ink outlines, "
+    "warm off-white paper background, simple expressive recurring human figures, "
+    "consistent character proportions, sparse muted accent colors, flat 2D shapes, "
+    "one instantly readable concept, generous negative space, clear object silhouettes, "
+    "connected visual continuity between neighboring sentences, 16:9 landscape, "
+    "no text, logos, watermark, photorealism or 3D rendering."
+)
+
+
 def active_style_block():
     """Lock the visual family by mode, without changing historical episodes."""
+    if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+        return EXPLAINER_STYLE_BLOCK
     return (ENTERTAINMENT_STYLE_BLOCK
             if os.getenv("ENTERTAINMENT_MODE","false").lower()=="true"
             else STYLE_BLOCK)
@@ -86,6 +98,14 @@ def policy():
 
 def director_rules():
     """Stable instructions, repeated to each model call, not mythical API memory."""
+    if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+        return ("Original question-led educational explainer. One clear visual per spoken "
+                "sentence or meaningful clause; show cause and effect with adjacent frames. "
+                "Use the locked ink illustration style, not photorealism or cinematic scenery. "
+                "Keep recurring subjects recognizable, and use closeups, diagrams and "
+                "simple object comparisons. Hold art while its sentence plays, then cut. "
+                "No invented historical details, labels, quotations or claims of verification. "
+                "Return only the requested JSON schema.")
     return (
         "Production brief: STORYBOARD-FIRST. Return original narration and structured "
         "visual notes; 2D historical illustrated style is locked for the whole episode. "
@@ -129,9 +149,12 @@ def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
     max_seconds=cfg["max_shot_seconds"] if max_seconds is None else max_seconds
     seconds=sum(float(t) for t in durations)
     rate=60*len(durations)/seconds if seconds>0 else 0
-    if rate+1e-6<min_rate:raise ValueError(
+    explainer=os.getenv("EXPLAINER_MODE","false").lower()=="true"
+    if explainer and any(shot.get("source_scene")!=i or shot.get("camera")!="hold" or shot.get("beat")!=0 for i,shot in enumerate(edits)):
+        raise ValueError("Explainer must hold one distinct art beat per spoken segment")
+    if not explainer and rate+1e-6<min_rate:raise ValueError(
         "Video edit density %.1f below minimum %d shots/minute"%(rate,min_rate))
-    if any(float(t)<=0 or float(t)>max_seconds+1e-5 for t in durations):
+    if any(not math.isfinite(float(t)) or float(t)<=0 or (not explainer and float(t)>max_seconds+1e-5) for t in durations):
         raise ValueError("Shot exceeds maximum length or has invalid duration")
     transition_stats=profiles.transition_policy(edits)
     for i,shot in enumerate(edits):

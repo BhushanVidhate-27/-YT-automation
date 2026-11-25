@@ -29,7 +29,7 @@ def master_profile(topic, ask, out_dir):
     """Persist a text-only character bible, not imaginary model memory."""
     path = Path(out_dir) / "character_bible.json"
     stamp=Path(out_dir)/"character_bible.inputs.sha256"
-    digest=hashlib.sha256(json.dumps([topic,standards.STYLE_BLOCK],ensure_ascii=False).encode("utf-8")).hexdigest()
+    digest=hashlib.sha256(json.dumps([topic,standards.active_style_block()],ensure_ascii=False).encode("utf-8")).hexdigest()
     if path.exists() and stamp.exists() and stamp.read_text().strip()==digest:
         try:
             cached=json.loads(path.read_text(encoding="utf-8"))
@@ -58,7 +58,7 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
     dest = Path(out_dir) / "visual_plan.json"
     stamp=Path(out_dir)/"visual_plan.inputs.sha256"
     digest=hashlib.sha256(json.dumps(
-        [topic,scenes,character,standards.STYLE_BLOCK,os.getenv("EXPLAINER_MODE","false")],sort_keys=True,
+        [topic,scenes,character,standards.active_style_block(),os.getenv("EXPLAINER_MODE","false")],sort_keys=True,
         ensure_ascii=False).encode("utf-8")).hexdigest()
     if dest.exists() and stamp.exists() and stamp.read_text().strip()==digest:
         try:
@@ -68,6 +68,7 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
                 return result
         except (ValueError,OSError,TypeError,KeyError):
             pass
+    explainer=os.getenv("EXPLAINER_MODE","false").lower()=="true"
     visuals = []
     for start in range(0, len(scenes), 5):
         batch = scenes[start:start + 5]
@@ -103,7 +104,7 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
             "A recurring symbolic guide may appear in at most one scene per group of five. "
             "Character bible: " + character["visual_description"] + ". "
             "STYLE_BLOCK (mandatory for every provider, inserted unchanged by renderer): "
-            + standards.STYLE_BLOCK
+            + standards.active_style_block()
             + ' Return JSON ONLY: {"scenes":[{"index":0,"subject":"...",'
               '"single_action":"...",'
               '"prompt":"...","visual_kind":"environment",'
@@ -113,8 +114,12 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
         )
         if os.getenv("EXPLAINER_MODE","false").lower()=="true":
             prompt += " For this explainer use sparse original ink line illustrations, pale uncluttered backgrounds, a simple expressive recurring human figure, limited color accents and one clear visual idea per narrated sentence. Prefer causal diagrams and object closeups over scenic cinematic portraits. Keep adjacent illustrations visually connected."
+        if explainer:
+            prompt = ("Storyboard an original educational ink explainer. " + standards.director_rules() + " " + standards.active_style_block() + " Recurring character and object bible: " + character["visual_description"] + ". Topic: " + topic + ". For every index depict exactly the current narration, using preceding and following sentences only for continuity. Choose a concrete subject and visible action; retain recurring designs and spatial relationships. No text inside art. Return JSON with scenes: each has index, subject, single_action, prompt, visual_kind, shot_size, lighting. All input indices must be present. Input: " + json.dumps(numbered,ensure_ascii=False))
         data = ask(prompt)
         by_index = {int(v["index"]): v for v in data.get("scenes", []) if isinstance(v, dict) and "index" in v}
+        if explainer and set(by_index) != set(range(start,start+len(batch))):
+            raise ValueError("Explainer storyboard batch is missing sentence beats")
         for offset, narration in enumerate(batch):
             idx = start + offset
             entry = by_index.get(idx, {})
@@ -123,10 +128,12 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
                 action = narration[:140].strip() or "Historically grounded establishing moment"
             subject = str(entry.get("subject", "")).strip() or topic
             p = str(entry.get("prompt", "")).strip()
+            if explainer and (len(p)<35 or len(str(entry.get("single_action","")).strip())<8):
+                raise ValueError("Missing concrete explainer visual for sentence "+str(idx+1))
             if len(p)<35:
                 p = "Depict "+subject+" performing one clear action: "+action
             # Style and action are injected by code, for every image backend.
-            base = standards.STYLE_BLOCK + " SUBJECT: "+subject[:100]+". ONE ACTION: "+action[:160]+". "
+            base = standards.active_style_block() + " SUBJECT: "+subject[:100]+". ONE ACTION: "+action[:160]+". "
             base += "SHOT: "+str(entry.get("shot_size","wide"))[:40]+". "
             base += "LIGHT: "+str(entry.get("lighting","natural"))[:80]+". "
             visuals.append({
@@ -216,10 +223,11 @@ def local_fallback_card(topic, narration, index, destination):
 def translate_scenes(scenes, ask, out_dir):
     """Translate small batches preserving indexing, avoiding a massive gateway request."""
     dest = Path(out_dir) / "hindi_scenes.json"
-    if dest.exists():
-        data = json.loads(dest.read_text(encoding="utf-8"))
-        if len(data) == len(scenes):
-            return data
+    stamp=Path(out_dir)/"hindi_scenes.inputs.sha256"
+    digest=hashlib.sha256(json.dumps(scenes,ensure_ascii=False).encode("utf-8")).hexdigest()
+    if dest.exists() and stamp.exists() and stamp.read_text().strip()==digest:
+        data=json.loads(dest.read_text(encoding="utf-8"))
+        if len(data)==len(scenes):return data
     translated = []
     for start in range(0, len(scenes), 4):
         batch = scenes[start:start + 4]
@@ -236,10 +244,11 @@ def translate_scenes(scenes, ask, out_dir):
                   if isinstance(v, dict) and "index" in v and "hindi" in v}
         for i in range(len(batch)):
             value = str(by_idx.get(start + i, "")).strip()
-            if len(value) < 15 or not re.search("[\u0900-\u097f]", value):
+            if not value or not re.search("[\u0900-\u097f]", value):
                 raise ValueError("Missing or invalid Hindi translation for scene " + str(start + i))
             translated.append(value)
     dest.write_text(json.dumps(translated, ensure_ascii=False, indent=2), encoding="utf-8")
+    stamp.write_text(digest,encoding="utf-8")
     return translated
 
 
