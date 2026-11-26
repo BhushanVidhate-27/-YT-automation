@@ -8,7 +8,7 @@ import shorts_doodle_rig as rig
 import shorts_doodle_mesh as mesh
 OUT=b.OUT
 MODEL='jailbreak/claude-sonnet-4-6'
-BACKUP_MODELS=('gemini-direct','mercury-2.5','zai-org/glm-5.3-flash')
+BACKUP_MODELS=('gemini-direct','mercury-2.5','zai-org/glm-5.3-flash:free')
 ACTIVE_MODEL=None
 RULES="""You direct a vertical 720x1280 educational doodle explainer. Return only JSON.
 Motion-design skill adaptations: one idea per scene; immediate specific hook, no logo;
@@ -77,8 +77,19 @@ def decode_object(raw):
 
 def _ask_one(prompt,model):
     if model=='gemini-direct':
-        from shorts_text import fallback
-        return fallback(prompt)
+        import requests
+        key=os.getenv("GEMINI_API_KEY")
+        if not key: raise RuntimeError("Gemini fallback key missing")
+        for name in ("gemini-2.5-flash","gemini-3.6-flash"):
+            try:
+                response=requests.post("https://generativelanguage.googleapis.com/v1beta/models/"+name+":generateContent",
+                    headers={"x-goog-api-key":key},
+                    json={"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"responseMimeType":"application/json","maxOutputTokens":8192}},timeout=(10,120))
+                response.raise_for_status()
+                return decode_object("".join(p.get("text","") for p in response.json()["candidates"][0]["content"]["parts"] if not p.get("thought")))
+            except (requests.RequestException,ValueError,KeyError,IndexError,TypeError) as exc:
+                print("Gemini director failed:",name,type(exc).__name__,getattr(getattr(exc,"response",None),"status_code",None),flush=True)
+        raise RuntimeError("Gemini director failed")
     import requests,time
     from urllib.parse import urlparse
     base=os.environ["MODEL_BASE_URL"].rstrip("/")
