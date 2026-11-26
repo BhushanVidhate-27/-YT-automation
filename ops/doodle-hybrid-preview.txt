@@ -1,0 +1,1 @@
+First hook and hybrid 3D discovery-to-render preview; artifact only, no YouTube uploads.
