@@ -8,6 +8,8 @@ import shorts_doodle_rig as rig
 import shorts_doodle_mesh as mesh
 OUT=b.OUT
 MODEL='jailbreak/claude-sonnet-4-6'
+BACKUP_MODELS=('mercury-2.5','zai-org/glm-5.3-flash')
+ACTIVE_MODEL=None
 RULES="""You direct a vertical 720x1280 educational doodle explainer. Return only JSON.
 Motion-design skill adaptations: one idea per scene; immediate specific hook, no logo;
 2-5 word kinetic title, center-weighted safe area, one accent, stagger 40-80ms,
@@ -73,16 +75,15 @@ def decode_object(raw):
             return data
     raise ValueError("no complete JSON object")
 
-def ask(prompt,model=MODEL):
+def _ask_one(prompt,model):
     import requests,time
     from urllib.parse import urlparse
-    if model!=MODEL: raise ValueError("V2 uses Claude only")
     base=os.environ["MODEL_BASE_URL"].rstrip("/")
     if urlparse(base).scheme!="https": raise RuntimeError("Invalid model URL")
     for attempt in range(2):
         try:
             r=requests.post(base+"/chat/completions",headers={"Authorization":"Bearer "+os.environ["MODEL_API_KEY"]},
-                json={"model":MODEL,"messages":[{"role":"user","content":prompt}],"max_tokens":8000},timeout=(10,120))
+                json={"model":model,"messages":[{"role":"user","content":prompt}],"max_tokens":8000},timeout=(10,120))
             r.raise_for_status(); choice=r.json()["choices"][0]
             if choice.get("finish_reason")=="length": raise ValueError("truncated")
             raw=choice["message"]["content"]
@@ -91,9 +92,22 @@ def ask(prompt,model=MODEL):
             return decode_object(raw)
         except (requests.RequestException,ValueError,KeyError,TypeError,IndexError) as e:
             detail=str(e) if isinstance(e,ValueError) else type(e).__name__
-            print("Claude request failed:",detail[:100],getattr(getattr(e,"response",None),"status_code",None),flush=True)
+            print("Director request failed:",model,detail[:100],getattr(getattr(e,"response",None),"status_code",None),flush=True)
             if attempt==0: time.sleep(2)
-    raise RuntimeError("Claude request failed")
+    raise RuntimeError("Director request failed")
+
+def ask(prompt,model=None):
+    global ACTIVE_MODEL
+    candidates=(model,) if model else tuple(dict.fromkeys((ACTIVE_MODEL,)+BACKUP_MODELS+(MODEL,)))
+    for candidate in candidates:
+        if not candidate: continue
+        try:
+            result=_ask_one(prompt,candidate)
+            ACTIVE_MODEL=candidate
+            return result
+        except RuntimeError:
+            continue
+    raise RuntimeError("All configured director models failed")
 
 COMPACT="""Create one recognizable educational doodle scene using JSON only.
 Return {"groups":[{"move":[0,0],"shapes":[["l",0,[20,20,40,40]],["e",1,[40,40,60,60]]]}],"character":null}.
@@ -143,12 +157,12 @@ def direct(en,hi,bible,previous):
             raw=ask(COMPACT+("\nOPENING: design a recognizable subject already visible at frame zero, then a fast causal reveal; keep first-frame composition clear. Use 3D if meaningful." if cold_open else "")+"\n"+json.dumps(payload,ensure_ascii=False)+feedback)
             scene=expand(raw,en,hi)
             scene["cold_open"]=cold_open
-            print("Director success:",MODEL,"attempt",attempt+1,flush=True)
-            return scene,MODEL
+            print("Director success:",ACTIVE_MODEL,"attempt",attempt+1,flush=True)
+            return scene,ACTIVE_MODEL
         except (RuntimeError,ValueError,KeyError,TypeError,IndexError) as e:
             feedback="\nPrevious attempt rejected: "+str(e)[:150]+". Return a corrected complete object."
-            print("Claude scene rejected:",attempt+1,type(e).__name__,str(e)[:150],flush=True)
-    raise RuntimeError("Claude could not produce a valid scene; no slideshow fallback")
+            print("Director scene rejected:",attempt+1,type(e).__name__,str(e)[:150],flush=True)
+    raise RuntimeError("Director could not produce a valid scene; no slideshow fallback")
 def clamp(v): return max(0,min(1,v))
 @lru_cache(maxsize=128)
 def font(lang,size):
