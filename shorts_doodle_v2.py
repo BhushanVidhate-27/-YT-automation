@@ -5,6 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import shorts_bilingual as b
 import shorts_doodle_rig as rig
+import shorts_doodle_mesh as mesh
 OUT=b.OUT
 MODEL='jailbreak/claude-sonnet-4-6'
 RULES="""You direct a vertical 720x1280 educational doodle explainer. Return only JSON.
@@ -39,6 +40,7 @@ def validate(scene):
         if not isinstance(title,str) or not 2<=len(title.split())<=5 or len(title)>65 or any(ord(c)<32 for c in title): raise ValueError("title")
     if not re.search(r"[\u0900-\u097f]",scene["title_hi"]): raise ValueError("Hindi title")
     if scene.get("character") is not None: rig.validate(scene["character"])
+    mesh.validate(scene.get("objects3d",[]))
     paths=scene["paths"]
     if not 10<=len(paths)<=32: raise ValueError("path count")
     groups={}
@@ -101,13 +103,13 @@ Kinds l=line with at least two points, p=polygon with at least three points,
 e=ellipse exactly two corners (top-left then bottom-right).
 Use 14 to 24 total shapes, 3 to 6 groups, at least two groups moving in
 different directions. Draw concrete objects and causal arrows rather than
-abstract lines. Keep objects in the center, never use raster images or 3D.
+abstract lines. Keep objects in the center; never use raster images. Add optional objects3d for a spatial mechanism: [{"kind":"ellipsoid","center":[0,0,0],"scale":[0.28,0.19,0.19],"color":"orange","spin":[0.8,0.2],"move":[0.1,0,0]}]. Kinds sphere, ellipsoid, cube, cone, cylinder, ring. Colors ink, orange, blue, teal, sand. Center each -0.65..0.65, scale each .08.. .55, spin each -2..2 radians/sec, move each -.25.. .25. Max 4 objects. Use only meaningful 3D shapes, not decorative geometry. Reserve center space for meshes; draw arrows and context around them.
 Optional character: {"side":"left","pose":"think","end_pose":"point_right","expression":"curious"}.
 Pose choices: explain, point_left, point_right, think, surprise, walk, celebrate, idle.
 Expression choices: neutral, happy, curious, surprised. side: left, center, right.
 Leave lower drawing area clear for the character. Make the scene illustrate the
 given facts, not invent facts. Use consistent character and color treatment.
-No title fields, prose, or extra keys. Return a complete compact JSON object."""
+No title fields or prose. Allowed keys groups, character, objects3d. Return a complete compact JSON object."""
 def expand(raw,en,hi):
     paths=[]
     groups=raw["groups"]
@@ -128,16 +130,19 @@ def expand(raw,en,hi):
     def heading(beat): return " ".join(beat["narration"].split()[:4]).strip(".,!?।")
     scene={"title_en":heading(en),"title_hi":heading(hi),"paths":paths}
     if raw.get("character") is not None: scene["character"]=raw["character"]
+    if raw.get("objects3d") is not None: scene["objects3d"]=raw["objects3d"]
     validate(scene)
     return scene
 
 def direct(en,hi,bible,previous):
     payload={"english":en,"hindi":hi,"visual_bible":bible,"previous_scene":previous}
+    cold_open=not previous
     feedback=""
     for attempt in range(6):
         try:
-            raw=ask(COMPACT+"\n"+json.dumps(payload,ensure_ascii=False)+feedback)
+            raw=ask(COMPACT+("\nOPENING: design a recognizable subject already visible at frame zero, then a fast causal reveal; keep first-frame composition clear. Use 3D if meaningful." if cold_open else "")+"\n"+json.dumps(payload,ensure_ascii=False)+feedback)
             scene=expand(raw,en,hi)
+            scene["cold_open"]=cold_open
             print("Director success:",MODEL,"attempt",attempt+1,flush=True)
             return scene,MODEL
         except (RuntimeError,ValueError,KeyError,TypeError,IndexError) as e:
@@ -153,7 +158,7 @@ def font(lang,size):
 def frame(scene,t,duration,lang):
     im=Image.new("RGB",(720,1280),"#faf5e8"); d=ImageDraw.Draw(im)
     # Typography uses a decaying spring entrance, then a readable hold.
-    u=clamp(t/.65); spring=1-math.exp(-6*u)*math.cos(10*u)
+    u=clamp((t+(.25 if scene.get('cold_open') else 0))/.65); spring=1-math.exp(-6*u)*math.cos(10*u)
     title=scene["title_"+lang]
     size=56
     while size>38 and d.textlength(title,font=font(lang,size))>620: size-=2
@@ -161,10 +166,12 @@ def frame(scene,t,duration,lang):
     d.line([(80,210),(80+round(560*clamp(t/.7)),210)],fill="#df6337",width=5)
     for i,p in enumerate(scene["paths"]):
         start=min(duration*.40,p.get("delay",0)*duration+i*.045)
-        u=clamp((t-start)/max(.35,min(1.15,duration*.30)))
+        lead=.65 if scene.get('cold_open') and i<max(5,len(scene['paths'])//2) else 0
+        u=clamp((t+lead-start)/max(.35,min(1.15,duration*.30)))
         if u<=0: continue
         ease=1-(1-u)**3; pts=p["points"]; kind=p.get("kind","line")
-        motion=1-(1-clamp((t-duration*.22)/max(.35,duration*.40)))**3
+        onset=0 if scene.get('cold_open') else duration*.12
+        motion=1-(1-clamp((t-onset)/max(.35,duration*.55)))**3
         xy=[(round(65+590*(x+p.get("dx",0)*motion)),round(260+650*(y+p.get("dy",0)*motion))) for x,y in pts]
         color="#da582e" if p.get("accent") else "#20303a"
         if kind=="ellipse":
@@ -183,6 +190,8 @@ def frame(scene,t,duration,lang):
                 d.polygon(xy,fill="#f5c3a9" if p.get("accent") else "#dbe3df")
                 d.line(xy,fill=color,width=8,joint="curve")
             elif len(q)>1: d.line(q,fill=color,width=9,joint="curve")
+    if scene.get('objects3d'):
+        mesh.draw(d,scene['objects3d'],t,duration)
     if scene.get('character') is not None:
         rig.draw(d,scene['character'],t,duration)
     return im
@@ -204,7 +213,7 @@ def sample():
         paths.append({"kind":"polygon" if i%2 else "ellipse","points": [[x,y],[x+.19,y+.12],[x,y+.12]] if i%2 else [[x,y],[x+.19,y+.12]],"accent":i%3==0,"group":group,"dx":.10 if group==0 else -.08 if group==1 else 0,"dy":0})
     return {"title_en":"Objects move","title_hi":"वस्तुएँ चलती हैं","paths":paths,"character":{"side":"left","pose":"think","end_pose":"point_right","expression":"curious"}}
 def smoke():
-    scene=sample();validate(scene)
+    scene=sample();scene["objects3d"]=[{"kind":"ellipsoid","center":[0,0,0],"scale":[.35,.19,.22],"color":"orange","spin":[1,.4],"move":[.1,0,0]}];scene["cold_open"]=True;validate(scene)
     assert frame(scene,0,4,"en").tobytes()!=frame(scene,2,4,"en").tobytes()
     OUT.mkdir(exist_ok=True)
     render(scene,4,OUT/"doodle_smoke.mp4","hi")
@@ -235,7 +244,7 @@ def main():
     from shorts_doodle_review import review
     review(OUT, timelines)
     report=s.read("short_report.json")
-    report.update(motion="procedural vector strokes, grouped movement and kinetic titles",director_models=models,human_visual_review_required=True,character_scenes=sum(bool(x.get("character")) for x in plans),publication="experimental artifact only")
+    report.update(motion="hybrid perspective mesh animation, procedural vector strokes, grouped movement and kinetic titles",mesh_scenes=sum(bool(x.get("objects3d")) for x in plans),cold_open=True,director_models=models,human_visual_review_required=True,character_scenes=sum(bool(x.get("character")) for x in plans),publication="experimental artifact only")
     b.save("short_report.json",report)
 if __name__=="__main__":
     import sys
