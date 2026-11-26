@@ -8,7 +8,7 @@ import shorts_doodle_rig as rig
 import shorts_doodle_mesh as mesh
 OUT=b.OUT
 MODEL='jailbreak/claude-sonnet-4-6'
-BACKUP_MODELS=('mercury-2.5','zai-org/glm-5.3-flash')
+BACKUP_MODELS=('gemini-direct','mercury-2.5','zai-org/glm-5.3-flash')
 ACTIVE_MODEL=None
 RULES="""You direct a vertical 720x1280 educational doodle explainer. Return only JSON.
 Motion-design skill adaptations: one idea per scene; immediate specific hook, no logo;
@@ -76,6 +76,9 @@ def decode_object(raw):
     raise ValueError("no complete JSON object")
 
 def _ask_one(prompt,model):
+    if model=='gemini-direct':
+        from shorts_text import fallback
+        return fallback(prompt)
     import requests,time
     from urllib.parse import urlparse
     base=os.environ["MODEL_BASE_URL"].rstrip("/")
