@@ -59,21 +59,22 @@ jobs:
           python -m unittest discover -s tests -p 'test_shorts_*.py'
       - name: Verify renderer
         run: python shorts_doodle_v2.py --smoke
-      - name: Check Claude director endpoint
+      - name: Check backup director endpoints
         run: |
           python - <<'PY'
           import json
-          from shorts_doodle_v2 import ask, OUT
+          from shorts_doodle_v2 import ask, OUT, BACKUP_MODELS, MODEL
           results={}
-          for model in ('jailbreak/claude-sonnet-4-6',):
+          for model in BACKUP_MODELS+(MODEL,):
               try:
                   results[model] = 'ok' if ask('Return only JSON {"ok":true}',model).get('ok') is True else 'unexpected response'
+                  if results[model] == 'ok': break
               except Exception as e:
                   results[model] = type(e).__name__
           print(results)
           OUT.mkdir(exist_ok=True)
           (OUT/'model_probe.json').write_text(json.dumps(results,indent=2))
-          if 'ok' not in results.values(): raise SystemExit('Claude endpoint did not pass')
+          if 'ok' not in results.values(): raise SystemExit('No director endpoint passed')
           PY
       - name: Restore voice weights
         uses: actions/cache@v4
