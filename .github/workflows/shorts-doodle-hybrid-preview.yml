@@ -1,0 +1,127 @@
+name: Shorts V2 — hook and 3D preview
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/shorts-hook-hybrid-3d']
+    paths: ['ops/doodle-hybrid-preview.txt']
+  pull_request:
+    branches: [main]
+    paths: ['shorts_doodle*.py', '.github/workflows/shorts-doodle-v2.yml', 'tests/test_doodle*.py']
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: doodle-hybrid-preview-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  offline-ci:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline regression and non-publishing smoke tests
+        run: |
+          python -m py_compile shorts_*.py
+          python shorts_doodle_v2.py --smoke
+          python -m unittest discover -s tests -p 'test_doodle*.py' -v
+          python -m unittest discover -s tests -p 'test_shorts_*.py' -v
+  generate:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feature/shorts-hook-hybrid-3d')
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      PYTHONUNBUFFERED: '1'
+      SHORTS_PUBLIC_UPLOAD: 'false'
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      SHORTS_CATALOG_REQUIRED: 'false'
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate code before expensive generation
+        run: |
+          python -m py_compile shorts_*.py kaggle_motion.py kaggle_motion_worker.py
+          python -m unittest discover -s tests -p 'test_doodle*.py' -v
+          python -m unittest discover -s tests -p 'test_shorts_*.py'
+      - name: Verify renderer
+        run: python shorts_doodle_v2.py --smoke
+      - name: Check Claude director endpoint
+        run: |
+          python - <<'PY'
+          import json
+          from shorts_doodle_v2 import ask, OUT
+          results={}
+          for model in ('jailbreak/claude-sonnet-4-6',):
+              try:
+                  results[model] = 'ok' if ask('Return only JSON {"ok":true}',model).get('ok') is True else 'unexpected response'
+              except Exception as e:
+                  results[model] = type(e).__name__
+          print(results)
+          OUT.mkdir(exist_ok=True)
+          (OUT/'model_probe.json').write_text(json.dumps(results,indent=2))
+          if 'ok' not in results.values(): raise SystemExit('Claude endpoint did not pass')
+          PY
+      - name: Restore voice weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Live discovery and hook tournament (read-only production history)
+        timeout-minutes: 45
+        run: |
+          python - <<'PY'
+          import os
+          import shorts_bilingual as b
+          from shorts_stages import history
+          from drive_handoff import drive_client
+          from shorts_doodle_discovery import discover
+          refs,topics=history(drive_client(),os.environ["GOOGLE_DRIVE_FOLDER_ID"],os.environ["GITHUB_RUN_ID"])
+          brief,scripts,evidence=discover(refs,topics)
+          b.save("short_brief.json",brief)
+          b.save("source_evidence.json",evidence)
+          for lang,script in scripts.items():b.save("script_"+lang+".json",script)
+          print("Preview topic:",brief["topic"],"hook:",evidence["editorial"]["hook_review"]["selected"],flush=True)
+          PY
+      - name: Hindi narration first
+        timeout-minutes: 12
+        run: python -u shorts_stages.py voice-hi
+      - name: English narration
+        timeout-minutes: 12
+        run: python -u shorts_stages.py voice-en
+      - name: Direct and render bilingual doodles
+        timeout-minutes: 150
+        run: python -u shorts_doodle_v2.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: doodle-hybrid-preview
+          path: |
+            short_output/*.json
+            short_output/short_*.mp4
+            short_output/thumbnail_*.jpg
+            short_output/*.srt
+            short_output/doodle_smoke.mp4
+            short_output/visual_review_*.jpg
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: doodle-hybrid-preview-recovery
+          path: short_output/
+          overwrite: true
+          if-no-files-found: warn
+          retention-days: 7
