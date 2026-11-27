@@ -8,6 +8,12 @@ from pathlib import Path
 
 LANGS=("hi","en")
 REQUIRED=[f"{prefix}_{lang}.{ext}" for lang in LANGS for prefix,ext in (("short","mp4"),("thumbnail","jpg"),("captions","srt"),("script","json"))]+["short_report.json"]
+if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
+    # All eight scene illustrations, reference DNA and visual provenance are
+    # archived and hash-checked before any public upload.
+    REQUIRED += ["style_lock.json","reference_manifest.json","scene_prompts.json",
+                 "scene_image_manifest.json","character_anchor.png"]
+    REQUIRED += ["scene_%03d.jpg"%i for i in range(8)]
 
 def deliver(service,folder,out,run_id,data,*,brief=None):
     from drive_handoff import upload_file,list_children,download_json
