@@ -7,6 +7,11 @@ from shorts_stages import history, normalized
 OUT=b.OUT
 LANGS=("hi","en")
 FILES=["short_brief.json","source_evidence.json","short_report.json","visual_review.json","doodle_plan.json"]+[f"{prefix}_{lang}.{ext}" for lang in LANGS for prefix,ext in (("short","mp4"),("thumbnail","jpg"),("captions","srt"),("script","json"),("timeline","json"),("visual_review","jpg"))]
+if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
+    # The complete visual provenance must survive delivery and resume.
+    FILES += ["style_lock.json","reference_manifest.json","scene_prompts.json",
+              "scene_image_manifest.json","character_anchor.png"]
+    FILES += ["scene_%03d.jpg"%i for i in range(8)]
 def read(name):return json.loads((OUT/name).read_text(encoding="utf-8"))
 def digest(path):
     with path.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
@@ -55,7 +60,14 @@ def verify(out):
     verified_models={"jailbreak/claude-sonnet-4-6"}
     if os.getenv("GEMINI_API_KEY"):
         verified_models.add(os.getenv("GEMINI_MODEL","gemini-2.5-flash"))
-    if not report.get("director_models") or any(x not in verified_models for x in report["director_models"]):
+    if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
+        from reference_video import verify_scene_assets
+        lock=verify_scene_assets(out)
+        if not report.get("scene_assets_verified") or report.get("visual_style_lock_sha256")!=lock["style_lock_sha256"]:
+            raise ValueError("Reference-locked image QC missing")
+        if report.get("director_models")!=["gemini-2.5-flash-image"]*8:
+            raise ValueError("Unexpected image scene generator")
+    elif not report.get("director_models") or any(x not in verified_models for x in report["director_models"]):
         raise ValueError("Unverified cartoon director model")
     for lang in LANGS:
         timeline=json.loads((out/f"timeline_{lang}.json").read_text())
