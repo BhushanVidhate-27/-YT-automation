@@ -48,7 +48,7 @@ def upload_public(yt,path,title,lang,marker,*,source_urls=()):
     if source_urls:
         description += ("\n\nSources\n" if lang=="en" else "\n\nस्रोत\n") + "\n".join(source_urls)
     request=yt.videos().insert(part="snippet,status",
-        body={"snippet":{"title":title,"description":description+"\n\n"+marker,"categoryId":"27","defaultLanguage":lang,"tags":["Shorts"]},
+        body={"snippet":{"title":title,"description":description+"\n\n"+marker,"categoryId":"24" if not source_urls else "27","defaultLanguage":lang,"tags":["Shorts","Cartoon","Comedy","Original Animation"] if not source_urls else ["Shorts"]},
               "status":{"privacyStatus":"public","selfDeclaredMadeForKids":False,"containsSyntheticMedia":True}},
         media_body=MediaFileUpload(str(path),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True),notifySubscribers=False)
     failures=0
