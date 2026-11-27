@@ -61,7 +61,7 @@ jobs:
       REFERENCE_ASSETS_READY: ${{ vars.REFERENCE_ASSETS_READY || 'true' }}
       ENABLE_PAID_IMAGE_API: ${{ vars.ENABLE_PAID_IMAGE_API || 'false' }}
       GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image' }}
-      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       SHORTS_RESUME_RUN_ID: ${{ inputs.resume_run_id }}
       YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
