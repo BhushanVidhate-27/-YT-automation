@@ -47,7 +47,7 @@ jobs:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       SHORTS_CATALOG_REQUIRED: 'true'
     steps:
       - uses: actions/checkout@v4
