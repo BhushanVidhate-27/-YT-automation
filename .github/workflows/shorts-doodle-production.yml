@@ -8,7 +8,7 @@ on:
         description: 'Optional V2 run ID to resume without duplicate publication'
         type: string
   push:
-    branches: ['experiment/shorts-doodle-v2']
+    branches: [main, 'experiment/shorts-doodle-v2']
     paths: ['ops/doodle-v2-production-trigger.txt']
   pull_request:
     branches: [main]
