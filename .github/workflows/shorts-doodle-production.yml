@@ -36,7 +36,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_doodle*.py' -v
           python shorts_doodle_v2.py --smoke
   produce:
-    if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || vars.PAUSE_SCHEDULED_DOODLE != 'true')
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 330
     container:
