@@ -274,7 +274,16 @@ def render_still_assets(scenes, out, *, orientation="portrait"):
     assert_image_authorized()
     bundle=load_references()
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
-    lock=build_visual_lock(bundle,out)
+    existing_lock=out/"style_lock.json"
+    existing_manifest=out/"reference_manifest.json"
+    if existing_lock.is_file() and existing_manifest.is_file():
+        lock=json.loads(existing_lock.read_text(encoding="utf-8"))
+        previous_manifest=json.loads(existing_manifest.read_text(encoding="utf-8"))
+        if (lock.get("reference_lock_sha256") != bundle["manifest"]["reference_lock_sha256"] or
+            previous_manifest.get("reference_lock_sha256") != bundle["manifest"]["reference_lock_sha256"]):
+            raise ValueError("Reference folder changed after story generation; rebuild from a new episode")
+    else:
+        lock=build_visual_lock(bundle,out)
     plan=storyboard(scenes,lock,bundle,out,orientation=orientation)
     first_refs=[(row["mime_type"],row["data"]) for row in bundle["images"][:3]]
     global_style="\n".join(k+": "+v for k,v in lock["dna"].items())
