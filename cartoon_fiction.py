@@ -253,7 +253,7 @@ def select(reserved,topics):
 def validate_lock(brief,scripts):
     """Ensure a Drive-reserved cartoon episode cannot mutate before upload."""
     if brief.get("genre")!="fictional-cartoon":raise ValueError("Not a cartoon episode")
-    source=next((p for p in premises("v1") if p["id"]==brief.get("catalog_id")),None)
+    source=next((p for variant in ("v1","v2") for p in premises(variant) if p["id"]==brief.get("catalog_id")),None)
     if source is None:raise ValueError("Unknown reserved cartoon premise")
     if brief.get("topic")!=source["topic"] or brief.get("source_sha256")!=hashlib.sha256(source["text"].encode()).hexdigest():
         raise ValueError("Cartoon premise history mismatch")
