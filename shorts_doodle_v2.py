@@ -7,32 +7,15 @@ import shorts_bilingual as b
 import shorts_doodle_rig as rig
 OUT=b.OUT
 MODEL='jailbreak/claude-sonnet-4-6'
-RULES="""You direct a vertical 720x1280 educational doodle explainer. Return only JSON.
-Motion-design skill adaptations: one idea per scene; immediate specific hook, no logo;
-2-5 word kinetic title, center-weighted safe area, one accent, stagger 40-80ms,
-spring ease on emphasis, faster exit than entrance, hold meaningful reveal.
-Visualize the causal mechanism with recognizable concrete objects and a consistent
-character silhouette when useful, not abstract random lines. Use line, polygon,
-ellipse, and curved-looking polylines. Build each object from several paths with
-the same group, and move groups independently in a meaningful action (not camera zoom).
-Use arrows to communicate direction; add a split reveal for contrasts, a chart only
-if facts include real data, and depth only where structure benefits. No invented
-numbers, fake UI, logos, or extraneous claims. Use a short exact phrase from each
-language's supplied narration for headings. Leave the bottom area free for captions.
-Schema: {"title_en":"2 to 5 words","title_hi":"2 to 5 words","paths":[
-{"kind":"line","points":[[0.1,0.2],[0.4,0.6]],"accent":false,"group":0,
-"dx":0,"dy":0,"delay":0}, ...]}.
-Coordinates 0.08..0.92 normalized in drawing area. 10-32 paths.
-kind line (2+ points), polygon (3+), ellipse (two bounding corners).
-Group 0..12; members of same group have identical dx/dy; at least two
-nonzero independently moving groups (different directions), dx/dy -0.18..0.18.
-delay 0..0.35 fraction of scene; build meaningful foreground/background layers.
-For each scene draw an actual recognizable representation of the narration.
-Optional character object: {"side":"left","pose":"think","end_pose":"point_right","expression":"curious"}.
-Use the reusable character when a human reaction, explanation, or demonstration helps.
-Allowed poses: explain, point_left, point_right, think, surprise, walk, celebrate, idle.
-Allowed expressions: neutral, happy, curious, surprised. side: left, center, right.
-Leave the lower drawing area clear where the character stands. No 3D."""
+RULES="""You direct a colorful ORIGINAL 2D slapstick CARTOON, not a teacher.
+The characters act out absurd events with expressive eyes, gestures, panic, and
+visual jokes. One running gag and a real physical payoff. No physics diagrams,
+educational facts, timelines, lessons, graphs, logos or copied movie characters.
+Use a consistent silhouette and props, move characters and objects separately.
+Keep Hindi/English scene meaning aligned, readable captions in safe area.
+Original cartoon actors, clean rounded shapes and strong comedic posing.
+Return JSON following the renderer's supported path and character schema."""
+
 def validate(scene):
     for lang in ("en","hi"):
         title=scene["title_"+lang]
@@ -93,21 +76,26 @@ def ask(prompt,model=MODEL):
             if attempt==0: time.sleep(2)
     raise RuntimeError("Claude request failed")
 
-COMPACT="""Create one recognizable educational doodle scene using JSON only.
+COMPACT="""Draw ONE funny original CARTOON ACTION in JSON only.
 Return {"groups":[{"move":[0,0],"shapes":[["l",0,[20,20,40,40]],["e",1,[40,40,60,60]]]}],"character":null}.
 Groups share motion. move = dx,dy in integer percent -15..15.
-Shapes are [kind, accent 0 or 1, flattened integer coordinates 8..92]. Every shape must span at least 3 coordinate units on one axis.
-Kinds l=line with at least two points, p=polygon with at least three points,
-e=ellipse exactly two corners (top-left then bottom-right).
-Use 14 to 24 total shapes, 3 to 6 groups, at least two groups moving in
-different directions. Draw concrete objects and causal arrows rather than
-abstract lines. Keep objects in the center, never use raster images or 3D.
-Optional character: {"side":"left","pose":"think","end_pose":"point_right","expression":"curious"}.
-Pose choices: explain, point_left, point_right, think, surprise, walk, celebrate, idle.
-Expression choices: neutral, happy, curious, surprised. side: left, center, right.
-Leave lower drawing area clear for the character. Make the scene illustrate the
-given facts, not invent facts. Use consistent character and color treatment.
-No title fields, prose, or extra keys. Return a complete compact JSON object."""
+Shapes are [kind,accent,flattened coordinates 8..92]. Each shape must span
+at least 3 units. Kinds: l = line with 2+ points, p = polygon with 3+ points,
+e = ellipse with two bounding corners. Use 14-24 total shapes in 3-6
+groups. At least two independently moving groups in DIFFERENT directions.
+Render recognizable cartoon props and ORIGINAL expressive characters.
+One moving prop collides with, escapes or surprises another character.
+Physically funny slapstick rather than arrows, science charts or diagrams.
+Use an oversize acting face, sweat drops, comic impact lines and clear
+staging; scene must have a visible GAG and REACTION. The plot is FICTION.
+Make the scene look like a lively rounded-shape 2D cartoon, not a lecture.
+Optional character {"side":"left","pose":"surprise","end_pose":"walk",
+"expression":"surprised"}. Poses: explain, point_left, point_right, think,
+surprise, walk, celebrate, idle; expressions: neutral, happy, curious,
+surprised. Force character presence when physical joke requires acting.
+Keep the bottom safe for captions. Never request raster images or 3D.
+No title fields, prose or extra keys. Complete compact JSON object."""
+
 def expand(raw,en,hi):
     paths=[]
     groups=raw["groups"]
