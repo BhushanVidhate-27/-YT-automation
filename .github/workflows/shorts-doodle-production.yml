@@ -36,7 +36,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_doodle*.py' -v
           python shorts_doodle_v2.py --smoke
   produce:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || (vars.REFERENCE_ASSETS_READY == 'true' && vars.ENABLE_PAID_IMAGE_API == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 330
     container:
@@ -48,6 +48,11 @@ jobs:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      IMAGE_FIRST_MODE: 'true'
+      REFERENCE_DRIVE_FOLDER_ID: '16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf'
+      REFERENCE_ASSETS_READY: ${{ vars.REFERENCE_ASSETS_READY || 'false' }}
+      ENABLE_PAID_IMAGE_API: ${{ vars.ENABLE_PAID_IMAGE_API || 'false' }}
+      GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image' }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
