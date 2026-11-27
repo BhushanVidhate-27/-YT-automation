@@ -18,7 +18,10 @@ def deliver(service,folder,out,run_id,data,*,brief=None):
         if len(matches)!=1: raise RuntimeError("Duplicate Shorts manifest")
         return matches[0]["id"],download_json(service,matches[0]["id"])
     if brief is not None:
-        from shorts_catalog import validate_lock
+        if brief.get("genre") == "fictional-cartoon":
+            from cartoon_fiction import validate_lock
+        else:
+            from shorts_catalog import validate_lock
         validate_lock(brief, data)
     files=[]
     for name in REQUIRED:
@@ -40,7 +43,7 @@ def deliver(service,folder,out,run_id,data,*,brief=None):
 def upload_public(yt,path,title,lang,marker,*,source_urls=()):
     from googleapiclient.http import MediaFileUpload
     from googleapiclient.errors import HttpError
-    description="Original educational Short with AI-assisted illustrations and narration. #Shorts"
+    description=("Original animated cartoon comedy, fictional story with AI-assisted 2D acting and narration. #Shorts"\n                 if not source_urls else "Original educational Short with AI-assisted illustrations and narration. #Shorts")
     if source_urls:
         description += ("\n\nSources\n" if lang=="en" else "\n\nस्रोत\n") + "\n".join(source_urls)
     request=yt.videos().insert(part="snippet,status",
@@ -101,7 +104,10 @@ def upload(service,manifest_id,manifest,out,*,require_catalog=False):
         return path
     sources=()
     if brief:
-        from shorts_catalog import validate_lock
+        if brief.get("genre") == "fictional-cartoon":
+            from cartoon_fiction import validate_lock
+        else:
+            from shorts_catalog import validate_lock
         scripts={lang:json.loads(fetch(f"script_{lang}.json").read_text(encoding="utf-8")) for lang in LANGS}
         validate_lock(brief, scripts)
         sources=brief["source_urls"]
