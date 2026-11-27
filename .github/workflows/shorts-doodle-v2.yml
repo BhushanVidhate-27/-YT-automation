@@ -1,4 +1,4 @@
-name: Shorts V2 — doodle experiment
+name: Shorts V2 — original cartoon experiment
 on:
   workflow_dispatch:
   push:
@@ -42,8 +42,9 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
       PYTHONUNBUFFERED: '1'
-      SHORTS_PUBLIC_UPLOAD: 'false'
-      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      SHORTS_PUBLIC_UPLOAD: 'false' # Experimental preview never uploads
+      CARTOON_MODE: 'true'
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       SHORTS_CATALOG_REQUIRED: 'true'
     steps:
