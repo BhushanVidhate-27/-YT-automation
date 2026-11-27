@@ -60,8 +60,8 @@ def generate_json(system, prompt, max_output_tokens=8192, *, reference_images=()
             mime, raw = asset["mime_type"], asset["data"]
         else:
             mime, raw = asset
-        if mime not in ("image/png", "image/jpeg", "image/webp"):
-            raise ValueError("Unsupported model reference image MIME type")
+        if mime not in ("image/png", "image/jpeg", "image/webp", "application/pdf"):
+            raise ValueError("Unsupported model reference asset MIME type")
         if not isinstance(raw, bytes) or len(raw) > 5_000_000:
             raise ValueError("Reference image must contain at most 5 MB of bytes")
         parts.append({"inlineData": {"mimeType": mime,
