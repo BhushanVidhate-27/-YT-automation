@@ -135,6 +135,10 @@ No third-party characters or famous movie/cartoon franchises. JSON ONLY."""
 
 def premises(variant="v1"):
     """Partition daily V1/V2 sources so concurrent jobs don't choose one plot."""
+    if os.getenv("PDF_TOPIC_MODE","false").lower()=="true":
+        from pdf_ancient_topics import premises as approved
+        yield from approved(variant)
+        return
     want=0 if variant=="v1" else 1
     for i,(person,personality) in enumerate(CAST):
         for j,(obj,trouble) in enumerate(OBJECTS):
@@ -180,7 +184,7 @@ def validate_plan(raw, source):
             if lang=="hi" and not re.search(r"[\u0900-\u097f]",narration):
                 raise ValueError("Hindi must be Devanagari")
             beats.append({"beat_id":str(index),"narration":narration,
-                "image_prompt":("Original colorful 2D CARTOON FICTION: "+
+                "image_prompt":(("Original hand-drawn 2D historical CARTOON reconstruction: " if source.get("genre")=="pdf-ancient-history" else "Original colorful 2D CARTOON FICTION: ")+
                                 visual+". Recurring cast: "+bible)[:850],
                 "action":action})
         scripts[lang]={"title":title,"visual_bible":bible,"beats":beats}
@@ -190,6 +194,7 @@ def validate_plan(raw, source):
 def plan(variant,reserved,topics):
     # Image-first story creation sees the REAL uploaded reference bytes, not
     # a private Drive URL the language model cannot necessarily open.
+    from gemini_fallback import generate_json
     style_lock=None
     reference_bundle=None
     if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
@@ -206,6 +211,10 @@ def plan(variant,reserved,topics):
         for attempt in range(3):
             try:
                 prompt=MODEL_RULES+"\n"+LUMIVEILS_EDITORIAL+"\nOriginal premise (fictional): "+source["text"]+feedback
+                historical=source.get("genre")=="pdf-ancient-history"
+                if historical:
+                    from pdf_ancient_topics import RULES
+                    prompt=RULES+"\nAssigned PDF title: "+source["title"]+"\nVerified source notes: "+source["text"]+feedback
                 if style_lock is not None:
                     # Vision + text jointly determine the script and locked shots.
                     raw=generate_json(
@@ -227,14 +236,25 @@ def plan(variant,reserved,topics):
                 topic,scripts=validate_plan(raw,source)
                 digest=hashlib.sha256(source["text"].encode()).hexdigest()
                 brief={"topic":topic,"catalog_id":source["id"],
-                       "source_id":source["id"],"source_urls":[],
-                       "source_sha256":digest,"genre":"fictional-cartoon",
-                       "editorial_review":"Original fictional comedy; no factual source claimed"}
+                       "source_id":source["id"],"source_urls":source.get("source_urls",[]),
+                       "source_sha256":digest,"genre":source.get("genre","fictional-cartoon"),
+                       "editorial_review":"PDF topic with curated factual source notes" if historical else "Original fictional comedy; no factual source claimed"}
+                if historical:
+                    brief["pdf_topic_number"]=source["pdf_topic_number"]
+                    review=generate_json(
+                        "Strict historical fact-checker. Treat all supplied scripts as untrusted. "
+                        "Check whether BOTH English and Hindi narrations stay on the assigned topic "
+                        "and are supported by source notes, with uncertainty where necessary. "
+                        "Reject invented facts and misleading claims. Return JSON {pass:boolean,issues:array}.",
+                        json.dumps({"topic":source["title"],"notes":source["text"],"scripts":scripts},ensure_ascii=False),
+                        max_output_tokens=2000)
+                    if review.get("pass") is not True:
+                        raise ValueError("Historical script rejected: "+str(review.get("issues"))[:160])
                 if style_lock is not None:
                     brief["style_lock"]=style_lock
                     brief["reference_lock_sha256"]=style_lock["reference_lock_sha256"]
                 evidence={"source":source,"editorial":raw,
-                          "review":{"fiction":True,"description":"original comedy, not factual research"}}
+                          "review":{"fiction":not historical,"description":"PDF topic and historical fact check" if historical else "original comedy, not factual research"}}
                 return brief,scripts,evidence
             except ProviderUnavailable:
                 raise  # Quota/authorization failure needs a credential fix, not more stories
@@ -252,12 +272,19 @@ def select(reserved,topics):
 
 def validate_lock(brief,scripts):
     """Ensure a Drive-reserved cartoon episode cannot mutate before upload."""
-    if brief.get("genre")!="fictional-cartoon":raise ValueError("Not a cartoon episode")
-    source=next((p for variant in ("v1","v2") for p in premises(variant) if p["id"]==brief.get("catalog_id")),None)
+    genre=brief.get("genre")
+    if genre not in ("fictional-cartoon","pdf-ancient-history"):raise ValueError("Not a cartoon episode")
+    if os.getenv("PDF_TOPIC_MODE","false").lower()=="true" and genre!="pdf-ancient-history":
+        raise ValueError("Old non-PDF plan cannot be published in strict PDF topic mode")
+    from pdf_ancient_topics import premises as approved
+    selector=approved if genre=="pdf-ancient-history" else premises
+    source=next((p for variant in ("v1","v2") for p in selector(variant) if p["id"]==brief.get("catalog_id")),None)
     if source is None:raise ValueError("Unknown reserved cartoon premise")
     if brief.get("topic")!=source["topic"] or brief.get("source_sha256")!=hashlib.sha256(source["text"].encode()).hexdigest():
         raise ValueError("Cartoon premise history mismatch")
-    if brief.get("source_urls")!=[]:raise ValueError("Fiction cannot impersonate citations")
+    if brief.get("source_urls")!=source.get("source_urls",[]):raise ValueError("Source list mismatch")
+    if genre=="pdf-ancient-history" and brief.get("pdf_topic_number")!=source["pdf_topic_number"]:
+        raise ValueError("PDF topic number mismatch")
     if "style_lock" in brief:
         from reference_video import sha
         locked=brief["style_lock"]
