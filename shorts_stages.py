@@ -71,6 +71,9 @@ def init():
     service=drive_client()
     root=os.environ["GOOGLE_DRIVE_FOLDER_ID"]
     run_id=identity()
+    restored=OUT/"stage_identity.json"
+    if restored.is_file() and read(restored.name).get("run_id")!=run_id:
+        raise RuntimeError("Recovery artifact belongs to a different original episode")
     folder_name = "bilingual_short_" + run_id
     resuming = bool(os.getenv("SHORTS_RESUME_RUN_ID"))
     if resuming:
@@ -156,7 +159,8 @@ def outputs(stage):
         frames=[OUT/f"key_{lang}_{i}.jpg" for lang in ("hi","en") for i in range(len(data()[lang]["beats"]))]
         if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
             frames += [OUT/name for name in ("reference_manifest.json","style_lock.json",
-                        "scene_prompts.json","scene_image_manifest.json","character_anchor.png")]
+                        "scene_prompts.json","scene_image_manifest.json","character_anchor.png","scene_cache.json")]
+            frames += [OUT/f"scene_{i:03d}.jpg" for i in range(len(data()["en"]["beats"]))]
         return frames
     if stage=="kaggle": return [p for lang in ("hi","en") for p in [OUT/f"motion_paths_{lang}.json",*[Path(v) for v in read(f"motion_paths_{lang}.json").values()]]]
     if stage=="edit": return [OUT/f"{prefix}_{lang}.{ext}" for lang in ("hi","en") for prefix,ext in (("short","mp4"),("captions","srt"))]
