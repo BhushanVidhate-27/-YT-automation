@@ -52,7 +52,11 @@ def verify(out):
     from shorts_production import verify_final
     report=json.loads((out/"short_report.json").read_text())
     quality=json.loads((out/"visual_review.json").read_text())
-    if not report.get("director_models") or any(x!="jailbreak/claude-sonnet-4-6" for x in report["director_models"]):raise ValueError("Unverified director")
+    verified_models={"jailbreak/claude-sonnet-4-6"}
+    if os.getenv("GEMINI_API_KEY"):
+        verified_models.add(os.getenv("GEMINI_MODEL","gemini-2.5-flash"))
+    if not report.get("director_models") or any(x not in verified_models for x in report["director_models"]):
+        raise ValueError("Unverified cartoon director model")
     for lang in LANGS:
         timeline=json.loads((out/f"timeline_{lang}.json").read_text())
         verify_final(out/f"short_{lang}.mp4",sum(timeline))
