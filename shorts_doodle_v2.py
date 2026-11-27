@@ -103,7 +103,8 @@ def ask(prompt, model=MODEL):
         )
         ask.last_model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL)
         return result
-    raise RuntimeError(last + "; add GEMINI_API_KEY in Actions Secrets to activate Google fallback")
+    from gemini_fallback import ProviderUnavailable
+    raise ProviderUnavailable(last + "; add GEMINI_API_KEY in Actions Secrets to activate Google fallback")
 
 COMPACT="""Draw ONE funny original CARTOON ACTION in JSON only.
 Return {"groups":[{"move":[0,0],"shapes":[["l",0,[20,20,40,40]],["e",1,[40,40,60,60]]]}],"character":null}.
@@ -158,6 +159,8 @@ def direct(en,hi,bible,previous):
             director_model=getattr(ask,"last_model",MODEL)
             print("Director success:",director_model,"attempt",attempt+1,flush=True)
             return scene,director_model
+        except __import__("gemini_fallback").ProviderUnavailable:
+            raise  # Stop immediately: Gemini key/quota cannot be fixed by redrawing
         except (RuntimeError,ValueError,KeyError,TypeError,IndexError) as e:
             feedback="\nPrevious attempt rejected: "+str(e)[:150]+". Return a corrected complete object."
             print("Claude scene rejected:",attempt+1,type(e).__name__,str(e)[:150],flush=True)
