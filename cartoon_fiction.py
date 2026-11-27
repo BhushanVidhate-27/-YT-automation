@@ -8,6 +8,7 @@ import json
 import os
 import re
 from shorts_doodle_v2 import decode_object
+from gemini_fallback import ProviderUnavailable
 
 def ask(prompt):
     """Try WusRouter, then a different provider: Google Gemini Developer API."""
@@ -62,7 +63,7 @@ def ask(prompt):
             prompt,
             max_output_tokens=8192,
         )
-    raise RuntimeError(
+    raise ProviderUnavailable(
         last_error + "; independent Google backup needs GEMINI_API_KEY in GitHub Actions Secrets"
     )
 
@@ -202,6 +203,8 @@ def plan(variant,reserved,topics):
                 evidence={"source":source,"editorial":raw,
                           "review":{"fiction":True,"description":"original comedy, not factual research"}}
                 return brief,scripts,evidence
+            except ProviderUnavailable:
+                raise  # Quota/authorization failure needs a credential fix, not more stories
             except (ValueError,KeyError,TypeError,RuntimeError,IndexError) as exc:
                 feedback="\nFix the exact schema and create FUNNIER physical jokes: "+str(exc)[:110]
                 print("Cartoon editorial retry",attempt+1,type(exc).__name__,flush=True)
