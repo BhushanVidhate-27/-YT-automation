@@ -1,4 +1,4 @@
-name: Shorts V2 — daily Claude doodles
+name: Shorts V2 — daily funny animated cartoons
 on:
   schedule:
     - cron: '30 0 * * *' # 06:00 IST
@@ -45,7 +45,7 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
-      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -55,7 +55,7 @@ jobs:
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
       SHORTS_RESUME_RUN_ID: ${{ inputs.resume_run_id }}
-      SHORTS_PUBLIC_UPLOAD: 'true'
+      SHORTS_PUBLIC_UPLOAD: 'true' # Owner explicitly requested automatic public cartoons
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v4
@@ -95,7 +95,7 @@ jobs:
         if: steps.state.outputs.ready != 'true'
         timeout-minutes: 15
         run: python -u shorts_stages.py voice-en
-      - name: Claude direction, articulated 2D animation, captions and visual checks
+      - name: Comedy direction, articulated 2D cartoon acting, captions and visual checks
         if: steps.state.outputs.ready != 'true'
         timeout-minutes: 150
         run: python -u shorts_doodle_v2.py
