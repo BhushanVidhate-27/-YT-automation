@@ -79,7 +79,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate strict PDF topic whitelist
-        run: python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+        run: |
+          python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+          python -m unittest discover -s tests -p 'test_reference_video.py' -v
       - name: Validate code before expensive generation
         run: |
           python -m py_compile shorts_*.py kaggle_motion.py kaggle_motion_worker.py
@@ -114,6 +116,18 @@ jobs:
         with:
           name: bilingual-shorts-recovery
           path: short_output
+      - name: Read scoped recovery trigger
+        if: github.event_name == 'push'
+        run: |
+          python - <<'PY'
+          import os,re
+          from pathlib import Path
+          value=Path("ops/shorts-production-trigger.txt").read_text().strip()
+          if value.startswith("resume:"):
+              run=value.removeprefix("resume:").strip()
+              if not re.fullmatch(r"[0-9]+",run):raise ValueError("Invalid recovery run")
+              with open(os.environ["GITHUB_ENV"],"a") as f:f.write("SHORTS_RESUME_RUN_ID="+run+"\n")
+          PY
       - name: Inspect Drive plan and public upload checkpoint
         id: state
         timeout-minutes: 5
@@ -176,6 +190,8 @@ jobs:
             short_output/short_*.mp4
             short_output/thumbnail_*.jpg
             short_output/*.srt
+            short_output/scene_*.jpg
+            short_output/character_anchor.png
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
