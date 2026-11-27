@@ -396,7 +396,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         lock=build_visual_lock(bundle,out)
     plan=storyboard(scenes,lock,bundle,out,orientation=orientation)
     first_refs=[(row["mime_type"],row["data"]) for row in bundle["images"][:3]]
-    global_style="\n".join(k+": "+v for k,v in lock["dna"].items())
+    global_style="\n".join(k+": "+v[:360] for k,v in lock["dna"].items())
     anchor_prompt=("Create a single CANONICAL ORIGINAL 2D cartoon CHARACTER REFERENCE "
          "with ONE full-body character in a neutral 3/4 pose, "
          "clear facial features, consistent limbs, clothing, hair, and color palette. "
@@ -453,7 +453,7 @@ def ken_burns(image,output,seconds,*,orientation="portrait",direction=1,fps=24):
     frames=math.ceil(seconds*fps)
     # Alternating camera drift; avoid a motionless slideshow or generative video glitches.
     scale=f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,crop={w*2}:{h*2}"
-    zoom=f"zoompan=z='min(1.055+on*0.00085,1.19)':"
+    zoom=f"zoompan=z='min(1.055+on*{0.16/max(1,frames-1):.8f},1.215)':"
     x="x='(iw-iw/zoom)*0.22+on*0.15':" if direction>0 else "x='(iw-iw/zoom)*0.75-on*0.15':"
     y="y='(ih-ih/zoom)*0.36':"
     vf=scale+","+zoom+x+y+f"d={frames}:s={w}x{h}:fps={fps},format=yuv420p"
