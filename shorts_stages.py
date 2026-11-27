@@ -43,18 +43,26 @@ def history(service,root,run_id):
 
 def select_catalog():
     history = read("shorts_history.json")
-    brief, scripts = catalog.select(set(history["ids"]), set(history["topics"]))
+    if os.getenv("CARTOON_MODE") == "true":
+        import cartoon_fiction as fiction
+        brief, scripts = fiction.select(set(history["ids"]), set(history["topics"]))
+        print("Selected original fictional cartoon:",brief["catalog_id"],flush=True)
+    else:
+        brief, scripts = catalog.select(set(history["ids"]), set(history["topics"]))
+        print("Selected source-backed episode:", brief["catalog_id"], flush=True)
     b.save("short_brief.json", brief)
     b.save("reference_research.json", {"evidence":[{"id":brief["catalog_id"]}], "failures":[]})
     for lang, script in scripts.items():
         b.save(f"script_{lang}.json", script)
-    print("Selected source-backed episode:", brief["catalog_id"], flush=True)
 
 
 def checked_plan():
     brief = read("short_brief.json")
     scripts = data()
-    if os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
+    if brief.get("genre") == "fictional-cartoon":
+        import cartoon_fiction as fiction
+        fiction.validate_lock(brief, scripts)
+    elif os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
         catalog.validate_lock(brief, scripts)
     return brief, scripts
 
@@ -87,7 +95,10 @@ def init():
         plan=download_json(service,plans[0]["id"])
         if plan["run_id"]!=run_id:
             raise RuntimeError("Plan run mismatch")
-        if os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
+        if plan["brief"].get("genre") == "fictional-cartoon":
+            import cartoon_fiction as fiction
+            fiction.validate_lock(plan["brief"], plan["scripts"])
+        elif os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
             catalog.validate_lock(plan["brief"], plan["scripts"])
         b.save("reference_research.json",{"evidence":plan["evidence"],"failures":[]})
         b.save("short_brief.json",plan["brief"])
