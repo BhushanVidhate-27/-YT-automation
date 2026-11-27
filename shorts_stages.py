@@ -152,7 +152,12 @@ def outputs(stage):
     if stage.startswith("voice-"):
         lang=stage[-2:]
         return [OUT/f"{lang}_{i}.wav" for i in range(len(data()[lang]["beats"]))]+[OUT/f"timeline_{lang}.json"]
-    if stage=="keyframes": return [OUT/f"key_{lang}_{i}.jpg" for lang in ("hi","en") for i in range(len(data()[lang]["beats"]))]
+    if stage=="keyframes":
+        frames=[OUT/f"key_{lang}_{i}.jpg" for lang in ("hi","en") for i in range(len(data()[lang]["beats"]))]
+        if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
+            frames += [OUT/name for name in ("reference_manifest.json","style_lock.json",
+                        "scene_prompts.json","scene_image_manifest.json","character_anchor.png")]
+        return frames
     if stage=="kaggle": return [p for lang in ("hi","en") for p in [OUT/f"motion_paths_{lang}.json",*[Path(v) for v in read(f"motion_paths_{lang}.json").values()]]]
     if stage=="edit": return [OUT/f"{prefix}_{lang}.{ext}" for lang in ("hi","en") for prefix,ext in (("short","mp4"),("captions","srt"))]
     if stage=="quality": return [OUT/"short_report.json"]
@@ -195,6 +200,68 @@ def checkpoint(stage,fn):
         tmp.replace(path)
         print("END",stage,records[key]["status"],records[key]["seconds"],"seconds",flush=True)
 
+
+def image_first_keyframes():
+    """Use actual generated stills with one reference-image DNA; shared across languages."""
+    from reference_video import render_still_assets, verify_scene_assets
+    from shutil import copyfile
+    brief, scripts=checked_plan()
+    shots=render_still_assets(
+        scripts["en"]["beats"],OUT,
+        orientation="portrait",
+        locked_style=brief.get("style_lock"),
+    )
+    if len(shots)!=len(scripts["hi"]["beats"]):
+        raise ValueError("Image-first English/Hindi beat count mismatch")
+    verify_scene_assets(OUT)
+    for lang in ("hi","en"):
+        for i,source in enumerate(shots):
+            copyfile(source,OUT/f"key_{lang}_{i}.jpg")
+    print("Reference-locked illustrated keyframes:",len(shots),flush=True)
+
+def image_first_motion():
+    """Motion is deterministic camera pans/zooms on illustrated scenes, not AI video."""
+    from reference_video import ken_burns, verify_scene_assets
+    verify_scene_assets(OUT)
+    timings=timeline()
+    scripts=data()
+    for lang in ("hi","en"):
+        paths={}
+        if len(timings[lang])!=len(scripts[lang]["beats"]):
+            raise ValueError("Narration timing and storyboard mismatch")
+        for i,seconds in enumerate(timings[lang]):
+            src=OUT/f"key_{lang}_{i}.jpg"
+            dest=OUT/f"motion_img_{lang}_{i}.mp4"
+            ken_burns(src,dest,float(seconds)+.15,orientation="portrait",
+                      direction=1 if i%2==0 else -1)
+            paths[str(i)]=str(dest)
+        b.save(f"motion_paths_{lang}.json",paths)
+    print("Illustrated Ken Burns shots rendered and aligned to narration",flush=True)
+
+def image_first_thumbnails():
+    from PIL import Image,ImageOps,ImageDraw,ImageFont
+    scripts=data()
+    for lang in ("hi","en"):
+        with Image.open(OUT/"key_en_0.jpg") as src:
+            im=ImageOps.fit(src.convert("RGB"),(720,1280))
+        # Keep the exact same scene character and palette, not an unrelated thumbnail.
+        im.save(OUT/f"thumbnail_{lang}.jpg",quality=93)
+    print("Character-consistent illustrated thumbnails",flush=True)
+
+def image_first_quality():
+    from reference_video import verify_scene_assets
+    quality=verify_scene_assets(OUT)
+    b.quality_stage(timeline())
+    report=read("short_report.json")
+    report.update(
+      motion="reference-image illustrations with synchronized slow camera pans and zooms",
+      scene_image_count=quality["scene_count"],
+      visual_style_lock_sha256=quality["style_lock_sha256"],
+      scene_assets_verified=True,
+      reference_conditioned=True,
+    )
+    b.save("short_report.json",report)
+
 def voice(lang):
     timeline=b.voices(data(),(lang,))
     b.save(f"timeline_{lang}.json",timeline[lang])
@@ -226,11 +293,11 @@ def main(stage):
         "fallback":lambda:b.scripts(read("reference_research.json")["evidence"],fallback,resume=True),
         "reserve":reserve,
         "voice-hi":lambda:voice("hi"),"voice-en":lambda:voice("en"),
-        "keyframes":lambda:b.keyframes(checked_plan()[1], shared=os.getenv("SHORTS_CATALOG_REQUIRED") == "true"),
-        "kaggle":lambda:b.motion_stage(checked_plan()[1], shared=os.getenv("SHORTS_CATALOG_REQUIRED") == "true"),
+        "keyframes":image_first_keyframes if os.getenv("IMAGE_FIRST_MODE")=="true" else lambda:b.keyframes(checked_plan()[1], shared=os.getenv("SHORTS_CATALOG_REQUIRED") == "true"),
+        "kaggle":image_first_motion if os.getenv("IMAGE_FIRST_MODE")=="true" else lambda:b.motion_stage(checked_plan()[1], shared=os.getenv("SHORTS_CATALOG_REQUIRED") == "true"),
         "edit":lambda:b.edit_stage(data(),timeline()),
-        "quality":lambda:b.quality_stage(timeline()),
-        "thumbnails":lambda:b.thumbnails(data()),
+        "quality":image_first_quality if os.getenv("IMAGE_FIRST_MODE")=="true" else lambda:b.quality_stage(timeline()),
+        "thumbnails":image_first_thumbnails if os.getenv("IMAGE_FIRST_MODE")=="true" else lambda:b.thumbnails(data()),
         "package":package,
         "upload":publish_current_run,
     }
