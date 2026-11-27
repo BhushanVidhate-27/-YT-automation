@@ -1,7 +1,6 @@
 name: Shorts V2 — daily funny animated cartoons
 on:
-  schedule:
-    - cron: '30 0 * * *' # 06:00 IST
+  # Daily schedule paused; formerly 06:00 IST (30 0 * * *).
   workflow_dispatch:
     inputs:
       resume_run_id:
@@ -36,7 +35,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_doodle*.py' -v
           python shorts_doodle_v2.py --smoke
   produce:
-    if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || (vars.REFERENCE_ASSETS_READY != 'false'))
+    # Paused at owner's request. Restore this condition only when explicitly resuming V2.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     container:
