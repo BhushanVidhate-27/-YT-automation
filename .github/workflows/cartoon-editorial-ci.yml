@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'cartoon_fiction.py'
+      - 'gemini_fallback.py'
+      - 'tests/test_gemini_fallback.py'
       - 'shorts_stages.py'
       - 'shorts_doodle_production.py'
       - 'shorts_doodle_v2.py'
@@ -14,6 +16,8 @@ on:
     branches: [main]
     paths:
       - 'cartoon_fiction.py'
+      - 'gemini_fallback.py'
+      - 'tests/test_gemini_fallback.py'
       - 'shorts_stages.py'
       - 'shorts_doodle_production.py'
       - 'shorts_doodle_v2.py'
@@ -36,6 +40,7 @@ jobs:
         run: |
           python -m py_compile cartoon_fiction.py shorts_stages.py shorts_doodle_production.py shorts_doodle_v2.py
           python -m unittest tests.test_cartoon_fiction -v
+          python -m unittest discover -s tests -p 'test_gemini_fallback.py' -v
           python -m unittest discover -s tests -p 'test_doodle_v2.py' -v
       - name: Live V1/V2 comedy generation smoke (never uploads)
         if: github.event_name == 'push' && contains(github.event.head_commit.message, '[cartoon-live-smoke]')
