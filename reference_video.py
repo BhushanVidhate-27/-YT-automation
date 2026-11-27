@@ -393,10 +393,14 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
         "You are a strict independent 2D cartoon continuity and narrative reviewer. "
         "Image 1 is a new scene and image 2 is the locked main-character character reference. "
         "Respond JSON keys: character_consistent (boolean), matches_action (boolean), "
-        "issues (array of short strings). Check character identity, face, outfit, "
-        "proportions and expected action. Reject scene that is unrelated to narration.",
+        "issues (array of short strings). Compare actual visible character identity, "
+        "face, outfit, silhouette, limb style and expected action against the anchor. "
+        "Allow ordinary expression and pose changes when they serve this scene. "
+        "A consistent character can sit, stand, or move; do not require the anchor pose. "
+        "Reject meaningful identity drift, incorrect required pose, missing essential props "
+        "or unrelated action. Report precise corrections, especially missing objects.",
         "Fixed character: "+lock["dna"]["character_bible"]+
-        ". Required scene: "+shot["image_prompt"],
+        ". Required scene: "+shot["image_prompt"]+"\nNarration: "+shot.get("narration",""),
         max_output_tokens=1800,reference_images=refs)
     if verdict.get("character_consistent") is not True or verdict.get("matches_action") is not True:
         raise ValueError("Visual consistency QC failed: "+
@@ -425,48 +429,73 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         lock=build_visual_lock(bundle,out)
     plan=storyboard(scenes,lock,bundle,out,orientation=orientation)
     first_refs=[(row["mime_type"],row["data"]) for row in bundle["images"][:3]]
-    global_style="\n".join(k+": "+v[:360] for k,v in lock["dna"].items())
-    anchor_prompt=("Create a single CANONICAL ORIGINAL 2D cartoon CHARACTER REFERENCE "
-         "with ONE full-body character in a neutral 3/4 pose, "
-         "clear facial features, consistent limbs, clothing, hair, and color palette. "
-         "No text. No watermarks. Match these drawing-style references, not their "
-         "existing identities. LOCK:\n"+global_style)
-    anchor=create_image(anchor_prompt,first_refs,orientation=orientation)
+    dna=lock["dna"]
+    # Keep the full character definition ahead of secondary style guidance. Explicit
+    # visual actions must never be lost to truncation by a provider's prompt budget.
+    character=dna["character_bible"]
+    global_style="\n".join(k+": "+v[:240] for k,v in dna.items() if k!="character_bible")
+    anchor_prompt=("Draw ONE original full-body minimalist ancient stick figure, in a neutral "
+        "pose against a plain warm paper background. Copy ONLY the drawing language of "
+        "the supplied references, not their existing identities or poses. "
+        "No extra character, text, scenery or props. FIXED IDENTITY: "+character+
+        "\nStyle: "+global_style)
+    anchor=create_image(anchor_prompt,first_refs[:2],orientation=orientation)
     check_image(anchor)
     (out/"character_anchor.png").write_bytes(anchor)
+    canonical=compact_image(anchor)
+    anchor_ref=(canonical["mime_type"],canonical["data"])
     outputs=[]
+    audit=[]
     for shot in plan["shots"]:
         n=shot["scene_id"]
         prompt=(
-            "Produce exactly ONE finished original 2D CARTOON SCENE image; NO text, "
-            "NO captions. Same character shown in character reference image. Follow the "
-            "unchanging global lock:\n"+global_style+
-            "\nScene "+str(n)+" action: "+shot["image_prompt"]+
-            "\nComposition: "+shot["composition"]+"; emotional expression: "+shot["emotion"]+
-            "\nDO NOT change character face, clothes, hair or palette. "
-            "The first supplied image is the canonical character reference. "
-            "Other supplied images are style examples, not frames to duplicate."
+            "SCENE TO DRAW (highest priority): "+shot["image_prompt"]+
+            "\nNarration meaning: "+shot["narration"]+
+            "\nComposition: "+shot["composition"]+"; expression: "+shot["emotion"]+
+            "\nEvery essential prop and required pose/action must appear clearly. "
+            "Image reference 0 is the sole authority for protagonist appearance, "
+            "NOT its pose or background. Preserve exactly its facial design, hair, "
+            "hands, limb proportions, outfit and line style. Change the pose to match "
+            "the scene. Other references are style examples only; do not copy their content. "
+            "Draw one finished original 2D illustration, no lettering, no logos. "
+            "\nCharacter identity: "+character+
+            "\nStyle: "+global_style
         )
         last_error=None
-        for attempt in range(2):
-            canonical=compact_image(anchor)
-            raw=create_image(prompt, [(canonical["mime_type"],canonical["data"])]+first_refs[:2],
-                             orientation=orientation)
-            check_image(raw)
+        rejected=None
+        for attempt in range(4):
+            print("Generating locked scene",n,"attempt",attempt+1,flush=True)
+            if rejected is not None:
+                previous=compact_image(rejected)
+                refs=[anchor_ref,(previous["mime_type"],previous["data"])]
+                request=("EDIT reference image 1 into the required scene. Reference image 0 is "
+                         "the canonical character. Correct ALL the following defects first: "+
+                         str(last_error)[:700]+"\n"+prompt)
+            else:
+                refs=[anchor_ref]+first_refs[:1]
+                request=prompt
+            raw=create_image(request,refs,orientation=orientation)
             try:
+                check_image(raw)
                 consistency_review(bundle,lock,shot,raw,anchor)
+                audit.append({"scene_id":n,"attempt":attempt+1,"passed":True})
                 last_error=None
                 break
             except ValueError as exc:
                 last_error=exc
-                prompt += "\nFix continuity issues: "+str(exc)[:200]
-        if last_error is not None:raise last_error
+                rejected=raw
+                audit.append({"scene_id":n,"attempt":attempt+1,"passed":False,"reason":str(exc)[:900]})
+                print("Scene QC retry",n,attempt+1,str(exc),flush=True)
+                write_json(out/"scene_qc_attempts.json",audit)
+        if last_error is not None:
+            raise ValueError("Scene "+str(n)+" failed after four consistency attempts: "+str(last_error))
         with Image.open(io.BytesIO(raw)) as im:
             size=(SHOT_W,SHOT_H) if orientation=="portrait" else (1280,720)
             target=ImageOps.fit(im.convert("RGB"),size,method=Image.Resampling.LANCZOS)
             path=out/("scene_%03d.jpg"%n)
             target.save(path,quality=94,optimize=True)
         outputs.append(str(path))
+        write_json(out/"scene_qc_attempts.json",audit)
     write_json(out/"scene_image_manifest.json",{
         "style_lock_sha256":lock["style_lock_sha256"],
         "image_provider":image_provider(),
