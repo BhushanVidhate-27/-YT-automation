@@ -188,18 +188,51 @@ def validate_plan(raw, source):
     return source["topic"],scripts
 
 def plan(variant,reserved,topics):
+    # Image-first story creation sees the REAL uploaded reference bytes, not
+    # a private Drive URL the language model cannot necessarily open.
+    style_lock=None
+    reference_bundle=None
+    if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
+        from reference_video import (require_ready, assert_image_authorized,
+                                     load_references, build_visual_lock, model_images)
+        from gemini_fallback import generate_json
+        require_ready()
+        assert_image_authorized()  # Never spend on image API without explicit opt-in
+        reference_bundle=load_references()
+        style_lock=build_visual_lock(reference_bundle,bilingual.OUT)
     for source in premises(variant):
         if source["id"] in reserved or normalized(source["topic"]) in topics:continue
         feedback=""
         for attempt in range(3):
             try:
-                raw=ask(MODEL_RULES+"\n"+LUMIVEILS_EDITORIAL+"\nOriginal premise (fictional): "+source["text"]+feedback)
+                prompt=MODEL_RULES+"\n"+LUMIVEILS_EDITORIAL+"\nOriginal premise (fictional): "+source["text"]+feedback
+                if style_lock is not None:
+                    # Vision + text jointly determine the script and locked shots.
+                    raw=generate_json(
+                        "Original English/Hindi cartoon writer. Strictly use the attached "
+                        "visual references for drawing style, not for copying content. "
+                        "Return an original eight-beat script with the expected JSON schema.",
+                        prompt+"\nImmutable character DNA and visual style: "+
+                        json.dumps(style_lock["dna"],ensure_ascii=False),
+                        max_output_tokens=8192,
+                        reference_images=model_images(reference_bundle),
+                    )
+                    dna=style_lock["dna"]
+                    raw["visual_bible"]=(
+                        "Original 2D CARTOON. "+
+                        dna["character_bible"][:230]+" "+
+                        dna["line_style"][:95]+" "+dna["palette"][:85])[:485]
+                else:
+                    raw=ask(prompt)
                 topic,scripts=validate_plan(raw,source)
                 digest=hashlib.sha256(source["text"].encode()).hexdigest()
                 brief={"topic":topic,"catalog_id":source["id"],
                        "source_id":source["id"],"source_urls":[],
                        "source_sha256":digest,"genre":"fictional-cartoon",
                        "editorial_review":"Original fictional comedy; no factual source claimed"}
+                if style_lock is not None:
+                    brief["style_lock"]=style_lock
+                    brief["reference_lock_sha256"]=style_lock["reference_lock_sha256"]
                 evidence={"source":source,"editorial":raw,
                           "review":{"fiction":True,"description":"original comedy, not factual research"}}
                 return brief,scripts,evidence
@@ -225,6 +258,13 @@ def validate_lock(brief,scripts):
     if brief.get("topic")!=source["topic"] or brief.get("source_sha256")!=hashlib.sha256(source["text"].encode()).hexdigest():
         raise ValueError("Cartoon premise history mismatch")
     if brief.get("source_urls")!=[]:raise ValueError("Fiction cannot impersonate citations")
+    if "style_lock" in brief:
+        from reference_video import sha
+        locked=brief["style_lock"]
+        if locked.get("style_lock_sha256")!=sha({k:v for k,v in locked.items() if k!="style_lock_sha256"}):
+            raise ValueError("Tampered immutable visual style lock")
+        if brief.get("reference_lock_sha256")!=locked.get("reference_lock_sha256"):
+            raise ValueError("Style/reference identity mismatch")
     if not isinstance(scripts,dict) or set(scripts)!={"en","hi"}:
         raise ValueError("Missing bilingual cartoon script")
     for lang,s in scripts.items():
