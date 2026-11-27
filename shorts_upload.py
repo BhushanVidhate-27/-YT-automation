@@ -24,7 +24,7 @@ def deliver(service,folder,out,run_id,data,*,brief=None):
         if len(matches)!=1: raise RuntimeError("Duplicate Shorts manifest")
         return matches[0]["id"],download_json(service,matches[0]["id"])
     if brief is not None:
-        if brief.get("genre") == "fictional-cartoon":
+        if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history"):
             from cartoon_fiction import validate_lock
         else:
             from shorts_catalog import validate_lock
@@ -111,7 +111,7 @@ def upload(service,manifest_id,manifest,out,*,require_catalog=False):
         return path
     sources=()
     if brief:
-        if brief.get("genre") == "fictional-cartoon":
+        if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history"):
             from cartoon_fiction import validate_lock
         else:
             from shorts_catalog import validate_lock
