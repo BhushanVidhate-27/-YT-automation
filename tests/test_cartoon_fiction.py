@@ -1,5 +1,6 @@
 """Offline cartoon editorial gates: no network, no publishing."""
 import unittest
+import os
 from unittest.mock import patch
 import cartoon_fiction as f
 
@@ -14,6 +15,11 @@ def fake_response():
             "beats":[{"en":NARR_EN,"hi":NARR_HI,"visual":VISUAL,"action":ACTION} for i in range(8)]}
 
 class FictionTests(unittest.TestCase):
+    def setUp(self):
+        env=patch.dict(os.environ,{"PDF_TOPIC_MODE":"false","IMAGE_FIRST_MODE":"false"})
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_v1_v2_have_distinct_reservable_story_ids(self):
         v1=list(f.premises("v1"));v2=list(f.premises("v2"))
         self.assertGreaterEqual(len(v1),50)
