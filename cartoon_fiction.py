@@ -1,0 +1,160 @@
+"""Original bilingual cartoon-comedy story generator shared by Shorts V1 and V2.
+
+These are expressly fictional episodes. The creative premise is *not* a research
+source and never gets disguised as a sourced educational claim.
+"""
+import hashlib
+import json
+import os
+import re
+from shorts_doodle_v2 import ask
+from shorts_stages import normalized
+import shorts_bilingual as bilingual
+
+CAST = (
+    ("Momo", "a tiny dramatic purple blob who treats everything as a personal betrayal"),
+    ("Pip", "a clumsy duck with an enormous ego and zero coordination"),
+    ("Bobo", "a friendly robot with the worst possible understanding of humans"),
+    ("Noodle", "a nervous stretchy stickman who expects disaster everywhere"),
+    ("Pickle", "a smug little green creature whose plans always backfire"),
+    ("Puffy", "a grumpy fluffy cloud that gets jealous of everyone"),
+    ("Ziggy", "a hyperactive cartoon raccoon who loves doing things the hard way"),
+    ("Tiki", "a tiny cheerful alien who misunderstands every household object"),
+)
+OBJECTS = (
+    ("alarm clock", "tries to resign from its job and run away"),
+    ("pizza", "starts chasing the delivery person"),
+    ("banana", "declares itself the new mayor of the kitchen"),
+    ("vacuum cleaner", "begins stealing everybody's hairstyles"),
+    ("birthday cake", "refuses to be eaten and escapes the party"),
+    ("umbrella", "secretly wants to become a helicopter"),
+    ("toaster", "holds auditions for the most dramatic toast"),
+    ("shopping cart", "acts like an expensive race car"),
+    ("soap bubble", "starts a personal feud with gravity"),
+    ("squeaky chair", "demands an apology from anyone who sits down"),
+    ("mirror", "starts copying people with a three-second delay"),
+    ("rubber duck", "accidentally becomes the leader of an army"),
+    ("backpack", "tries to pack the owner inside itself"),
+    ("popcorn", "plans an escape from movie night"),
+    ("giant hat", "keeps stealing other hats"),
+    ("remote control", "starts switching everyone's personalities"),
+    ("pet rock", "insists it is the fastest animal alive"),
+    ("roller skates", "refuse to stop dancing"),
+    ("cactus", "tries to become the world's best hugger"),
+    ("broken elevator", "only stops at imaginary floors"),
+)
+MODEL_RULES = """Write an ORIGINAL funny bilingual cartoon short, NOT education.
+No physics, teaching, documentaries, history lesson, factual explanations,
+tutorials, science diagrams, official claims, existing franchise characters,
+harassment, stereotypes, or copied dialogue. It is explicitly FICTION.
+Use recognizable original expressive 2D recurring cartoon actors in a vivid
+color palette. Setup a ridiculous problem, use fast physical gags and
+character emotions, make things much worse, surprise reversal, big visual
+punchline with a callback. Every beat must be drawable as one concrete
+character-object interaction and should be amusing even without narration.
+Narration should SOUND like a playful storyteller, not a teacher.
+Exact JSON object keys: title_en, title_hi, visual_bible, beats.
+Exactly eight beats; each object in beats has keys en, hi, visual, action.
+Each en narration 8-12 English words. Each hi narration 8-12 natural Hindi
+words written in Devanagari. Matching action in both languages, no translation
+of proper noun needed. Visual 40-160 characters. Action 25-130 characters.
+visual_bible 40-500 characters. Do not write subtitles in image prompts.
+No third-party characters or famous movie/cartoon franchises. JSON ONLY."""
+
+def premises(variant="v1"):
+    """Partition daily V1/V2 sources so concurrent jobs don't choose one plot."""
+    want=0 if variant=="v1" else 1
+    for i,(person,personality) in enumerate(CAST):
+        for j,(obj,trouble) in enumerate(OBJECTS):
+            if (i*len(OBJECTS)+j)%2 != want:continue
+            key=f"cartoon-{variant}-{i:02}-{j:02}"
+            topic=f"{person} and the {obj} that {trouble}"
+            source={"id":key,"topic":topic,"title":topic,
+                "url":None,
+                "text":f"ORIGINAL FICTIONAL CARTOON IDEA, NOT A SOURCE: "
+                       f"Main character {person}, {personality}. "
+                       f"An ordinary {obj} {trouble}. "
+                       f"Build an escalating absurd physical comedy with original side characters, "
+                       f"expressive reactions, reversals and an ending callback."}
+            yield source
+
+def validate_plan(raw, source):
+    if not isinstance(raw,dict):raise ValueError("Cartoon plan must be JSON object")
+    title_en=raw.get("title_en","")
+    title_hi=raw.get("title_hi","")
+    bible=raw.get("visual_bible","")
+    if not isinstance(title_en,str) or not 8<=len(title_en)<=85:
+        raise ValueError("English cartoon title")
+    if not isinstance(title_hi,str) or not 8<=len(title_hi)<=85 or not re.search(r"[\u0900-\u097f]",title_hi):
+        raise ValueError("Hindi cartoon title")
+    if not isinstance(bible,str) or not 40<=len(bible)<=500:raise ValueError("Cartoon visual bible")
+    if not any(x in bible.lower() for x in ("cartoon","2d","doodle","animated")):
+        raise ValueError("Character consistency/art direction missing")
+    rows=raw.get("beats")
+    if not isinstance(rows,list) or len(rows)!=8:raise ValueError("Eight funny narrative beats required")
+    scripts={}
+    for lang,title in (("en",title_en),("hi",title_hi)):
+        beats=[]
+        for index,row in enumerate(rows,1):
+            if not isinstance(row,dict):raise ValueError("Bad beat schema")
+            narration=row.get(lang)
+            visual=row.get("visual")
+            action=row.get("action")
+            if not all(isinstance(x,str) and x.strip() for x in (narration,visual,action)):
+                raise ValueError("Missing narration/visual/physical gag")
+            if not 7<=len(narration.split())<=14:raise ValueError("Narration should fit a Short")
+            if not 25<=len(action)<=160 or not 25<=len(visual)<=220:
+                raise ValueError("Cartoon needs drawable concrete action")
+            if lang=="hi" and not re.search(r"[\u0900-\u097f]",narration):
+                raise ValueError("Hindi must be Devanagari")
+            beats.append({"beat_id":str(index),"narration":narration,
+                "image_prompt":("Original colorful 2D CARTOON FICTION: "+
+                                visual+". Recurring cast: "+bible)[:850],
+                "action":action})
+        scripts[lang]={"title":title,"visual_bible":bible,"beats":beats}
+        bilingual.validate_script(scripts[lang],lang)
+    return source["topic"],scripts
+
+def plan(variant,reserved,topics):
+    for source in premises(variant):
+        if source["id"] in reserved or normalized(source["topic"]) in topics:continue
+        feedback=""
+        for attempt in range(3):
+            try:
+                raw=ask(MODEL_RULES+"\nOriginal premise (fictional): "+source["text"]+feedback)
+                topic,scripts=validate_plan(raw,source)
+                digest=hashlib.sha256(source["text"].encode()).hexdigest()
+                brief={"topic":topic,"catalog_id":source["id"],
+                       "source_id":source["id"],"source_urls":[],
+                       "source_sha256":digest,"genre":"fictional-cartoon",
+                       "editorial_review":"Original fictional comedy; no factual source claimed"}
+                evidence={"source":source,"editorial":raw,
+                          "review":{"fiction":True,"description":"original comedy, not factual research"}}
+                return brief,scripts,evidence
+            except (ValueError,KeyError,TypeError,RuntimeError,IndexError) as exc:
+                feedback="\nFix the exact schema and create FUNNIER physical jokes: "+str(exc)[:110]
+                print("Cartoon editorial retry",attempt+1,type(exc).__name__,flush=True)
+    raise RuntimeError("No unused original comedy premise could be generated safely")
+
+def discover(reserved,topics):
+    return plan("v2",reserved,topics)
+
+def select(reserved,topics):
+    brief,scripts,_=plan("v1",reserved,topics)
+    return brief,scripts
+
+def validate_lock(brief,scripts):
+    """Ensure a Drive-reserved cartoon episode cannot mutate before upload."""
+    if brief.get("genre")!="fictional-cartoon":raise ValueError("Not a cartoon episode")
+    source=next((p for p in premises("v1") if p["id"]==brief.get("catalog_id")),None)
+    if source is None:raise ValueError("Unknown reserved cartoon premise")
+    if brief.get("topic")!=source["topic"] or brief.get("source_sha256")!=hashlib.sha256(source["text"].encode()).hexdigest():
+        raise ValueError("Cartoon premise history mismatch")
+    if brief.get("source_urls")!=[]:raise ValueError("Fiction cannot impersonate citations")
+    if not isinstance(scripts,dict) or set(scripts)!={"en","hi"}:
+        raise ValueError("Missing bilingual cartoon script")
+    for lang,s in scripts.items():
+        bilingual.validate_script(s,lang)
+        if "CARTOON" not in s["beats"][0]["image_prompt"]:
+            raise ValueError("Cartoon direction missing")
+    return scripts
