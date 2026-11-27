@@ -1,4 +1,4 @@
-name: Shorts — bilingual motion
+name: Shorts V1 — daily cartoon comedy
 on:
   schedule:
     - cron: '30 0 * * *' # 06:00 IST, every day
@@ -52,6 +52,9 @@ jobs:
       PYTHONUNBUFFERED: '1'
       SHORTS_PUBLIC_UPLOAD: ${{ (github.event_name == 'schedule' || inputs.posting == 'public' || (inputs.posting != 'drive-only' && vars.ENABLE_SHORTS_PUBLIC_UPLOAD == 'true')) && 'true' || 'false' }}
       SHORTS_CATALOG_REQUIRED: 'true'
+      CARTOON_MODE: 'true' # Original fictional physical comedy, no fact/physics lessons
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       SHORTS_RESUME_RUN_ID: ${{ inputs.resume_run_id }}
       YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -78,7 +81,7 @@ jobs:
           fc-match 'Noto Sans Devanagari'
           python - <<'PY'
           import os
-          required = "CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN KAGGLE_API_TOKEN KAGGLE_NOTEBOOK_OWNER GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_DRIVE_REFRESH_TOKEN GOOGLE_DRIVE_FOLDER_ID".split()
+          required = "CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN KAGGLE_API_TOKEN KAGGLE_NOTEBOOK_OWNER GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_DRIVE_REFRESH_TOKEN GOOGLE_DRIVE_FOLDER_ID MODEL_API_KEY MODEL_BASE_URL".split()
           if os.getenv("SHORTS_PUBLIC_UPLOAD") == "true":
               required += "YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET YOUTUBE_REFRESH_TOKEN".split()
           missing = [key for key in required if not os.getenv(key)]
