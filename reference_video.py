@@ -247,8 +247,59 @@ def storyboard(scenes, lock, bundle, output, *, orientation="portrait"):
     write_json(Path(output)/"scene_prompts.json",out)
     return out
 
+def image_provider():
+    if os.getenv("REFERENCE_IMAGE_PROVIDER","gemini")=="cloudflare":
+        return "flux-2-klein-4b"
+    return os.getenv("GEMINI_IMAGE_MODEL","gemini-2.5-flash-image")
+
+# A bounded existing Workers AI route; never enables Gemini image billing.
+_CF_CALLS=0
+def cloudflare_reference_image(prompt, reference_bytes, orientation):
+    global _CF_CALLS
+    import requests
+    if _CF_CALLS>=18:
+        raise ImageGenerationNotConfigured("Reference-image request budget reached (18 per episode)")
+    account=os.getenv("CLOUDFLARE_ACCOUNT_ID","")
+    token=os.getenv("CLOUDFLARE_API_TOKEN","")
+    if not account or not token:
+        raise ImageGenerationNotConfigured("Missing existing Cloudflare image credentials")
+    if not reference_bytes:raise ValueError("Real reference images required")
+    parts={}
+    for i,(mime,raw) in enumerate(reference_bytes[:4]):
+        # Klein requires each reference strictly under 512x512.
+        with Image.open(io.BytesIO(raw)) as source:
+            im=source.convert("RGB")
+            im.thumbnail((480,480),Image.Resampling.LANCZOS)
+            buf=io.BytesIO();im.save(buf,format="PNG")
+        parts[f"input_image_{i}"]=(f"reference_{i}.png",buf.getvalue(),"image/png")
+    width,height=(576,1024) if orientation=="portrait" else (1024,576)
+    _CF_CALLS+=1
+    r=requests.post("https://api.cloudflare.com/client/v4/accounts/"+account+
+                    "/ai/run/@cf/black-forest-labs/flux-2-klein-4b",
+                    headers={"Authorization":"Bearer "+token},files=parts,
+                    data={"prompt":prompt[:6000],"width":str(width),"height":str(height)},
+                    timeout=(15,150))
+    if r.status_code>=400:
+        raise ImageGenerationNotConfigured("Cloudflare reference-image API HTTP "+str(r.status_code)+
+            "; check existing Workers AI free quota and model permissions")
+    if r.headers.get("content-type","").startswith("image/"):
+        raw=r.content
+    else:
+        data=r.json()
+        value=data.get("result",{}).get("image")
+        if not value:raise ValueError("Cloudflare did not return reference-conditioned image")
+        raw=base64.b64decode(value)
+    with Image.open(io.BytesIO(raw)) as im:
+        buf=io.BytesIO();im.convert("RGB").save(buf,format="PNG");return buf.getvalue()
+
 def assert_image_authorized():
     """Interactive Google Flow's free UI is not a public bulk API."""
+    if os.getenv("REFERENCE_IMAGE_PROVIDER","gemini")=="cloudflare":
+        if not os.getenv("CLOUDFLARE_ACCOUNT_ID") or not os.getenv("CLOUDFLARE_API_TOKEN"):
+            raise ImageGenerationNotConfigured("Existing Cloudflare reference-image credentials required")
+        if not os.getenv("GEMINI_API_KEY"):
+            raise ImageGenerationNotConfigured("Gemini vision key required for consistency QC")
+        return
     if os.getenv("ENABLE_PAID_IMAGE_API","false").lower() != "true":
         raise ImageGenerationNotConfigured(
           "Full image-first generation requires an authorized reference-conditioned image API. "
@@ -261,6 +312,8 @@ def assert_image_authorized():
 def create_image(prompt, reference_bytes, *, orientation="portrait", transport=None):
     """Generate PNG with actual reference images; no text-only link substitutions."""
     assert_image_authorized()
+    if os.getenv("REFERENCE_IMAGE_PROVIDER","gemini")=="cloudflare":
+        return cloudflare_reference_image(prompt,reference_bytes,orientation)
     model=os.getenv("GEMINI_IMAGE_MODEL","gemini-2.5-flash-image")
     if not re.fullmatch(r"gemini-[\w.-]{5,80}",model):
         raise ValueError("Invalid image generation model")
@@ -309,7 +362,7 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
     refs=[compact_image(image_bytes),compact_image(anchor_bytes)]
     verdict=generate_json(
         "You are a strict independent 2D cartoon continuity and narrative reviewer. "
-        "Image 1 is a new scene and image 2 is the locked main-character character sheet. "
+        "Image 1 is a new scene and image 2 is the locked main-character character reference. "
         "Respond JSON keys: character_consistent (boolean), matches_action (boolean), "
         "issues (array of short strings). Check character identity, face, outfit, "
         "proportions and expected action. Reject scene that is unrelated to narration.",
@@ -344,8 +397,8 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
     plan=storyboard(scenes,lock,bundle,out,orientation=orientation)
     first_refs=[(row["mime_type"],row["data"]) for row in bundle["images"][:3]]
     global_style="\n".join(k+": "+v for k,v in lock["dna"].items())
-    anchor_prompt=("Create a single CANONICAL ORIGINAL 2D cartoon CHARACTER SHEET "
-         "with front, side, and 3/4 views of the same character in neutral pose, "
+    anchor_prompt=("Create a single CANONICAL ORIGINAL 2D cartoon CHARACTER REFERENCE "
+         "with ONE full-body character in a neutral 3/4 pose, "
          "clear facial features, consistent limbs, clothing, hair, and color palette. "
          "No text. No watermarks. Match these drawing-style references, not their "
          "existing identities. LOCK:\n"+global_style)
@@ -357,12 +410,12 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         n=shot["scene_id"]
         prompt=(
             "Produce exactly ONE finished original 2D CARTOON SCENE image; NO text, "
-            "NO captions. Same character shown in character-sheet image. Follow the "
+            "NO captions. Same character shown in character reference image. Follow the "
             "unchanging global lock:\n"+global_style+
             "\nScene "+str(n)+" action: "+shot["image_prompt"]+
             "\nComposition: "+shot["composition"]+"; emotional expression: "+shot["emotion"]+
             "\nDO NOT change character face, clothes, hair or palette. "
-            "The first supplied image is the canonical character sheet. "
+            "The first supplied image is the canonical character reference. "
             "Other supplied images are style examples, not frames to duplicate."
         )
         last_error=None
@@ -387,6 +440,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         outputs.append(str(path))
     write_json(out/"scene_image_manifest.json",{
         "style_lock_sha256":lock["style_lock_sha256"],
+        "image_provider":image_provider(),
         "scenes":[{"scene_id":i,"path":path,"sha256":hashlib.sha256(Path(path).read_bytes()).hexdigest()}
                   for i,path in enumerate(outputs)]})
     return outputs
