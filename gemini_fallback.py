@@ -1,0 +1,95 @@
+"""Independent Google Gemini backup for structured cartoon scripts.
+
+Uses Google AI Studio GEMINI_API_KEY, not the YouTube/Drive OAuth client.
+Pure stdlib REST; avoids changing the production Python environment.
+"""
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+
+API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
+DEFAULT_MODEL = "gemini-2.5-flash"
+
+
+def parse_json_object(value):
+    if not isinstance(value, str):
+        raise ValueError("Gemini text is missing")
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"[{]", value):
+        try:
+            obj, _ = decoder.raw_decode(value[match.start():])
+        except ValueError:
+            continue
+        if isinstance(obj, dict):
+            return obj
+    raise ValueError("Gemini returned no complete JSON object")
+
+
+def gemini_configured():
+    return bool(os.getenv("GEMINI_API_KEY", "").strip())
+
+
+def generate_json(system, prompt, max_output_tokens=8192, *, transport=None):
+    """Make one actual Gemini Developer API request and return validated JSON.
+
+    The caller still validates required cartoon fields; no fallback silently
+    invents a script. Never logs the key or response body containing user data.
+    """
+    key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError(
+            "Google Gemini backup unavailable: add GEMINI_API_KEY in GitHub Actions Secrets "
+            "(create a Gemini API key at https://aistudio.google.com/apikey)"
+        )
+    model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]{2,72}", model):
+        raise ValueError("Invalid GEMINI_MODEL setting")
+    if not 256 <= max_output_tokens <= 32768:
+        raise ValueError("Invalid Gemini output token limit")
+    payload = {
+        "systemInstruction": {"parts": [{"text": str(system) + " Respond with one complete JSON object only."}]},
+        "contents": [{"role": "user", "parts": [{"text": str(prompt)}]}],
+        "generationConfig": {
+            "temperature": 0.6,
+            "maxOutputTokens": max_output_tokens,
+            "responseMimeType": "application/json",
+        },
+    }
+    request = urllib.request.Request(
+        API_ROOT + "/" + model + ":generateContent",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        method="POST",
+    )
+    try:
+        opener = transport or urllib.request.urlopen
+        with opener(request, timeout=110) as response:
+            result = json.load(response)
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            body = json.loads(exc.read(4096).decode("utf-8"))
+            error = body.get("error", {})
+            detail = str(error.get("status", "")).strip()
+        except (ValueError, UnicodeError, AttributeError):
+            pass
+        raise RuntimeError(
+            f"Google Gemini API HTTP {exc.code}" + (f" ({detail})" if detail else "") +
+            "; check the AI Studio API key, model availability, quota and billing settings"
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError("Google Gemini API connection failed") from exc
+    candidates = result.get("candidates", [])
+    if not candidates:
+        reason = result.get("promptFeedback", {}).get("blockReason", "no candidates")
+        raise ValueError("Google Gemini returned no generated content: " + str(reason)[:60])
+    candidate = candidates[0]
+    if candidate.get("finishReason") not in ("STOP", None):
+        raise ValueError("Google Gemini generation incomplete: " + str(candidate.get("finishReason")))
+    chunks = candidate.get("content", {}).get("parts", [])
+    raw = "".join(str(part.get("text", "")) for part in chunks if isinstance(part, dict))
+    obj = parse_json_object(raw)
+    print("Google Gemini JSON backup accepted:", model, flush=True)
+    return obj
