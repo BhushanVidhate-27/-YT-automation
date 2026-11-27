@@ -59,7 +59,7 @@ def select_catalog():
 def checked_plan():
     brief = read("short_brief.json")
     scripts = data()
-    if brief.get("genre") == "fictional-cartoon":
+    if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history"):
         import cartoon_fiction as fiction
         fiction.validate_lock(brief, scripts)
     elif os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
@@ -95,7 +95,7 @@ def init():
         plan=download_json(service,plans[0]["id"])
         if plan["run_id"]!=run_id:
             raise RuntimeError("Plan run mismatch")
-        if plan["brief"].get("genre") == "fictional-cartoon":
+        if plan["brief"].get("genre") in ("fictional-cartoon","pdf-ancient-history"):
             import cartoon_fiction as fiction
             fiction.validate_lock(plan["brief"], plan["scripts"])
         elif os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
