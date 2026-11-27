@@ -40,6 +40,9 @@ METHOD_PROMPTS = (
 
 REFERENCE_FOLDER = "16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf"
 PICTURE_MIMES = {"image/png", "image/jpeg", "image/webp"}
+CURATED_SCENE_IDS = ["1QLwqj7AxahNKcip1x_EpqshMy2asQDjm","1nRXE-xaj2teUquKVoXvu0VBtQqBkGakT","1SO40bLjA8zRGH-TjKkey7zujr2zK4GSi","1_3xoa8ms6o8TkiDiHZB0j8vBGyCSEdD3","1EqO5f6cHUiJnbAlQH345nOBW1SvRPhEp","1P5dvvsJAQ7uwqtLXLT-obbVQ0LbySyHA"]
+CURATED_THUMBNAIL_IDS = ["1A6j9eak5petgA8SDhfZOyWDOH7QkeAnG","1X1PvvZjhDEbBMKyjImDIwosVltjZkjH6","1JZu8E0BnQsbeWtfGXsAI_Vh9_6cXEnYZ"]
+CURATED_PDF_ID = "10VwXruTIU73aYj3HdFFTADXd3u_6Vs2u"
 MAX_REFERENCES = 6
 MAX_ORIGINAL_BYTES = 12_000_000
 SHOT_W, SHOT_H = 720, 1280
@@ -120,7 +123,18 @@ def load_references(service=None):
         from drive_handoff import drive_client
         service = drive_client()
     parent=folder_id()
-    rows=select_reference_rows(list_images(service,parent))
+    all_rows=list_images(service,parent)
+    by_id={row["id"]:row for row in all_rows}
+    curated=(parent==REFERENCE_FOLDER)
+    if curated:
+        required=CURATED_SCENE_IDS+CURATED_THUMBNAIL_IDS+[CURATED_PDF_ID]
+        if any(i not in by_id for i in required):
+            raise ReferencesNotReady("Completed curated reference folder is missing a required image or PDF")
+        rows=[by_id[i] for i in CURATED_SCENE_IDS]
+        if any(row.get("mimeType") not in PICTURE_MIMES for row in rows):
+            raise ReferencesNotReady("Scene reference MIME type mismatch")
+    else:
+        rows=select_reference_rows(all_rows)
     pictures=[]
     for entry in rows:
         raw=service.files().get_media(fileId=entry["id"]).execute()
@@ -131,15 +145,30 @@ def load_references(service=None):
     manifest={"reference_folder_id":parent,
               "images":[{"id":x["id"],"name":x["name"],"source_sha256":x["source_sha256"],
                          "width":x["width"],"height":x["height"],"url":x["url"]} for x in pictures]}
+    thumbnails=[]
+    documents=[]
+    if curated:
+        for id_ in CURATED_THUMBNAIL_IDS:
+            entry=by_id[id_]
+            raw=service.files().get_media(fileId=id_).execute()
+            thumbnails.append({**compact_image(raw,entry["mimeType"]),"id":id_,
+                "source_sha256":hashlib.sha256(raw).hexdigest()})
+        pdf=service.files().get_media(fileId=CURATED_PDF_ID).execute()
+        if not pdf.startswith(b"%PDF-") or len(pdf)>5_000_000:
+            raise ReferencesNotReady("PDF reference is invalid or exceeds inline upload limit")
+        documents=[{"mime_type":"application/pdf","data":pdf}]
+        manifest["thumbnail_references"]=[{"id":x["id"],"source_sha256":x["source_sha256"]} for x in thumbnails]
+        manifest["prompt_pdf"]={"id":CURATED_PDF_ID,"source_sha256":hashlib.sha256(pdf).hexdigest()}
     manifest["reference_lock_sha256"]=sha(manifest)
-    return {"images":pictures,"manifest":manifest}
+    return {"images":pictures,"thumbnails":thumbnails,"documents":documents,"manifest":manifest}
 
 def sha(value):
     return hashlib.sha256(json.dumps(value,ensure_ascii=False,
         sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
-def model_images(bundle, limit=4):
-    return [{"mime_type":row["mime_type"],"data":row["data"]} for row in bundle["images"][:limit]]
+def model_images(bundle, limit=6):
+    return ([{"mime_type":row["mime_type"],"data":row["data"]} for row in bundle["images"][:limit]]
+            + bundle.get("documents",[]))
 
 def build_visual_lock(bundle, output):
     """Send real reference images to Gemini vision and freeze style + character bible."""
