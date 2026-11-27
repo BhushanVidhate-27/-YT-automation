@@ -70,6 +70,8 @@ jobs:
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Validate strict PDF topic whitelist
+        run: python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
       - name: Validate runtime and V2 code
         run: |
           python -m py_compile shorts_doodle*.py
