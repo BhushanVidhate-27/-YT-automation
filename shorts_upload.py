@@ -120,6 +120,16 @@ def upload(service,manifest_id,manifest,out,*,require_catalog=False):
         sources=brief["source_urls"]
         if any(manifest["titles"][lang]!=scripts[lang]["title"]+" #Shorts" for lang in LANGS):
             raise ValueError("Manifest titles differ from the locked episode")
+    if os.getenv("PDF_TOPIC_MODE","false")=="true" and (not brief or brief.get("genre")!="pdf-ancient-history"):
+        raise ValueError("Strict PDF production refuses legacy non-PDF upload")
+    if os.getenv("IMAGE_FIRST_MODE","false")=="true":
+        from reference_video import verify_scene_assets
+        for name in REQUIRED:
+            if name in ("style_lock.json","reference_manifest.json","scene_prompts.json","scene_image_manifest.json","character_anchor.png","short_report.json") or name.startswith("scene_"):
+                fetch(name)
+        result=verify_scene_assets(out)
+        if result["style_lock_sha256"]!=brief["style_lock"]["style_lock_sha256"]:
+            raise ValueError("Published artwork must match the reserved character lock")
     # Confirm both movies and thumbnails exist before any public upload.
     from shorts_production import verify_final
     from PIL import Image
