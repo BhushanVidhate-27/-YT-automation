@@ -1,0 +1,39 @@
+name: Cartoon fiction — offline CI
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cartoon_fiction.py'
+      - 'shorts_stages.py'
+      - 'shorts_doodle_production.py'
+      - 'shorts_doodle_v2.py'
+      - 'tests/test_cartoon_fiction.py'
+      - '.github/workflows/cartoon-editorial-ci.yml'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cartoon_fiction.py'
+      - 'shorts_stages.py'
+      - 'shorts_doodle_production.py'
+      - 'shorts_doodle_v2.py'
+      - 'tests/test_cartoon_fiction.py'
+permissions:
+  contents: read
+  packages: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test V1 and V2 original comedy scripts without upload
+        run: |
+          python -m py_compile cartoon_fiction.py shorts_stages.py shorts_doodle_production.py shorts_doodle_v2.py
+          python -m unittest tests.test_cartoon_fiction -v
+          python -m unittest discover -s tests -p 'test_doodle_v2.py' -v
