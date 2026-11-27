@@ -43,7 +43,8 @@ def deliver(service,folder,out,run_id,data,*,brief=None):
 def upload_public(yt,path,title,lang,marker,*,source_urls=()):
     from googleapiclient.http import MediaFileUpload
     from googleapiclient.errors import HttpError
-    description=("Original animated cartoon comedy, fictional story with AI-assisted 2D acting and narration. #Shorts"\n                 if not source_urls else "Original educational Short with AI-assisted illustrations and narration. #Shorts")
+    description=("Original animated cartoon comedy, fictional story with AI-assisted 2D acting and narration. #Shorts"
+                 if not source_urls else "Original educational Short with AI-assisted illustrations and narration. #Shorts")
     if source_urls:
         description += ("\n\nSources\n" if lang=="en" else "\n\nस्रोत\n") + "\n".join(source_urls)
     request=yt.videos().insert(part="snippet,status",
