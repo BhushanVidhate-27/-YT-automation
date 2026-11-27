@@ -71,7 +71,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate strict PDF topic whitelist
-        run: python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+        run: |
+          python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+          python -m unittest discover -s tests -p 'test_reference_video.py' -v
       - name: Validate runtime and V2 code
         run: |
           python -m py_compile shorts_doodle*.py
@@ -129,4 +131,6 @@ jobs:
             short_output/thumbnail_*.jpg
             short_output/visual_review_*.jpg
             short_output/*.srt
+            short_output/scene_*.jpg
+            short_output/character_anchor.png
           retention-days: 14
