@@ -258,7 +258,7 @@ def smoke():
 def image_first_main():
     """Same tutorial's still-image method, preserving V2's Drive/upload contract."""
     import shorts_stages as stages
-    from reference_video import render_still_assets,verify_scene_assets,ken_burns
+    from reference_video import render_still_assets,verify_scene_assets,ken_burns,image_provider
     from PIL import Image, ImageOps
     brief,scripts=stages.checked_plan()
     timelines=stages.timeline()
@@ -282,7 +282,7 @@ def image_first_main():
     storyboard=json.loads((OUT/"scene_prompts.json").read_text(encoding="utf-8"))
     b.save("doodle_plan.json",{
         "scenes":storyboard["shots"],
-        "models":["gemini-2.5-flash-image"]*len(english),
+        "models":[image_provider()]*len(english),
         "source":"reference-image-first",
         "style_lock_sha256":verified["style_lock_sha256"],
     })
@@ -292,7 +292,7 @@ def image_first_main():
     review(OUT,timelines)
     report=stages.read("short_report.json")
     report.update(motion="reference-locked illustration stills with edited camera pan and zoom",
-                  director_models=["gemini-2.5-flash-image"]*len(english),
+                  director_models=[image_provider()]*len(english),
                   scene_assets_verified=True,
                   visual_style_lock_sha256=verified["style_lock_sha256"],
                   human_visual_review_required=True)
