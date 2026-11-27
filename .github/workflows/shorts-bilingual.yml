@@ -78,6 +78,8 @@ jobs:
       GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
     steps:
       - uses: actions/checkout@v4
+      - name: Validate strict PDF topic whitelist
+        run: python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
       - name: Validate code before expensive generation
         run: |
           python -m py_compile shorts_*.py kaggle_motion.py kaggle_motion_worker.py
