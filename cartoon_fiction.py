@@ -10,37 +10,61 @@ import re
 from shorts_doodle_v2 import decode_object
 
 def ask(prompt):
-    """Original fiction must survive malformed Claude responses and rate limits."""
+    """Try WusRouter, then a different provider: Google Gemini Developer API."""
     import requests, time
     from urllib.parse import urlparse
-    base=os.getenv("MODEL_BASE_URL","https://wusrouter.com/v1").rstrip("/")
-    token=os.getenv("MODEL_API_KEY","")
-    if urlparse(base).scheme!="https" or not token:
-        raise RuntimeError("Missing HTTPS model endpoint or API token")
-    primary=os.getenv("MODEL_NAME","jailbreak/claude-sonnet-4-6")
-    backup=os.getenv("MODEL_FALLBACK_NAME","mercury-2.5")
-    models=[primary,primary]+([backup] if backup and backup!=primary else [])
-    for attempt,model in enumerate(models,1):
-        try:
-            reply=requests.post(base+"/chat/completions",
-                headers={"Authorization":"Bearer "+token},
-                json={"model":model,"messages":[{"role":"user","content":prompt+" Return one COMPLETE JSON object and no commentary."}],
-                      "temperature":0.5,"max_tokens":4500},
-                timeout=(10,110))
-            reply.raise_for_status()
-            choice=reply.json()["choices"][0]
-            if choice.get("finish_reason")=="length":
-                raise ValueError("Truncated response")
-            raw=choice["message"].get("content")
-            if isinstance(raw,list):
-                raw="".join(part.get("text","") for part in raw if isinstance(part,dict))
-            obj=decode_object(raw)
-            print("Cartoon story model accepted:",model,flush=True)
-            return obj
-        except (requests.RequestException,ValueError,KeyError,TypeError,IndexError) as exc:
-            print("Cartoon story model retry:",model,type(exc).__name__,flush=True)
-            if attempt<len(models):time.sleep(min(10,attempt*3))
-    raise RuntimeError("Cartoon generation models unavailable; publishing stopped")
+    from gemini_fallback import generate_json, gemini_configured
+
+    base = os.getenv("MODEL_BASE_URL", "https://wusrouter.com/v1").rstrip("/")
+    token = os.getenv("MODEL_API_KEY", "").strip()
+    last_error = "WusRouter not configured"
+    if token and urlparse(base).scheme == "https":
+        primary = os.getenv("MODEL_NAME", "jailbreak/claude-sonnet-4-6")
+        backup = os.getenv("MODEL_FALLBACK_NAME", "mercury-2.5")
+        models = [primary, primary] + ([backup] if backup and backup != primary else [])
+        for attempt, model in enumerate(models, 1):
+            try:
+                reply = requests.post(
+                    base + "/chat/completions",
+                    headers={"Authorization": "Bearer " + token},
+                    json={
+                        "model": model,
+                        "messages": [{"role": "user", "content": prompt + " Return one COMPLETE JSON object and no commentary."}],
+                        "temperature": 0.5,
+                        "max_tokens": 4500,
+                    },
+                    timeout=(10, 110),
+                )
+                reply.raise_for_status()
+                choice = reply.json()["choices"][0]
+                if choice.get("finish_reason") == "length":
+                    raise ValueError("Truncated WusRouter response")
+                raw = choice["message"].get("content")
+                if isinstance(raw, list):
+                    raw = "".join(part.get("text", "") for part in raw if isinstance(part, dict))
+                obj = decode_object(raw)
+                print("Cartoon story model accepted:", model, flush=True)
+                return obj
+            except (requests.RequestException, ValueError, KeyError, TypeError, IndexError) as exc:
+                code = getattr(getattr(exc, "response", None), "status_code", None)
+                last_error = f"WusRouter {type(exc).__name__}" + (f" HTTP {code}" if code else "")
+                print("Cartoon story model retry:", model, last_error, flush=True)
+                # Account-level quota/auth failures will not improve by spamming another model.
+                if code in (401, 402, 403, 429):
+                    break
+                if attempt < len(models):
+                    time.sleep(min(6, attempt * 2))
+    if gemini_configured():
+        print("Switching cartoon story generation to independent Google Gemini backup", flush=True)
+        return generate_json(
+            "Create an original fictional, funny, bilingual English/Hindi 2D cartoon. "
+            "Follow the requested 8-beat JSON schema exactly. Avoid invented factual claims.",
+            prompt,
+            max_output_tokens=8192,
+        )
+    raise RuntimeError(
+        last_error + "; independent Google backup needs GEMINI_API_KEY in GitHub Actions Secrets"
+    )
 
 from shorts_stages import normalized
 import shorts_bilingual as bilingual
