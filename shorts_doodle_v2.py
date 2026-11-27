@@ -3,6 +3,7 @@ import json, math, os, subprocess, re
 from functools import lru_cache
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+from gemini_fallback import ProviderUnavailable
 import shorts_bilingual as b
 import shorts_doodle_rig as rig
 OUT=b.OUT
@@ -159,7 +160,7 @@ def direct(en,hi,bible,previous):
             director_model=getattr(ask,"last_model",MODEL)
             print("Director success:",director_model,"attempt",attempt+1,flush=True)
             return scene,director_model
-        except __import__("gemini_fallback").ProviderUnavailable:
+        except ProviderUnavailable:
             raise  # Stop immediately: Gemini key/quota cannot be fixed by redrawing
         except (RuntimeError,ValueError,KeyError,TypeError,IndexError) as e:
             feedback="\nPrevious attempt rejected: "+str(e)[:150]+". Return a corrected complete object."
