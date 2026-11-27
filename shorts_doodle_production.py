@@ -2,7 +2,7 @@
 import hashlib,json,os,re
 from pathlib import Path
 import shorts_bilingual as b
-import shorts_doodle_discovery as discovery
+import cartoon_fiction as discovery
 from shorts_stages import history, normalized
 OUT=b.OUT
 LANGS=("hi","en")
@@ -47,7 +47,7 @@ def init():
     b.save("short_brief.json",brief);b.save("source_evidence.json",evidence)
     for lang,script in scripts.items():b.save("script_"+lang+".json",script)
     with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("ready="+str(bool(ready)).lower()+"\n")
-    print("V2 reserved topic:",brief["topic"],"source:",brief["source_urls"][0],flush=True)
+    print("V2 reserved ORIGINAL cartoon:",brief["topic"],"fiction:",brief["genre"],flush=True)
 def verify(out):
     from shorts_production import verify_final
     report=json.loads((out/"short_report.json").read_text())
