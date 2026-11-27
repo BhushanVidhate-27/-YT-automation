@@ -36,7 +36,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_doodle*.py' -v
           python shorts_doodle_v2.py --smoke
   produce:
-    if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || (vars.REFERENCE_ASSETS_READY != 'false' && vars.ENABLE_PAID_IMAGE_API == 'true'))
+    if: github.event_name != 'pull_request' && (github.event_name != 'schedule' || (vars.REFERENCE_ASSETS_READY != 'false'))
     runs-on: ubuntu-latest
     timeout-minutes: 330
     container:
@@ -49,6 +49,10 @@ jobs:
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       IMAGE_FIRST_MODE: 'true'
+      PDF_TOPIC_MODE: 'true'
+      REFERENCE_IMAGE_PROVIDER: cloudflare
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       REFERENCE_DRIVE_FOLDER_ID: '16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf'
       REFERENCE_ASSETS_READY: ${{ vars.REFERENCE_ASSETS_READY || 'true' }}
       ENABLE_PAID_IMAGE_API: ${{ vars.ENABLE_PAID_IMAGE_API || 'false' }}
@@ -102,7 +106,7 @@ jobs:
         if: steps.state.outputs.ready != 'true'
         timeout-minutes: 15
         run: python -u shorts_stages.py voice-en
-      - name: Comedy direction, articulated 2D cartoon acting, captions and visual checks
+      - name: Reference-conditioned illustrations, camera keyframes and captions
         if: steps.state.outputs.ready != 'true'
         timeout-minutes: 150
         run: python -u shorts_doodle_v2.py
