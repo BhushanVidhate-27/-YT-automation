@@ -4,6 +4,7 @@ Uses Google AI Studio GEMINI_API_KEY, not the YouTube/Drive OAuth client.
 Pure stdlib REST; avoids changing the production Python environment.
 """
 import json
+import base64
 import os
 import re
 import urllib.error
@@ -36,7 +37,7 @@ def gemini_configured():
     return bool(os.getenv("GEMINI_API_KEY", "").strip())
 
 
-def generate_json(system, prompt, max_output_tokens=8192, *, transport=None):
+def generate_json(system, prompt, max_output_tokens=8192, *, reference_images=(), transport=None):
     """Make one actual Gemini Developer API request and return validated JSON.
 
     The caller still validates required cartoon fields; no fallback silently
@@ -53,9 +54,21 @@ def generate_json(system, prompt, max_output_tokens=8192, *, transport=None):
         raise ValueError("Invalid GEMINI_MODEL setting")
     if not 256 <= max_output_tokens <= 32768:
         raise ValueError("Invalid Gemini output token limit")
+    parts = [{"text": str(prompt)}]
+    for asset in reference_images:
+        if isinstance(asset, dict):
+            mime, raw = asset["mime_type"], asset["data"]
+        else:
+            mime, raw = asset
+        if mime not in ("image/png", "image/jpeg", "image/webp"):
+            raise ValueError("Unsupported model reference image MIME type")
+        if not isinstance(raw, bytes) or len(raw) > 5_000_000:
+            raise ValueError("Reference image must contain at most 5 MB of bytes")
+        parts.append({"inlineData": {"mimeType": mime,
+                                      "data": base64.b64encode(raw).decode("ascii")}})
     payload = {
         "systemInstruction": {"parts": [{"text": str(system) + " Respond with one complete JSON object only."}]},
-        "contents": [{"role": "user", "parts": [{"text": str(prompt)}]}],
+        "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {
             "temperature": 0.6,
             "maxOutputTokens": max_output_tokens,
