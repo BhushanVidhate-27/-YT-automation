@@ -17,11 +17,11 @@ class GeminiBackupTests(unittest.TestCase):
                 "parts": [{"text": '{"beats":[{"en":"funny","hi":"मज़ाक"}]}'}]}}]}
             return io.BytesIO(json.dumps(data).encode())
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-never-publish",
-                                      "GEMINI_MODEL": "gemini-2.5-flash"}):
+                                      "GEMINI_MODEL": "gemini-3.5-flash-lite"}):
             result = gf.generate_json("Be funny", "Return a story", transport=fake_open)
         self.assertEqual(result["beats"][0]["en"], "funny")
         request, timeout = captured[0]
-        self.assertTrue(request.full_url.endswith("/models/gemini-2.5-flash:generateContent"))
+        self.assertTrue(request.full_url.endswith("/models/gemini-3.5-flash-lite:generateContent"))
         self.assertEqual(request.get_header("X-goog-api-key"), "test-only-never-publish")
         sent = json.loads(request.data)
         self.assertEqual(sent["generationConfig"]["responseMimeType"], "application/json")
@@ -64,12 +64,12 @@ class GeminiBackupTests(unittest.TestCase):
         with patch.dict(os.environ, {"MODEL_API_KEY": "fake-wusrouter",
                                       "MODEL_BASE_URL": "https://wusrouter.com/v1",
                                       "GEMINI_API_KEY": "fake-gemini",
-                                      "GEMINI_MODEL": "gemini-2.5-flash"}), \
+                                      "GEMINI_MODEL": "gemini-3.5-flash-lite"}), \
              patch("requests.post", side_effect=http_err) as post, \
              patch("gemini_fallback.generate_json", return_value={"ok": True}):
             result = v2.ask("Return a scene")
         self.assertEqual(result, {"ok": True})
-        self.assertEqual(v2.ask.last_model, "gemini-2.5-flash")
+        self.assertEqual(v2.ask.last_model, "gemini-3.5-flash-lite")
         self.assertEqual(post.call_count, 1)
 
 if __name__ == "__main__":
