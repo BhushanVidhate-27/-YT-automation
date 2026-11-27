@@ -139,6 +139,47 @@ class ImageFirstReferenceTests(unittest.TestCase):
             audit=json.loads((Path(folder)/"scene_qc_attempts.json").read_text())
             self.assertEqual([x["passed"] for x in audit],[False,True])
 
+    def test_resume_keeps_anchor_and_reuses_accepted_scene_bytes(self):
+        refs=bundle()
+        png=picture_bytes()
+        scenes=[{"narration":"The ancient person sits beside a fire."},
+                {"narration":"Then the person carries a burning branch."}]
+        with tempfile.TemporaryDirectory() as folder:
+            out=Path(folder)
+            with patch.object(rv,"generate_json",return_value=DNA):
+                lock=rv.build_visual_lock(refs,out)
+            plan={"style_lock_sha256":lock["style_lock_sha256"],
+                  "reference_lock_sha256":lock["reference_lock_sha256"],
+                  "orientation":"portrait",
+                  "shots":[{"scene_id":i,"image_prompt":"An ancient stick figure beside a fire with thin limbs.",
+                            "narration":row["narration"],"composition":"Wide","emotion":"Curious",
+                            "style_lock_sha256":lock["style_lock_sha256"]} for i,row in enumerate(scenes)]}
+            rv.write_json(out/"scene_prompts.json",plan)
+            (out/"character_anchor.png").write_bytes(png)
+            with patch.object(rv,"assert_image_authorized"), \
+                 patch.object(rv,"load_references",return_value=refs), \
+                 patch.object(rv,"create_image",return_value=png) as generate, \
+                 patch.object(rv,"consistency_review",side_effect=[None,ValueError("Wrong limbs"),ValueError("Wrong limbs"),ValueError("Wrong limbs"),ValueError("Wrong limbs")]):
+                with self.assertRaisesRegex(ValueError,"Scene 1 failed"):
+                    rv.render_still_assets(scenes,out,locked_style=lock)
+            saved=(out/"scene_000.jpg").read_bytes()
+            self.assertFalse((out/"scene_001.jpg").exists())
+            with patch.object(rv,"assert_image_authorized"), \
+                 patch.object(rv,"load_references",return_value=refs), \
+                 patch.object(rv,"storyboard",side_effect=AssertionError("Must reuse storyboard")), \
+                 patch.object(rv,"create_image",return_value=png) as generate, \
+                 patch.object(rv,"consistency_review",return_value=None) as review:
+                files=rv.render_still_assets(scenes,out,locked_style=lock)
+                self.assertEqual(generate.call_count,1)
+                self.assertEqual(review.call_count,1)
+            self.assertEqual(len(files),2)
+            self.assertEqual((out/"scene_000.jpg").read_bytes(),saved)
+            self.assertEqual((out/"character_anchor.png").read_bytes(),png)
+            self.assertEqual(rv.verify_scene_assets(out)["scene_count"],2)
+            (out/"scene_000.jpg").write_bytes(b"tampered")
+            with self.assertRaisesRegex(ValueError,"checksum"):
+                rv.verify_scene_assets(out)
+
     def test_reference_changes_are_detected_before_publication(self):
         refs=bundle()
         with tempfile.TemporaryDirectory() as folder:
