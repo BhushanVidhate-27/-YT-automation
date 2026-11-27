@@ -19,7 +19,7 @@ on:
       - 'shorts_doodle_v2.py'
       - 'tests/test_cartoon_fiction.py'
 permissions:
-  contents: write
+  contents: read
   packages: read
 jobs:
   tests:
@@ -38,22 +38,3 @@ jobs:
           python -m unittest tests.test_cartoon_fiction -v
           python -m unittest discover -s tests -p 'test_doodle_v2.py' -v
 
-      - name: Record offline CI outcome
-        if: always() && github.event_name == 'push'
-        env:
-          CI_STATUS: ${{ job.status }}
-          CI_RUN: ${{ github.run_id }}
-          CI_SHA: ${{ github.sha }}
-        run: |
-          python - <<'PY'
-          import json,os,pathlib
-          p=pathlib.Path(".github/cartoon-last-ci.json")
-          p.write_text(json.dumps({k.lower():os.getenv(k,"") for k in ("CI_STATUS","CI_RUN","CI_SHA")},indent=2)+"\n")
-          PY
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .github/cartoon-last-ci.json
-          if git diff --cached --quiet; then exit 0; fi
-          git commit -m "chore: record cartoon offline test result [skip ci]"
-          git push origin HEAD:main
