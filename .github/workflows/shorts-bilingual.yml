@@ -12,6 +12,9 @@ on:
       resume_run_id:
         description: 'Optional original run ID with a saved Drive plan'
         type: string
+      recovery_run_id:
+        description: 'Optional prior workflow run containing verified recovery artwork and narration'
+        type: string
   pull_request:
     branches: [main]
   push:
@@ -20,6 +23,7 @@ on:
 permissions:
   contents: read
   packages: read
+  actions: read
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('bilingual-shorts-ci-{0}', github.event.pull_request.number) || 'bilingual-shorts' }}
   cancel-in-progress: false
@@ -124,10 +128,28 @@ jobs:
           from pathlib import Path
           value=Path("ops/shorts-production-trigger.txt").read_text().strip()
           if value.startswith("resume:"):
-              run=value.removeprefix("resume:").strip()
-              if not re.fullmatch(r"[0-9]+",run):raise ValueError("Invalid recovery run")
-              with open(os.environ["GITHUB_ENV"],"a") as f:f.write("SHORTS_RESUME_RUN_ID="+run+"\n")
+              parts=value.split(":")
+              if len(parts) not in (2,3) or any(not re.fullmatch(r"[0-9]+",x) for x in parts[1:]):raise ValueError("Invalid recovery run")
+              with open(os.environ["GITHUB_ENV"],"a") as f:
+                  f.write("SHORTS_RESUME_RUN_ID="+parts[1]+"\n")
+                  if len(parts)==3:f.write("SHORTS_RECOVERY_RUN_ID="+parts[2]+"\n")
           PY
+      - name: Restore scoped prior production artifact
+        if: github.event_name == 'push' && env.SHORTS_RECOVERY_RUN_ID != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: bilingual-shorts-recovery
+          path: short_output
+          run-id: ${{ env.SHORTS_RECOVERY_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Restore explicit prior production artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.resume_run_id != '' && inputs.recovery_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: bilingual-shorts-recovery
+          path: short_output
+          run-id: ${{ inputs.recovery_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Inspect Drive plan and public upload checkpoint
         id: state
         timeout-minutes: 5
