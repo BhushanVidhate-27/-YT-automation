@@ -46,10 +46,25 @@ class ImageFirstReferenceTests(unittest.TestCase):
             with self.assertRaisesRegex(rv.ReferencesNotReady,"still being uploaded"):
                 rv.require_ready()
     def test_cannot_spend_on_images_without_explicit_approval(self):
+        # This tests the Gemini billing gate, not the configured production provider.
         with patch.dict(os.environ,{"ENABLE_PAID_IMAGE_API":"false",
-                                   "GEMINI_API_KEY":"dummy"}):
+                                   "REFERENCE_IMAGE_PROVIDER":"gemini",
+                                   "GEMINI_API_KEY":"dummy"}), \
+             patch("urllib.request.urlopen") as network:
             with self.assertRaises(rv.ImageGenerationNotConfigured):
                 rv.create_image("Make a picture",[])
+            network.assert_not_called()
+
+    def test_cloudflare_requires_real_references_without_paid_gemini(self):
+        with patch.dict(os.environ,{"REFERENCE_IMAGE_PROVIDER":"cloudflare",
+                                   "ENABLE_PAID_IMAGE_API":"false",
+                                   "CLOUDFLARE_ACCOUNT_ID":"test-account",
+                                   "CLOUDFLARE_API_TOKEN":"test-token",
+                                   "GEMINI_API_KEY":"dummy"}), \
+             patch("requests.post") as network:
+            with self.assertRaisesRegex(ValueError,"Real reference images required"):
+                rv.create_image("Make a picture",[])
+            network.assert_not_called()
     def test_drive_image_selection_stable_and_not_folder_screenshots_by_link_only(self):
         rows=[{"id":str(i),"name":f"{i}.png","mimeType":"image/png","size":"1234"} for i in range(5)]
         rows.append({"id":"bad","name":"script.pdf","mimeType":"application/pdf","size":"100"})
