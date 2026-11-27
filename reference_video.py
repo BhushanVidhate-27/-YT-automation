@@ -1,0 +1,366 @@
+"""Image-first cartoon video: Drive reference bytes -> visual DNA -> locked scenes.
+
+The tutorial requires real scene illustrations, one immutable character style
+across all scenes, and camera movement applied to stills. This is not an
+alternative vector-doodle renderer. The Google Flow web UI is NOT an
+unattended/free API. Automatic image generation uses Gemini image API only
+after the owner explicitly authorizes image-API billing.
+"""
+import base64
+import hashlib
+import io
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import urllib.error
+import urllib.request
+from PIL import Image, ImageOps, ImageStat
+from gemini_fallback import generate_json
+
+REFERENCE_FOLDER = "16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf"
+PICTURE_MIMES = {"image/png", "image/jpeg", "image/webp"}
+MAX_REFERENCES = 6
+MAX_ORIGINAL_BYTES = 12_000_000
+SHOT_W, SHOT_H = 720, 1280
+
+class ReferencesNotReady(RuntimeError):
+    pass
+
+class ImageGenerationNotConfigured(RuntimeError):
+    pass
+
+def image_first_enabled():
+    return os.getenv("IMAGE_FIRST_MODE", "false").strip().lower() == "true"
+
+def require_ready():
+    if os.getenv("REFERENCE_ASSETS_READY", "false").strip().lower() != "true":
+        raise ReferencesNotReady(
+            "Reference images are still being uploaded. Set GitHub variable "
+            "REFERENCE_ASSETS_READY=true only AFTER the curated Google Drive "
+            "reference folder is complete; image-first publication is paused."
+        )
+
+def folder_id():
+    value = os.getenv("REFERENCE_DRIVE_FOLDER_ID", REFERENCE_FOLDER).strip()
+    if not re.fullmatch(r"[-\w]{15,120}", value):
+        raise ValueError("Invalid reference Drive folder ID")
+    return value
+
+def select_reference_rows(rows, max_count=MAX_REFERENCES):
+    """Deterministic set, optional owner-curated ID order, no arbitrary sharing."""
+    images = [v for v in rows if v.get("mimeType") in PICTURE_MIMES
+              and int(v.get("size") or 0) <= MAX_ORIGINAL_BYTES]
+    by_id = {r["id"]: r for r in images}
+    selected_ids = [x.strip() for x in os.getenv("REFERENCE_IMAGE_IDS", "").split(",") if x.strip()]
+    if selected_ids:
+        if len(set(selected_ids)) != len(selected_ids):
+            raise ReferencesNotReady("Duplicate reference image ID")
+        missing = sorted(set(selected_ids)-set(by_id))
+        if missing: raise ReferencesNotReady("Selected image IDs are not yet uploaded: "+", ".join(missing[:5]))
+        selected = [by_id[i] for i in selected_ids]
+    else:
+        selected = sorted(images, key=lambda x:(x.get("name","").lower(),x["id"]))
+    if len(selected) < 3:
+        raise ReferencesNotReady("At least three actual visual style reference images are required")
+    return selected[:max_count]
+
+def list_images(service, parent):
+    q = "'" + parent.replace("'", "\\'") + "' in parents and trashed = false"
+    token = None
+    rows = []
+    while True:
+        response = service.files().list(
+            q=q, fields="nextPageToken,files(id,name,mimeType,size,md5Checksum)",
+            pageSize=100, pageToken=token
+        ).execute()
+        rows.extend(response.get("files", []))
+        token = response.get("nextPageToken")
+        if not token: return rows
+
+def compact_image(raw, mime="image/png", max_edge=960):
+    if not isinstance(raw, bytes) or len(raw)>MAX_ORIGINAL_BYTES:
+        raise ValueError("Reference image exceeds safe byte limit")
+    with Image.open(io.BytesIO(raw)) as im:
+        if im.format not in ("PNG","JPEG","WEBP"):
+            raise ValueError("Drive image is not a supported raster format")
+        im = ImageOps.exif_transpose(im).convert("RGB")
+        if im.width<128 or im.height<128:
+            raise ValueError("Reference image resolution too small")
+        im.thumbnail((max_edge,max_edge),Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=83, optimize=True)
+        return {"mime_type":"image/jpeg","data":buf.getvalue(),
+                "width":im.width,"height":im.height}
+
+def load_references(service=None):
+    """Fetch PRIVATE Drive bytes using existing OAuth; never assume URL is readable by a model."""
+    require_ready()
+    if service is None:
+        from drive_handoff import drive_client
+        service = drive_client()
+    parent=folder_id()
+    rows=select_reference_rows(list_images(service,parent))
+    pictures=[]
+    for entry in rows:
+        raw=service.files().get_media(fileId=entry["id"]).execute()
+        compressed=compact_image(raw,entry["mimeType"])
+        pictures.append({**compressed,"id":entry["id"],"name":entry["name"],
+                         "source_sha256":hashlib.sha256(raw).hexdigest(),
+                         "url":"https://drive.google.com/file/d/"+entry["id"]+"/view"})
+    manifest={"reference_folder_id":parent,
+              "images":[{"id":x["id"],"name":x["name"],"source_sha256":x["source_sha256"],
+                         "width":x["width"],"height":x["height"],"url":x["url"]} for x in pictures]}
+    manifest["reference_lock_sha256"]=sha(manifest)
+    return {"images":pictures,"manifest":manifest}
+
+def sha(value):
+    return hashlib.sha256(json.dumps(value,ensure_ascii=False,
+        sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+def model_images(bundle, limit=4):
+    return [{"mime_type":row["mime_type"],"data":row["data"]} for row in bundle["images"][:limit]]
+
+def build_visual_lock(bundle, output):
+    """Send real reference images to Gemini vision and freeze style + character bible."""
+    output=Path(output);output.mkdir(parents=True,exist_ok=True)
+    manifest=bundle["manifest"]
+    instructions=(
+        "Analyze the supplied REFERENCE IMAGES as visual style exemplars, never copy "
+        "their exact compositions or existing fictional characters. Return JSON keys "
+        "line_style, palette, background_rules, framing, character_bible, expression_rules, "
+        "lighting, texture_rules, negative_prompt. Each value must be a detailed string "
+        "(at least 35 characters, maximum 1500). Character bible MUST define one fixed "
+        "ORIGINAL stick-figure/cartoon protagonist with face, hair, silhouette, outfit, "
+        "limb lengths, distinguishing marks and identical proportions across all scenes. "
+        "Capture the hand-drawn 2D reference aesthetic, palette, facial expressions, "
+        "shot composition and background textures. Exclude watermarks, reference captions "
+        "and protected character identities."
+    )
+    dna=generate_json(instructions,"Return the locked visual DNA based on these image bytes.",
+                      max_output_tokens=8192,reference_images=model_images(bundle))
+    keys=("line_style","palette","background_rules","framing",
+          "character_bible","expression_rules","lighting","texture_rules","negative_prompt")
+    if any(not isinstance(dna.get(k),str) or not 35<=len(dna[k])<=1500 for k in keys):
+        raise ValueError("Incomplete visual-DNA character consistency lock")
+    lock={"version":1,"reference_lock_sha256":manifest["reference_lock_sha256"],"dna":{k:dna[k] for k in keys}}
+    lock["style_lock_sha256"]=sha(lock)
+    write_json(output/"reference_manifest.json",manifest)
+    write_json(output/"style_lock.json",lock)
+    return lock
+
+def write_json(path, obj):
+    p=Path(path);p.parent.mkdir(parents=True,exist_ok=True)
+    p.write_text(json.dumps(obj,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+
+def storyboard(scenes, lock, bundle, output, *, orientation="portrait"):
+    """Expand the spoken narration into strictly visual beats with identical DNA."""
+    if orientation not in ("portrait","landscape"):raise ValueError("Invalid orientation")
+    scene_items=[]
+    if not scenes:raise ValueError("No narration scenes")
+    for i in range(0,len(scenes),5):
+        batch=scenes[i:i+5]
+        numbered=[{"scene_id":j+i,"narration":row.get("narration",""),
+                   "story_action":row.get("action",""),
+                   "prior_visual":row.get("image_prompt",row.get("headline",""))}
+                  for j,row in enumerate(batch)]
+        instruction=(
+           "You are an image storyboard director. Given ACTUAL style reference image bytes "
+           "and a fixed visual-DNA lock, return JSON with {shots:[...]} EXACTLY one item per "
+           "provided numbered scene, in the same order. Fields: scene_id (integer), "
+           "image_prompt (100-550 characters), composition (25-140 characters), "
+           "emotion (8-65 characters). Narration and visual must match EXACTLY. The "
+           "same ORIGINAL cartoon character, face, hair, outfit, line thickness, color "
+           "palette and textured background appear consistently. Use physical action and "
+           "visual jokes, not a textbook slideshow. Every still must be composable as a "
+           "natural pan and slow zoom. Do not add lettering, captions, speech bubbles or "
+           "logos. Do not copy a supplied image's exact character or scene."
+        )
+        response=generate_json(instruction,
+           "Orientation: "+orientation+". Apply this IMMUTABLE consistency lock in full: "+
+           json.dumps(lock["dna"],ensure_ascii=False)+
+           "\nCreate detailed scene prompts: "+json.dumps(numbered,ensure_ascii=False),
+           max_output_tokens=8192,reference_images=model_images(bundle))
+        produced=response.get("shots")
+        if not isinstance(produced,list) or len(produced)!=len(batch):
+            raise ValueError("Storyboard scene count mismatch")
+        for j,item in enumerate(produced):
+            n=i+j
+            if item.get("scene_id")!=n or not isinstance(item.get("image_prompt"),str) or \
+               not 100<=len(item["image_prompt"])<=800:
+                raise ValueError("Incomplete or misordered scene image prompt at "+str(n))
+            scene_items.append({"scene_id":n,"narration":batch[j].get("narration",""),
+              "image_prompt":item["image_prompt"],"composition":item.get("composition",""),
+              "emotion":item.get("emotion",""),"style_lock_sha256":lock["style_lock_sha256"]})
+    out={"version":1,"style_lock_sha256":lock["style_lock_sha256"],
+         "reference_lock_sha256":lock["reference_lock_sha256"],
+         "orientation":orientation,"shots":scene_items}
+    write_json(Path(output)/"scene_prompts.json",out)
+    return out
+
+def assert_image_authorized():
+    """Interactive Google Flow's free UI is not a public bulk API."""
+    if os.getenv("ENABLE_PAID_IMAGE_API","false").lower() != "true":
+        raise ImageGenerationNotConfigured(
+          "Full image-first generation requires an authorized reference-conditioned image API. "
+          "Gemini image API billing has not been approved; set ENABLE_PAID_IMAGE_API=true "
+          "only after you accept the provider's charges. Do not silently use vector art."
+        )
+    if not os.getenv("GEMINI_API_KEY",""):
+        raise ImageGenerationNotConfigured("Add GEMINI_API_KEY to GitHub Actions Secrets")
+
+def create_image(prompt, reference_bytes, *, orientation="portrait", transport=None):
+    """Generate PNG with actual reference images; no text-only link substitutions."""
+    assert_image_authorized()
+    model=os.getenv("GEMINI_IMAGE_MODEL","gemini-2.5-flash-image")
+    if not re.fullmatch(r"gemini-[\w.-]{5,80}",model):
+        raise ValueError("Invalid image generation model")
+    parts=[{"text":prompt}]
+    for mime,raw in reference_bytes[:4]:
+        if mime not in PICTURE_MIMES or not isinstance(raw,bytes) or len(raw)>5_000_000:
+            raise ValueError("Bad reference image bytes")
+        parts.append({"inlineData":{"mimeType":mime,"data":base64.b64encode(raw).decode()}})
+    payload={"contents":[{"parts":parts}],
+             "generationConfig":{"responseModalities":["TEXT","IMAGE"],
+                                 "imageConfig":{"aspectRatio":"9:16" if orientation=="portrait" else "16:9"}}}
+    req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/"+
+       model+":generateContent",method="POST",
+       data=json.dumps(payload).encode(),
+       headers={"Content-Type":"application/json","x-goog-api-key":os.environ["GEMINI_API_KEY"]})
+    try:
+        with (transport or urllib.request.urlopen)(req,timeout=180) as response:
+            data=json.load(response)
+    except urllib.error.HTTPError as exc:
+        raise ImageGenerationNotConfigured("Image model returned HTTP "+str(exc.code)+
+              ". Check model access, billing and quotas") from exc
+    for candidate in data.get("candidates",[]):
+        if candidate.get("finishReason") not in ("STOP",None):
+            continue
+        for part in candidate.get("content",{}).get("parts",[]):
+            inline=part.get("inlineData",{})
+            mime=inline.get("mimeType","")
+            if mime.startswith("image/") and inline.get("data"):
+                return base64.b64decode(inline["data"],validate=True)
+    raise ValueError("Image model did not provide an image; no placeholder will be published")
+
+def check_image(raw, *, min_edge=450):
+    with Image.open(io.BytesIO(raw)) as im:
+        if min(im.size)<min_edge:raise ValueError("Scene image resolution too low")
+        stat=ImageStat.Stat(im.convert("RGB"))
+        if max(stat.stddev)<7:raise ValueError("Blank or near-flat scene image")
+        im.verify()
+
+def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
+    """Vision-based QA: reject character drift or unrelated visuals before publishing."""
+    refs=[("image/png",image_bytes),("image/png",anchor_bytes)]
+    verdict=generate_json(
+        "You are a strict independent 2D cartoon continuity and narrative reviewer. "
+        "Image 1 is a new scene and image 2 is the locked main-character character sheet. "
+        "Respond JSON keys: character_consistent (boolean), matches_action (boolean), "
+        "issues (array of short strings). Check character identity, face, outfit, "
+        "proportions and expected action. Reject scene that is unrelated to narration.",
+        "Fixed character: "+lock["dna"]["character_bible"]+
+        ". Required scene: "+shot["image_prompt"],
+        max_output_tokens=1800,reference_images=[
+            {"mime_type":mime,"data":data} for mime,data in refs])
+    if verdict.get("character_consistent") is not True or verdict.get("matches_action") is not True:
+        raise ValueError("Visual consistency QC failed: "+
+                         ", ".join(str(x)[:80] for x in verdict.get("issues",[])[:3]))
+
+def render_still_assets(scenes, out, *, orientation="portrait"):
+    """Only generate after every reference has uploaded AND paid image API is approved."""
+    assert_image_authorized()
+    bundle=load_references()
+    out=Path(out);out.mkdir(parents=True,exist_ok=True)
+    lock=build_visual_lock(bundle,out)
+    plan=storyboard(scenes,lock,bundle,out,orientation=orientation)
+    first_refs=[(row["mime_type"],row["data"]) for row in bundle["images"][:3]]
+    global_style="\n".join(k+": "+v for k,v in lock["dna"].items())
+    anchor_prompt=("Create a single CANONICAL ORIGINAL 2D cartoon CHARACTER SHEET "
+         "with front, side, and 3/4 views of the same character in neutral pose, "
+         "clear facial features, consistent limbs, clothing, hair, and color palette. "
+         "No text. No watermarks. Match these drawing-style references, not their "
+         "existing identities. LOCK:\n"+global_style)
+    anchor=create_image(anchor_prompt,first_refs,orientation=orientation)
+    check_image(anchor)
+    (out/"character_anchor.png").write_bytes(anchor)
+    outputs=[]
+    for shot in plan["shots"]:
+        n=shot["scene_id"]
+        prompt=(
+            "Produce exactly ONE finished original 2D CARTOON SCENE image; NO text, "
+            "NO captions. Same character shown in character-sheet image. Follow the "
+            "unchanging global lock:\n"+global_style+
+            "\nScene "+str(n)+" action: "+shot["image_prompt"]+
+            "\nComposition: "+shot["composition"]+"; emotional expression: "+shot["emotion"]+
+            "\nDO NOT change character face, clothes, hair or palette. "
+            "The first supplied image is the canonical character sheet. "
+            "Other supplied images are style examples, not frames to duplicate."
+        )
+        last_error=None
+        for attempt in range(2):
+            raw=create_image(prompt, [("image/png",anchor)]+first_refs[:2],
+                             orientation=orientation)
+            check_image(raw)
+            try:
+                consistency_review(bundle,lock,shot,raw,anchor)
+                last_error=None
+                break
+            except ValueError as exc:
+                last_error=exc
+                prompt += "\nFix continuity issues: "+str(exc)[:200]
+        if last_error is not None:raise last_error
+        with Image.open(io.BytesIO(raw)) as im:
+            size=(SHOT_W,SHOT_H) if orientation=="portrait" else (1280,720)
+            target=ImageOps.fit(im.convert("RGB"),size,method=Image.Resampling.LANCZOS)
+            path=out/("scene_%03d.jpg"%n)
+            target.save(path,quality=94,optimize=True)
+        outputs.append(str(path))
+    write_json(out/"scene_image_manifest.json",{
+        "style_lock_sha256":lock["style_lock_sha256"],
+        "scenes":[{"scene_id":i,"path":path,"sha256":hashlib.sha256(Path(path).read_bytes()).hexdigest()}
+                  for i,path in enumerate(outputs)]})
+    return outputs
+
+def ken_burns(image,output,seconds,*,orientation="portrait",direction=1,fps=24):
+    """True edited still-image motion, with animated pan and zoom using FFmpeg."""
+    if not 0.75<=seconds<=120:raise ValueError("Invalid voice-matched shot duration")
+    if orientation not in ("portrait","landscape"):raise ValueError("Invalid format")
+    w,h=(SHOT_W,SHOT_H) if orientation=="portrait" else (1280,720)
+    frames=math.ceil(seconds*fps)
+    # Alternating camera drift; avoid a motionless slideshow or generative video glitches.
+    scale=f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,crop={w*2}:{h*2}"
+    zoom=f"zoompan=z='min(1.055+on*0.00085,1.19)':"
+    x="x='(iw-iw/zoom)*0.22+on*0.15':" if direction>0 else "x='(iw-iw/zoom)*0.75-on*0.15':"
+    y="y='(ih-ih/zoom)*0.36':"
+    vf=scale+","+zoom+x+y+f"d={frames}:s={w}x{h}:fps={fps},format=yuv420p"
+    path=Path(output);path.parent.mkdir(parents=True,exist_ok=True)
+    subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y",
+                    "-loop","1","-framerate","1","-i",str(image),
+                    "-vf",vf,"-frames:v",str(frames),
+                    "-r",str(fps),"-c:v","libx264","-preset","veryfast",
+                    "-crf","20","-pix_fmt","yuv420p","-an","-movflags","+faststart",str(path)],
+                    check=True,timeout=max(90,int(seconds*10)))
+    if not path.is_file() or path.stat().st_size<10_000:
+        raise RuntimeError("Still-image motion render incomplete")
+    return str(path)
+
+def verify_scene_assets(out):
+    out=Path(out)
+    lock=json.loads((out/"style_lock.json").read_text())
+    manifest=json.loads((out/"reference_manifest.json").read_text())
+    plan=json.loads((out/"scene_prompts.json").read_text())
+    images=json.loads((out/"scene_image_manifest.json").read_text())
+    if lock["reference_lock_sha256"]!=manifest["reference_lock_sha256"] or \
+       lock["style_lock_sha256"]!=plan["style_lock_sha256"] or \
+       lock["style_lock_sha256"]!=images["style_lock_sha256"]:
+        raise ValueError("Reference or character continuity lock mismatch")
+    if not images["scenes"] or len(images["scenes"])!=len(plan["shots"]):
+        raise ValueError("Missing generated image scenes")
+    for entry in images["scenes"]:
+        path=Path(entry["path"])
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=entry["sha256"]:
+            raise ValueError("Scene artwork image checksum mismatch")
+    return {"scene_count":len(images["scenes"]),"style_lock_sha256":lock["style_lock_sha256"]}
