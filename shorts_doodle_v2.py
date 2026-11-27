@@ -139,7 +139,19 @@ def font(lang,size):
     path=subprocess.check_output(["fc-match","-f","%{file}",family],text=True)
     return ImageFont.truetype(path,size)
 def frame(scene,t,duration,lang):
-    im=Image.new("RGB",(720,1280),"#faf5e8"); d=ImageDraw.Draw(im)
+    im=Image.new("RGB",(720,1280),"#e7f5f4"); d=ImageDraw.Draw(im)
+    # Living hand-drawn cartoon backdrop with warm ground and gently drifting clouds.
+    d.rectangle((0,940,720,1280),fill="#ffe2bd")
+    d.line(((0,941),(720,941)),fill="#a37b80",width=7)
+    for i in range(3):
+        x=(100+i*270+int(t*13))%870-75
+        y=95+(i%2)*65
+        d.ellipse((x-55,y-12,x+57,y+26),fill="#fffdf5")
+        d.ellipse((x-20,y-36,x+33,y+17),fill="#fffdf5")
+    for i in range(10):
+        x=(i*93+int(t*9))%820-50
+        y=1010+(i%2)*88
+        d.line(((x,y),(x+31,y-6)),fill="#d4ab99",width=4)
     # Typography uses a decaying spring entrance, then a readable hold.
     u=clamp(t/.65); spring=1-math.exp(-6*u)*math.cos(10*u)
     title=scene["title_"+lang]
@@ -158,7 +170,10 @@ def frame(scene,t,duration,lang):
         if kind=="ellipse":
             x0,y0=xy[0];x1,y1=xy[1]
             d.arc((x0,y0,x1,y1),0,360*ease,fill=color,width=9)
-            if u>=1: d.ellipse((x0,y0,x1,y1),outline=color,width=9)
+            if u>=.95:
+                d.ellipse((x0,y0,x1,y1),
+                          fill="#ffcf99" if p.get("accent") else "#b8dfeb",
+                          outline=color,width=8)
         else:
             if kind=="polygon": xy.append(xy[0])
             lengths=[math.dist(a,c) for a,c in zip(xy,xy[1:])]
@@ -173,6 +188,12 @@ def frame(scene,t,duration,lang):
             elif len(q)>1: d.line(q,fill=color,width=9,joint="curve")
     if scene.get('character') is not None:
         rig.draw(d,scene['character'],t,duration)
+        if t > duration*.48:
+            pulse=8*math.sin(t*7)
+            d.rounded_rectangle((527,548-pulse,656,624-pulse),
+                                radius=21,fill="#fff0a6",outline="#bd5e68",width=5)
+            d.text((589,586-pulse),"?!",fill="#683b6b",
+                   font=font("en",46),anchor="mm")
     return im
 def render(scene,seconds,path,lang):
     validate(scene);frames=round(seconds*24)
