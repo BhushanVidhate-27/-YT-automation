@@ -20,6 +20,24 @@ import urllib.request
 from PIL import Image, ImageOps, ImageStat
 from gemini_fallback import generate_json
 
+# Tutorial/PDF production requirements, adapted for original funny fiction.
+METHOD_PROMPTS = (
+    "MASTER: Analyze provided script examples, hooks, storytelling, audience psychology, "
+    "retention, pacing, tone, thumbnail composition and style. Generate original curiosity "
+    "titles and stories; do not copy example narration or portray fiction as historical truth. "
+    "SCENE: Analyze character design, background, palette, composition, lighting, textures, "
+    "expressions and proportions. Break the narration into meaningful visual scenes. Include "
+    "the full global consistency specification in every scene prompt. "
+    "VOICE: Natural human delivery with emotion, pauses, emphasis and pacing matching the "
+    "story. Plan voiceover scene context and sample delivery context. "
+    "EDIT: Place narration first; match each still to spoken timing, apply starting and ending "
+    "camera keyframes, zoom in/out, use purposeful transitions, subtle music, sound effects "
+    "and readable synchronized captions. "
+    "PACKAGING: Generate two thumbnail concepts from the actual story and reference thumbnail "
+    "style; use expressions, angle, lighting, color, background and curiosity. Generate a "
+    "natural video-specific search-friendly description and relevant hashtags."
+)
+
 REFERENCE_FOLDER = "16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf"
 PICTURE_MIMES = {"image/png", "image/jpeg", "image/webp"}
 MAX_REFERENCES = 6
@@ -139,7 +157,7 @@ def build_visual_lock(bundle, output):
         "shot composition and background textures. Exclude watermarks, reference captions "
         "and protected character identities."
     )
-    dna=generate_json(instructions,"Return the locked visual DNA based on these image bytes.",
+    dna=generate_json(instructions+"\n"+METHOD_PROMPTS,"Return the locked visual DNA based on these image bytes.",
                       max_output_tokens=8192,reference_images=model_images(bundle))
     keys=("line_style","palette","background_rules","framing",
           "character_bible","expression_rules","lighting","texture_rules","negative_prompt")
@@ -178,7 +196,7 @@ def storyboard(scenes, lock, bundle, output, *, orientation="portrait"):
            "natural pan and slow zoom. Do not add lettering, captions, speech bubbles or "
            "logos. Do not copy a supplied image's exact character or scene."
         )
-        response=generate_json(instruction,
+        response=generate_json(instruction+"\n"+METHOD_PROMPTS,
            "Orientation: "+orientation+". Apply this IMMUTABLE consistency lock in full: "+
            json.dumps(lock["dna"],ensure_ascii=False)+
            "\nCreate detailed scene prompts: "+json.dumps(numbered,ensure_ascii=False),
