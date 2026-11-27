@@ -427,7 +427,25 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
             raise ValueError("Reference folder changed after story generation; rebuild from a new episode")
     else:
         lock=build_visual_lock(bundle,out)
-    plan=storyboard(scenes,lock,bundle,out,orientation=orientation)
+    plan_path=out/"scene_prompts.json"
+    anchor_path=out/"character_anchor.png"
+    cache_path=out/"scene_cache.json"
+    recover=False
+    if plan_path.is_file() and anchor_path.is_file():
+        candidate=json.loads(plan_path.read_text(encoding="utf-8"))
+        rows=candidate.get("shots",[])
+        if (candidate.get("style_lock_sha256")==lock["style_lock_sha256"] and
+            candidate.get("reference_lock_sha256")==lock["reference_lock_sha256"] and
+            candidate.get("orientation")==orientation and len(rows)==len(scenes) and
+            all(row.get("scene_id")==i and row.get("narration")==scenes[i].get("narration","")
+                and row.get("style_lock_sha256")==lock["style_lock_sha256"]
+                for i,row in enumerate(rows))):
+            plan=candidate
+            recover=True
+    if not recover:
+        plan=storyboard(scenes,lock,bundle,out,orientation=orientation)
+        cache_path.unlink(missing_ok=True)
+    plan_hash=sha(plan)
     first_refs=[(row["mime_type"],row["data"]) for row in bundle["images"][:3]]
     dna=lock["dna"]
     # Keep the full character definition ahead of secondary style guidance. Explicit
@@ -439,15 +457,55 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         "the supplied references, not their existing identities or poses. "
         "No extra character, text, scenery or props. FIXED IDENTITY: "+character+
         "\nStyle: "+global_style)
-    anchor=create_image(anchor_prompt,first_refs[:2],orientation=orientation)
-    check_image(anchor)
-    (out/"character_anchor.png").write_bytes(anchor)
+    if recover:
+        anchor=anchor_path.read_bytes()
+        check_image(anchor)
+        print("Reusing original canonical character and storyboard",flush=True)
+    else:
+        anchor=create_image(anchor_prompt,first_refs[:2],orientation=orientation)
+        check_image(anchor)
+        anchor_path.write_bytes(anchor)
+    anchor_hash=hashlib.sha256(anchor).hexdigest()
+    identity={"style_lock_sha256":lock["style_lock_sha256"],"plan_sha256":plan_hash,
+              "anchor_sha256":anchor_hash,"provider":image_provider()}
+    cache={"identity":identity,"accepted":{}}
+    if recover and cache_path.is_file():
+        saved=json.loads(cache_path.read_text(encoding="utf-8"))
+        if saved.get("identity")!=identity:
+            raise ValueError("Saved scene cache identity mismatch")
+        cache=saved
     canonical=compact_image(anchor)
     anchor_ref=(canonical["mime_type"],canonical["data"])
     outputs=[]
     audit=[]
+    size=(SHOT_W,SHOT_H) if orientation=="portrait" else (1280,720)
+    def accept(n,path):
+        cache["accepted"][str(n)]=hashlib.sha256(path.read_bytes()).hexdigest()
+        tmp=cache_path.with_suffix(".tmp")
+        write_json(tmp,cache)
+        tmp.replace(cache_path)
+        outputs.append(str(path))
     for shot in plan["shots"]:
         n=shot["scene_id"]
+        path=out/("scene_%03d.jpg"%n)
+        if recover and path.is_file():
+            raw=path.read_bytes()
+            digest=hashlib.sha256(raw).hexdigest()
+            if cache["accepted"].get(str(n))==digest:
+                check_image(raw)
+                outputs.append(str(path))
+                print("Reused verified scene",n,flush=True)
+                continue
+            # Older recovery artifacts lack per-scene hashes. Re-review the exact
+            # saved image against the original anchor instead of trusting old flags.
+            try:
+                check_image(raw)
+                consistency_review(bundle,lock,shot,raw,anchor)
+                accept(n,path)
+                print("Revalidated recovered scene",n,flush=True)
+                continue
+            except ValueError as exc:
+                print("Recovered scene needs repair",n,str(exc),flush=True)
         prompt=(
             "SCENE TO DRAW (highest priority): "+shot["image_prompt"]+
             "\nNarration meaning: "+shot["narration"]+
@@ -465,7 +523,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         rejected=None
         for attempt in range(4):
             print("Generating locked scene",n,"attempt",attempt+1,flush=True)
-            if rejected is not None:
+            if rejected is not None and attempt in (1,3):
                 previous=compact_image(rejected)
                 refs=[anchor_ref,(previous["mime_type"],previous["data"])]
                 request=("EDIT reference image 1 into the required scene. Reference image 0 is "
@@ -474,10 +532,30 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
             else:
                 refs=[anchor_ref]+first_refs[:1]
                 request=prompt
+                if attempt:
+                    # A fresh composition avoids repeatedly copying flawed limbs
+                    # from an already rejected image.
+                    refs=[anchor_ref]
+                    if outputs:
+                        accepted_ref=compact_image(Path(outputs[-1]).read_bytes())
+                        refs.append((accepted_ref["mime_type"],accepted_ref["data"]))
+                    request=("Create a NEW composition, not an edit of rejected artwork. "
+                             "Reference 0 defines identity; reference 1, if supplied, shows "
+                             "an already approved character in a different pose. "
+                             "Never add gloves, boots, thick filled limbs or realistic hands "
+                             "unless the fixed identity explicitly requires them. "
+                             "Fix these defects: "+str(last_error)[:700]+"\n"+prompt)
             raw=create_image(request,refs,orientation=orientation)
             try:
                 check_image(raw)
-                consistency_review(bundle,lock,shot,raw,anchor)
+                # Review the exact final cropped/encoded scene, not an image whose
+                # essential props may disappear during the portrait crop.
+                with Image.open(io.BytesIO(raw)) as im:
+                    target=ImageOps.fit(im.convert("RGB"),size,method=Image.Resampling.LANCZOS)
+                    candidate=io.BytesIO()
+                    target.save(candidate,format="JPEG",quality=94,optimize=True)
+                    final_bytes=candidate.getvalue()
+                consistency_review(bundle,lock,shot,final_bytes,anchor)
                 audit.append({"scene_id":n,"attempt":attempt+1,"passed":True})
                 last_error=None
                 break
@@ -489,16 +567,13 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                 write_json(out/"scene_qc_attempts.json",audit)
         if last_error is not None:
             raise ValueError("Scene "+str(n)+" failed after four consistency attempts: "+str(last_error))
-        with Image.open(io.BytesIO(raw)) as im:
-            size=(SHOT_W,SHOT_H) if orientation=="portrait" else (1280,720)
-            target=ImageOps.fit(im.convert("RGB"),size,method=Image.Resampling.LANCZOS)
-            path=out/("scene_%03d.jpg"%n)
-            target.save(path,quality=94,optimize=True)
-        outputs.append(str(path))
+        path.write_bytes(final_bytes)
+        accept(n,path)
         write_json(out/"scene_qc_attempts.json",audit)
     write_json(out/"scene_image_manifest.json",{
         "style_lock_sha256":lock["style_lock_sha256"],
         "image_provider":image_provider(),
+        "plan_sha256":plan_hash,"anchor_sha256":anchor_hash,
         "scenes":[{"scene_id":i,"path":path,"sha256":hashlib.sha256(Path(path).read_bytes()).hexdigest()}
                   for i,path in enumerate(outputs)]})
     return outputs
@@ -538,8 +613,12 @@ def verify_scene_assets(out):
         raise ValueError("Reference or character continuity lock mismatch")
     if not images["scenes"] or len(images["scenes"])!=len(plan["shots"]):
         raise ValueError("Missing generated image scenes")
+    if images.get("plan_sha256")!=sha(plan) or images.get("anchor_sha256")!=hashlib.sha256((out/"character_anchor.png").read_bytes()).hexdigest():
+        raise ValueError("Storyboard or canonical character checksum mismatch")
+    if [x["scene_id"] for x in images["scenes"]]!=list(range(len(plan["shots"]))):
+        raise ValueError("Misordered or duplicated scene manifest")
     for entry in images["scenes"]:
-        path=Path(entry["path"])
+        path=out/("scene_%03d.jpg"%entry["scene_id"])
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=entry["sha256"]:
             raise ValueError("Scene artwork image checksum mismatch")
     return {"scene_count":len(images["scenes"]),"style_lock_sha256":lock["style_lock_sha256"]}
