@@ -269,14 +269,20 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
         raise ValueError("Visual consistency QC failed: "+
                          ", ".join(str(x)[:80] for x in verdict.get("issues",[])[:3]))
 
-def render_still_assets(scenes, out, *, orientation="portrait"):
+def render_still_assets(scenes, out, *, orientation="portrait", locked_style=None):
     """Only generate after every reference has uploaded AND paid image API is approved."""
     assert_image_authorized()
     bundle=load_references()
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
     existing_lock=out/"style_lock.json"
     existing_manifest=out/"reference_manifest.json"
-    if existing_lock.is_file() and existing_manifest.is_file():
+    if locked_style is not None:
+        lock=locked_style
+        if lock.get("reference_lock_sha256")!=bundle["manifest"]["reference_lock_sha256"]:
+            raise ValueError("Source-reference snapshots changed since story creation")
+        write_json(existing_lock,lock)
+        write_json(existing_manifest,bundle["manifest"])
+    elif existing_lock.is_file() and existing_manifest.is_file():
         lock=json.loads(existing_lock.read_text(encoding="utf-8"))
         previous_manifest=json.loads(existing_manifest.read_text(encoding="utf-8"))
         if (lock.get("reference_lock_sha256") != bundle["manifest"]["reference_lock_sha256"] or
