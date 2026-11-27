@@ -76,6 +76,54 @@ class ImageFirstReferenceTests(unittest.TestCase):
             self.assertEqual(out["shots"][0]["scene_id"],0)
             self.assertTrue(mock.call_args.kwargs["reference_images"])
             self.assertTrue((Path(folder)/"scene_prompts.json").is_file())
+    def test_storyboard_normalizes_numeric_ids_and_reorders_without_guessing(self):
+        numbered=[{"scene_id":0},{"scene_id":1}]
+        prompt="One original stick figure sits by a small campfire under a rock shelter."
+        shot={"image_prompt":prompt,"composition":"Wide view","emotion":"Curious"}
+        result=rv.validate_shots({"shots":[{**shot,"scene_id":"1"},{**shot,"scene_id":"0"}]},numbered)
+        self.assertEqual([x["scene_id"] for x in result],[0,1])
+        with self.assertRaisesRegex(ValueError,"duplicated"):
+            rv.validate_shots({"shots":[{**shot,"scene_id":0},{**shot,"scene_id":0}]},numbered)
+
+    def test_storyboard_retries_bad_schema_without_changing_narration(self):
+        refs=bundle()
+        scenes=[{"narration":"An ancient person sits beside a fire.","action":"Sit near campfire"}]
+        prompt="One original stick figure sits by a small campfire under a rock shelter."
+        valid={"shots":[{"scene_id":"0","image_prompt":prompt,"composition":"Wide view","emotion":"Curious"}]}
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(rv,"generate_json",return_value=DNA):
+                lock=rv.build_visual_lock(refs,folder)
+            with patch.object(rv,"generate_json",side_effect=[{"shots":[{"scene_id":1}]},valid]) as mock:
+                out=rv.storyboard(scenes,lock,refs,folder)
+            self.assertEqual(mock.call_count,2)
+            self.assertEqual(out["shots"][0]["narration"],scenes[0]["narration"])
+            self.assertEqual(out["shots"][0]["scene_id"],0)
+
+    def test_image_qc_repairs_bad_scene_using_actual_previous_image(self):
+        refs=bundle()
+        png=picture_bytes()
+        scenes=[{"narration":"An ancient person sits beside a fire."}]
+        with tempfile.TemporaryDirectory() as folder:
+            with patch.object(rv,"generate_json",return_value=DNA):
+                lock=rv.build_visual_lock(refs,folder)
+            plan={"shots":[{"scene_id":0,"image_prompt":"Sitting by a campfire",
+                            "narration":scenes[0]["narration"],"composition":"Wide","emotion":"Curious"}]}
+            with patch.object(rv,"assert_image_authorized"), \
+                 patch.object(rv,"load_references",return_value=refs), \
+                 patch.object(rv,"storyboard",return_value=plan), \
+                 patch.object(rv,"create_image",return_value=png) as generate, \
+                 patch.object(rv,"consistency_review",side_effect=[ValueError("Campfire missing"),None]) as review:
+                files=rv.render_still_assets(scenes,folder,locked_style=lock)
+            self.assertEqual(len(files),1)
+            self.assertEqual(review.call_count,2)
+            self.assertEqual(generate.call_count,3)
+            repair=generate.call_args.args
+            self.assertIn("Campfire missing",repair[0])
+            self.assertEqual(len(repair[1]),2)
+            self.assertTrue(repair[1][1][1])
+            audit=json.loads((Path(folder)/"scene_qc_attempts.json").read_text())
+            self.assertEqual([x["passed"] for x in audit],[False,True])
+
     def test_reference_changes_are_detected_before_publication(self):
         refs=bundle()
         with tempfile.TemporaryDirectory() as folder:
