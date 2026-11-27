@@ -255,7 +255,52 @@ def smoke():
     try: validate(bad)
     except ValueError: pass
     else: raise AssertionError("invalid plan accepted")
+def image_first_main():
+    """Same tutorial's still-image method, preserving V2's Drive/upload contract."""
+    import shorts_stages as stages
+    from reference_video import render_still_assets,verify_scene_assets,ken_burns
+    from PIL import Image, ImageOps
+    brief,scripts=stages.checked_plan()
+    timelines=stages.timeline()
+    english=scripts["en"]["beats"]
+    if len(english)!=len(scripts["hi"]["beats"]):
+        raise ValueError("Bilingual visual beat count mismatch")
+    scene_images=render_still_assets(
+        english,OUT,orientation="portrait",locked_style=brief.get("style_lock"))
+    verified=verify_scene_assets(OUT)
+    for lang in ("en","hi"):
+        paths={}
+        for i,source in enumerate(scene_images):
+            dest=OUT/f"doodle_{lang}_{i}.mp4"
+            ken_burns(source,dest,float(timelines[lang][i])+.15,
+                      orientation="portrait",direction=1 if i%2==0 else -1)
+            paths[str(i)]=str(dest)
+        b.save(f"motion_paths_{lang}.json",paths)
+        with Image.open(scene_images[0]) as img:
+            ImageOps.fit(img.convert("RGB"),(720,1280)).save(
+                OUT/f"thumbnail_{lang}.jpg",quality=93)
+    storyboard=json.loads((OUT/"scene_prompts.json").read_text(encoding="utf-8"))
+    b.save("doodle_plan.json",{
+        "scenes":storyboard["shots"],
+        "models":["gemini-2.5-flash-image"]*len(english),
+        "source":"reference-image-first",
+        "style_lock_sha256":verified["style_lock_sha256"],
+    })
+    b.edit_stage(scripts,timelines)
+    b.quality_stage(timelines)
+    from shorts_doodle_review import review
+    review(OUT,timelines)
+    report=stages.read("short_report.json")
+    report.update(motion="reference-locked illustration stills with edited camera pan and zoom",
+                  director_models=["gemini-2.5-flash-image"]*len(english),
+                  scene_assets_verified=True,
+                  visual_style_lock_sha256=verified["style_lock_sha256"],
+                  human_visual_review_required=True)
+    b.save("short_report.json",report)
+
 def main():
+    if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
+        return image_first_main()
     import shorts_stages as s
     scripts=s.data(); timelines=s.timeline()
     en=scripts["en"]["beats"];hi=scripts["hi"]["beats"]
