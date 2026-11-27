@@ -242,7 +242,11 @@ def create_image(prompt, reference_bytes, *, orientation="portrait", transport=N
             inline=part.get("inlineData",{})
             mime=inline.get("mimeType","")
             if mime.startswith("image/") and inline.get("data"):
-                return base64.b64decode(inline["data"],validate=True)
+                raw=base64.b64decode(inline["data"],validate=True)
+                with Image.open(io.BytesIO(raw)) as im:
+                    buf=io.BytesIO()
+                    im.convert("RGB").save(buf,format="PNG")
+                    return buf.getvalue()
     raise ValueError("Image model did not provide an image; no placeholder will be published")
 
 def check_image(raw, *, min_edge=450):
@@ -250,11 +254,12 @@ def check_image(raw, *, min_edge=450):
         if min(im.size)<min_edge:raise ValueError("Scene image resolution too low")
         stat=ImageStat.Stat(im.convert("RGB"))
         if max(stat.stddev)<7:raise ValueError("Blank or near-flat scene image")
-        im.verify()
+    with Image.open(io.BytesIO(raw)) as verified:
+        verified.verify()
 
 def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
     """Vision-based QA: reject character drift or unrelated visuals before publishing."""
-    refs=[("image/png",image_bytes),("image/png",anchor_bytes)]
+    refs=[compact_image(image_bytes),compact_image(anchor_bytes)]
     verdict=generate_json(
         "You are a strict independent 2D cartoon continuity and narrative reviewer. "
         "Image 1 is a new scene and image 2 is the locked main-character character sheet. "
@@ -263,8 +268,7 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
         "proportions and expected action. Reject scene that is unrelated to narration.",
         "Fixed character: "+lock["dna"]["character_bible"]+
         ". Required scene: "+shot["image_prompt"],
-        max_output_tokens=1800,reference_images=[
-            {"mime_type":mime,"data":data} for mime,data in refs])
+        max_output_tokens=1800,reference_images=refs)
     if verdict.get("character_consistent") is not True or verdict.get("matches_action") is not True:
         raise ValueError("Visual consistency QC failed: "+
                          ", ".join(str(x)[:80] for x in verdict.get("issues",[])[:3]))
@@ -316,7 +320,8 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         )
         last_error=None
         for attempt in range(2):
-            raw=create_image(prompt, [("image/png",anchor)]+first_refs[:2],
+            canonical=compact_image(anchor)
+            raw=create_image(prompt, [(canonical["mime_type"],canonical["data"])]+first_refs[:2],
                              orientation=orientation)
             check_image(raw)
             try:
