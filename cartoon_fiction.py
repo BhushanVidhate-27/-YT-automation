@@ -77,11 +77,24 @@ OBJECTS = (
     ("cactus", "tries to become the world's best hugger"),
     ("broken elevator", "only stops at imaginary floors"),
 )
-MODEL_RULES = """Write an ORIGINAL funny bilingual cartoon short, NOT education.
+REFERENCE_CHANNEL_URL="https://www.youtube.com/@lumiveils"
+REFERENCE_CHANNEL_ID="UC2h3806SM2tCQL8MR5QQNAQ"
+LUMIVEILS_EDITORIAL=(
+    "Reference CHANNEL is @lumiveils, a short-video storyteller whose hooks highlight "
+    "strange ordinary decisions and unexpectedly escalating predicaments. Study only the "
+    "FORMAT: immediate contradiction, a specific odd person or object, 3-4 crisp complications, "
+    "visual proof of increasingly ridiculous consequences, and a dry comic surprise ending. "
+    "Keep a slightly mischievous curious narrator with lively expressive 2D animation. "
+    "NO direct retelling of existing videos, no copied phrasing, no matching characters or "
+    "the channel's actual incidents. All output is original fiction, explicitly labeled "
+    "fictional cartoon. No fabricated claims of historical truth. "
+    "Example structural hook only: Why did a very ordinary object cause a totally absurd problem? "
+)
+MODEL_RULES = """Write an ORIGINAL funny bilingual cartoon story in the curiosity-driven absurd-story format.
 No physics, teaching, documentaries, history lesson, factual explanations,
 tutorials, science diagrams, official claims, existing franchise characters,
 harassment, stereotypes, or copied dialogue. It is explicitly FICTION.
-Use recognizable original expressive 2D recurring cartoon actors in a vivid
+Use Lumiveils-like *pacing and surprising story structure*, not its stories. Use recognizable original expressive 2D recurring cartoon actors in a vivid
 color palette. Setup a ridiculous problem, use fast physical gags and
 character emotions, make things much worse, surprise reversal, big visual
 punchline with a callback. Every beat must be drawable as one concrete
@@ -155,7 +168,7 @@ def plan(variant,reserved,topics):
         feedback=""
         for attempt in range(3):
             try:
-                raw=ask(MODEL_RULES+"\nOriginal premise (fictional): "+source["text"]+feedback)
+                raw=ask(MODEL_RULES+"\n"+LUMIVEILS_EDITORIAL+"\nOriginal premise (fictional): "+source["text"]+feedback)
                 topic,scripts=validate_plan(raw,source)
                 digest=hashlib.sha256(source["text"].encode()).hexdigest()
                 brief={"topic":topic,"catalog_id":source["id"],
