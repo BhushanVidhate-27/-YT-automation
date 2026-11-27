@@ -13,6 +13,11 @@ API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 DEFAULT_MODEL = "gemini-2.5-flash"
 
 
+class ProviderUnavailable(RuntimeError):
+    """An authentication/quota/network blocker, not a story-schema retry."""
+
+
+
 def parse_json_object(value):
     if not isinstance(value, str):
         raise ValueError("Gemini text is missing")
@@ -39,7 +44,7 @@ def generate_json(system, prompt, max_output_tokens=8192, *, transport=None):
     """
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if not key:
-        raise RuntimeError(
+        raise ProviderUnavailable(
             "Google Gemini backup unavailable: add GEMINI_API_KEY in GitHub Actions Secrets "
             "(create a Gemini API key at https://aistudio.google.com/apikey)"
         )
@@ -75,12 +80,12 @@ def generate_json(system, prompt, max_output_tokens=8192, *, transport=None):
             detail = str(error.get("status", "")).strip()
         except (ValueError, UnicodeError, AttributeError):
             pass
-        raise RuntimeError(
+        raise ProviderUnavailable(
             f"Google Gemini API HTTP {exc.code}" + (f" ({detail})" if detail else "") +
             "; check the AI Studio API key, model availability, quota and billing settings"
         ) from exc
     except urllib.error.URLError as exc:
-        raise RuntimeError("Google Gemini API connection failed") from exc
+        raise ProviderUnavailable("Google Gemini API connection failed") from exc
     candidates = result.get("candidates", [])
     if not candidates:
         reason = result.get("promptFeedback", {}).get("blockReason", "no candidates")
