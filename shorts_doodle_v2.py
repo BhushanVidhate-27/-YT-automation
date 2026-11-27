@@ -54,27 +54,56 @@ def decode_object(raw):
             return data
     raise ValueError("no complete JSON object")
 
-def ask(prompt,model=MODEL):
-    import requests,time
+def ask(prompt, model=MODEL):
+    """V2 scene director: Claude first, independent Google Gemini on failures."""
+    import requests, time
     from urllib.parse import urlparse
-    if model!=MODEL: raise ValueError("V2 uses Claude only")
-    base=os.environ["MODEL_BASE_URL"].rstrip("/")
-    if urlparse(base).scheme!="https": raise RuntimeError("Invalid model URL")
-    for attempt in range(2):
-        try:
-            r=requests.post(base+"/chat/completions",headers={"Authorization":"Bearer "+os.environ["MODEL_API_KEY"]},
-                json={"model":MODEL,"messages":[{"role":"user","content":prompt}],"max_tokens":8000},timeout=(10,120))
-            r.raise_for_status(); choice=r.json()["choices"][0]
-            if choice.get("finish_reason")=="length": raise ValueError("truncated")
-            raw=choice["message"]["content"]
-            if isinstance(raw,list):
-                raw="".join(x.get("text","") for x in raw if isinstance(x,dict) and x.get("type")=="text")
-            return decode_object(raw)
-        except (requests.RequestException,ValueError,KeyError,TypeError,IndexError) as e:
-            detail=str(e) if isinstance(e,ValueError) else type(e).__name__
-            print("Claude request failed:",detail[:100],getattr(getattr(e,"response",None),"status_code",None),flush=True)
-            if attempt==0: time.sleep(2)
-    raise RuntimeError("Claude request failed")
+    from gemini_fallback import generate_json, gemini_configured, DEFAULT_MODEL
+
+    if model != MODEL:
+        raise ValueError("V2 primary model is fixed for repeatability")
+    token = os.getenv("MODEL_API_KEY", "").strip()
+    base = os.getenv("MODEL_BASE_URL", "").rstrip("/")
+    last = "WusRouter is not configured"
+    if token and urlparse(base).scheme == "https":
+        for attempt in range(2):
+            try:
+                reply = requests.post(
+                    base + "/chat/completions",
+                    headers={"Authorization": "Bearer " + token},
+                    json={"model": MODEL,
+                          "messages": [{"role": "user", "content": prompt}],
+                          "max_tokens": 8000},
+                    timeout=(10, 120),
+                )
+                reply.raise_for_status()
+                choice = reply.json()["choices"][0]
+                if choice.get("finish_reason") == "length":
+                    raise ValueError("truncated")
+                raw = choice["message"]["content"]
+                if isinstance(raw, list):
+                    raw = "".join(x.get("text", "") for x in raw if isinstance(x, dict) and x.get("type") == "text")
+                result = decode_object(raw)
+                ask.last_model = MODEL
+                return result
+            except (requests.RequestException, ValueError, KeyError, TypeError, IndexError) as exc:
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                last = f"Claude request {type(exc).__name__}" + (f" HTTP {status}" if status else "")
+                print("V2 primary director failed:", last, flush=True)
+                if status in (401, 402, 403, 429):
+                    break
+                if attempt == 0:
+                    time.sleep(2)
+    if gemini_configured():
+        result = generate_json(
+            "Direct one concrete original animated 2D cartoon gag. "
+            "Obey the strict geometry schema. Output only JSON, no prose.",
+            prompt,
+            max_output_tokens=8192,
+        )
+        ask.last_model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL)
+        return result
+    raise RuntimeError(last + "; add GEMINI_API_KEY in Actions Secrets to activate Google fallback")
 
 COMPACT="""Draw ONE funny original CARTOON ACTION in JSON only.
 Return {"groups":[{"move":[0,0],"shapes":[["l",0,[20,20,40,40]],["e",1,[40,40,60,60]]]}],"character":null}.
@@ -126,8 +155,9 @@ def direct(en,hi,bible,previous):
         try:
             raw=ask(COMPACT+"\n"+json.dumps(payload,ensure_ascii=False)+feedback)
             scene=expand(raw,en,hi)
-            print("Director success:",MODEL,"attempt",attempt+1,flush=True)
-            return scene,MODEL
+            director_model=getattr(ask,"last_model",MODEL)
+            print("Director success:",director_model,"attempt",attempt+1,flush=True)
+            return scene,director_model
         except (RuntimeError,ValueError,KeyError,TypeError,IndexError) as e:
             feedback="\nPrevious attempt rejected: "+str(e)[:150]+". Return a corrected complete object."
             print("Claude scene rejected:",attempt+1,type(e).__name__,str(e)[:150],flush=True)
