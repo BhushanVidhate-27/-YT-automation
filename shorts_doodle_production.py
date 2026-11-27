@@ -46,6 +46,7 @@ def init():
               "evidence":[{"id":brief["source_id"]}],"source_evidence":evidence}
         b.save("SHORTS_PLAN.json",plan);upload_file(service,folder,OUT/"SHORTS_PLAN.json")
     brief=plan["brief"];evidence=plan["source_evidence"]
+    discovery.validate_lock(brief,plan["scripts"])
     if hashlib.sha256(evidence["source"]["text"].encode()).hexdigest()!=brief["source_sha256"]:raise ValueError("Source evidence hash mismatch")
     topic,scripts=discovery.validate_plan(evidence["editorial"],evidence["source"])
     if topic!=brief["topic"] or scripts!=plan["scripts"]:raise ValueError("Stored script mismatch")
@@ -61,11 +62,11 @@ def verify(out):
     if os.getenv("GEMINI_API_KEY"):
         verified_models.add(os.getenv("GEMINI_MODEL","gemini-3.5-flash-lite"))
     if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
-        from reference_video import verify_scene_assets
+        from reference_video import verify_scene_assets,image_provider
         lock=verify_scene_assets(out)
         if not report.get("scene_assets_verified") or report.get("visual_style_lock_sha256")!=lock["style_lock_sha256"]:
             raise ValueError("Reference-locked image QC missing")
-        if report.get("director_models")!=["gemini-2.5-flash-image"]*8:
+        if report.get("director_models")!=[image_provider()]*8:
             raise ValueError("Unexpected image scene generator")
     elif not report.get("director_models") or any(x not in verified_models for x in report["director_models"]):
         raise ValueError("Unverified cartoon director model")
@@ -105,6 +106,7 @@ def publish():
     brief=read("short_brief.json");evidence=read("source_evidence.json")
     if hashlib.sha256(evidence["source"]["text"].encode()).hexdigest()!=brief["source_sha256"]:raise ValueError("Evidence hash mismatch")
     topic,scripts=discovery.validate_plan(evidence["editorial"],evidence["source"])
+    discovery.validate_lock(brief,scripts)
     if topic!=brief["topic"] or any(read("script_"+lang+".json")!=scripts[lang] for lang in LANGS):raise ValueError("Unverified script")
     yt=youtube_client();known=existing_uploads(yt)
     for lang in LANGS:
