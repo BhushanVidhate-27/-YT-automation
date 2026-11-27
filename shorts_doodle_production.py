@@ -59,7 +59,7 @@ def verify(out):
     quality=json.loads((out/"visual_review.json").read_text())
     verified_models={"jailbreak/claude-sonnet-4-6"}
     if os.getenv("GEMINI_API_KEY"):
-        verified_models.add(os.getenv("GEMINI_MODEL","gemini-2.5-flash"))
+        verified_models.add(os.getenv("GEMINI_MODEL","gemini-3.5-flash-lite"))
     if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
         from reference_video import verify_scene_assets
         lock=verify_scene_assets(out)
