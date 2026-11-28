@@ -51,7 +51,9 @@ def fallback(prompt):
                 http_options=types.HttpOptions(timeout=60000))
             return gemini(prompt,client=client)
         except Exception as exc:
-            print("Gemini attempt failed:",type(exc).__name__,flush=True)
+            print("Gemini attempt failed:",type(exc).__name__,getattr(exc,"category",""),flush=True)
+            if attempt==1 and getattr(exc,"category","") in ("gemini_quota","gemini_request_failed"):
+                print("RETRY_LATER: Gemini temporary text API failure",flush=True)
             if attempt==0: time.sleep(2)
     raise RuntimeError("Gemini fallback failed") from None
 

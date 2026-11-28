@@ -82,6 +82,13 @@ class ManualPipelineTests(unittest.TestCase):
         for name in ("../secret","manual_release_review.json","scenes/../../secret","documentary_hi.mp4"):
             self.assertFalse(ep.allowed(name),name)
 
+    def test_kaggle_deferred_classifier(self):
+        import kaggle_image as kg
+        for text in ("HTTP 429","Cloudflare free image quota","HTTP 503","connection failed"):
+            self.assertTrue(kg.transient(text),text)
+        for text in ("HTTP 401","HTTP 400","wrong character pose"):
+            self.assertFalse(kg.transient(text),text)
+
     def test_legacy_and_wrong_language_rejected(self):
         with patch.dict(os.environ, {"MANUAL_FULL_PIPELINE":"true","LEGACY_TEST":"true","MIGRATION_LANGUAGE":"hi"}):
             with self.assertRaises(RuntimeError):

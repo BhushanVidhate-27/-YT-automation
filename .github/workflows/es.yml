@@ -53,6 +53,7 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
+      KAGGLE_IMAGE_BACKUP: ${{ inputs.full_pipeline && 'true' || 'false' }}
       MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
       MANUAL_PRIVATE_TEST: ${{ inputs.full_pipeline && inputs.test_private && !inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
       MANUAL_PUBLIC_RELEASE: ${{ inputs.full_pipeline && inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
@@ -158,6 +159,15 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Restore same-episode Shorts assets
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        id: shorts-recovery
+        uses: actions/cache/restore@v4
+        with:
+          path: short_output
+          key: shorts-recovery-es-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            shorts-recovery-es-${{ github.run_id }}-
       - name: Inspect Drive plan and public upload checkpoint
         if: ${{ !inputs.verify_channel }}
         id: state
@@ -165,7 +175,8 @@ jobs:
         run: python -u shorts_stages.py init
       - name: Discover reference videos via YouTube Data API
         if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
-        run: python -u manual_pipeline.py discover es
+        run: |
+          if [ ! -s short_output/manual_reference.json ]; then python -u manual_pipeline.py discover es; fi
       - name: Select unused source-backed episode
         if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true') }}
         timeout-minutes: 20
@@ -214,6 +225,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ES-preview
+          overwrite: true
           path: |
             short_output/short_en.mp4
             short_output/captions_en.srt
@@ -234,3 +246,10 @@ jobs:
         if: ${{ inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test }}
         timeout-minutes: 40
         run: python -u manual_pipeline.py deliver es
+
+      - name: Preserve Shorts assets after interruption
+        if: ${{ failure() && inputs.full_pipeline && !inputs.verify_channel }}
+        uses: actions/cache/save@v4
+        with:
+          path: short_output
+          key: shorts-recovery-es-${{ github.run_id }}-${{ github.run_attempt }}

@@ -62,6 +62,7 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
       RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+      KAGGLE_IMAGE_BACKUP: ${{ inputs.full_pipeline && 'true' || 'false' }}
       MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
       MANUAL_PRIVATE_TEST: ${{ inputs.full_pipeline && inputs.test_private && !inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
       MANUAL_PUBLIC_RELEASE: ${{ inputs.full_pipeline && inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
@@ -95,6 +96,8 @@ jobs:
       VIDEO_WIDTH: '1280'
       VIDEO_HEIGHT: '720'
       BURN_SUBTITLES: ${{ github.event_name == 'workflow_dispatch' && 'true' || vars.BURN_SUBTITLES || 'false' }}
+      KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
       ENABLE_KAGGLE_MOTION: 'false'
       IMAGE_PROVIDER: 'cloudflare'
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
@@ -225,9 +228,6 @@ jobs:
           if [ ! -s output/discovery.json ]; then python explainer_editorial.py; fi
       - name: Render original bilingual explainer
         if: ${{ !inputs.verify_channel }}
-        env:
-          KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
-          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: |
           python - <<'PY'
           import json,os,subprocess
@@ -246,6 +246,36 @@ jobs:
           else
             python entertainment_quality_gate.py
           fi
+      - name: Final rendered video and editorial release gate
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        timeout-minutes: 35
+        run: python -u manual_pipeline.py review hl
+      - name: Attach selected-language preview only
+        if: ${{ !inputs.verify_channel }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: HL-preview
+          path: |
+            output/documentary_hi.mp4
+            output/captions_hi.srt
+            output/thumbnail_hi*.jpg
+            output/quality_report.json
+            output/manual_*review.json
+            output/manual_reference.json
+            output/manual_image_review.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Save selected preview to isolated Drive folder and verify private upload
+        if: ${{ inputs.legacy_test && !inputs.verify_channel }}
+        run: |
+          python migration_private_test.py hl output/documentary_hi.mp4
+
+      - name: Save approved output and conditionally publish to verified channel
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test }}
+        timeout-minutes: 40
+        run: python -u manual_pipeline.py deliver hl
+
       - name: Save script checkpoint after failed production
         if: ${{ !inputs.verify_channel && (failure() && steps.script-checkpoint.outcome == 'success') }}
         uses: actions/cache/save@v4
@@ -282,32 +312,3 @@ jobs:
             output/manual_image_review.json
           if-no-files-found: ignore
           retention-days: 7
-      - name: Final rendered video and editorial release gate
-        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
-        timeout-minutes: 35
-        run: python -u manual_pipeline.py review hl
-      - name: Attach selected-language preview only
-        if: ${{ !inputs.verify_channel }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: HL-preview
-          path: |
-            output/documentary_hi.mp4
-            output/captions_hi.srt
-            output/thumbnail_hi*.jpg
-            output/quality_report.json
-            output/manual_*review.json
-            output/manual_reference.json
-            output/manual_image_review.json
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Save selected preview to isolated Drive folder and verify private upload
-        if: ${{ inputs.legacy_test && !inputs.verify_channel }}
-        run: |
-          python migration_private_test.py hl output/documentary_hi.mp4
-
-      - name: Save approved output and conditionally publish to verified channel
-        if: ${{ inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test }}
-        timeout-minutes: 40
-        run: python -u manual_pipeline.py deliver hl

@@ -1,0 +1,21 @@
+name: Hindi long-form GPU recovery (one-time private)
+on:
+  push:
+    branches: ['migration/hs-hl-es-el']
+    paths: ['.github/workflows/owner-hl-kaggle-resume-20261128.yml']
+permissions:
+  contents: read
+  packages: read
+  actions: read
+jobs:
+  hl:
+    if: ${{ github.event.head_commit.message == 'Resume Hindi documentary with asynchronous Kaggle image fallback' }}
+    uses: ./.github/workflows/hl.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: true
+      publish_public: false
+      resume_run_id: '46165198531'
+    secrets: inherit
