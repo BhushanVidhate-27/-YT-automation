@@ -1,0 +1,129 @@
+name: YouTube hourly recovery
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Inspect only, do not retry'
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths: ['.github/workflows/youtube-recovery.yml']
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: youtube-hourly-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check failed jobs and resume eligible episodes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && 'false' || 'true') }}
+        run: |
+          python -u - <<'PY'
+          import datetime as dt
+          import json, os, re, subprocess
+          
+          repo=os.environ["GITHUB_REPOSITORY"]
+          dry=os.environ["DRY_RUN"]=="true"
+          now=dt.datetime.now(dt.timezone.utc)
+          codes=("hs","es","hl","el")
+          seeds={46173195232:"hl",46173195238:"kaggle"}
+          allowed={c+".yml":c for c in codes}|{"test-"+c+".yml":c for c in codes}|{"full-pipeline.yml":"combined","kaggle-image-check.yml":"kaggle"}
+          
+          def api(path,method="GET",raw=False):
+              p=subprocess.run(["gh","api","--method",method,"-H","X-GitHub-Api-Version: 2022-11-28",f"repos/{repo}/{path}"],capture_output=True,text=True,timeout=45)
+              if p.returncode:raise RuntimeError("GitHub API failed: "+path+"; "+p.stderr[:500])
+              if raw:return p.stdout
+              return json.loads(p.stdout) if p.stdout.strip() else None
+          
+          def age(value):
+              return (now-dt.datetime.fromisoformat(value.replace("Z","+00:00"))).total_seconds()
+          
+          def scope(run):
+              if run["id"] in seeds:return seeds[run["id"]]
+              name=run["path"].split("@",1)[0].rsplit("/",1)[-1]
+              if run["event"]=="workflow_dispatch" or (run["event"]=="schedule" and name=="full-pipeline.yml"):
+                  return allowed.get(name)
+              return None
+          
+          def terminal(log):
+              rows=[re.sub(r"\x1b\[[0-9;]*m","",s) for s in log.splitlines()]
+              end=next((i for i,s in enumerate(rows) if "##[error]Process completed with exit code" in s),None)
+              if end is None:return ""
+              return "\n".join(rows[max(0,end-60):end+1])
+          
+          def transient(body):
+              if not body:return False
+              if re.search(r"(?:SyntaxError|AssertionError|NameError|ModuleNotFoundError|TypeError|KeyError|PermissionError):|consistency attempts|editorial claim screen failed|quality gate blocked|authentication failed",body,re.I):return False
+              # The Kaggle missing-notebook diagnostic is expected only after an actual
+              # successful submit or an explicitly pending job.
+              if re.search(r"RetryLater: Kaggle (?:GPU batch submitted|image job (?:queued|running))",body):return True
+              if re.search(r"HTTP(?:Error)?[ :]+(?:400|401|403|404)\b|access denied|invalid credentials",body,re.I):return False
+              return bool(re.search(r"RetryLater:|ProviderUnavailable:.*(?:HTTP (?:429|500|502|503|504|524)|connection failed)|RuntimeError: (?:Explainer image quota exhausted|API failed after retries: HTTP (?:429|500|502|503|504|524))|HTTPError: (?:429|500|502|503|504|524) (?:Client|Server) Error|(?:ConnectionError|ConnectTimeout|ReadTimeout):",body,re.I) or ("RETRY_LATER:" in body and "RuntimeError: Gemini fallback failed" in body))
+          
+          def code_for(run,job):
+              prefix=job["name"].split(" / ",1)[0].lower()
+              return prefix if prefix in codes else scope(run)
+          
+          def eligible(run,job):
+              if job.get("conclusion")!="failure" or job.get("status")!="completed" or not job.get("completed_at") or age(job["completed_at"])<3600:return False
+              steps=job.get("steps",[])
+              failed=[s["name"] for s in steps if s.get("conclusion")=="failure"]
+              if len(failed)!=1:return False
+              name=failed[0]
+              if re.search(r"upload|publish|deliver|checkpoint|artifact|credential|channel|validate code|whitelist",name,re.I):return False
+              good={s["name"] for s in steps if s.get("conclusion")=="success"}
+              code=code_for(run,job)
+              if code=="kaggle":
+                  if name!="Submit or collect private GPU benchmark (no queue wait)":return False
+              elif code in ("hl","el"):
+                  if "Restore persistent episode checkpoint before discovery" not in good:return False
+              elif code in ("hs","es"):
+                  if not {"Restore same-episode Shorts assets","Preserve Shorts assets after interruption"}<=good:return False
+              else:return False
+              return transient(terminal(api(f"actions/jobs/{job['id']}/logs",raw=True)))
+          
+          assert transient("RetryLater: Kaggle GPU batch submitted")
+          assert transient("ProviderUnavailable: Google Gemini API HTTP 429")
+          assert not transient("HTTP 429 retrying\nValueError: image consistency attempts")
+          assert not transient("HTTP 401")
+          runs=[]
+          for branch in ("main","migration%2Fhs-hl-es-el"):
+              runs.extend(r for r in api(f"actions/runs?branch={branch}&per_page=100")["workflow_runs"] if scope(r) and age(r["created_at"])<=48*3600)
+          runs.sort(key=lambda r:(r["created_at"],r["id"]),reverse=True)
+          latest={}
+          for run in runs:
+              for c in codes if scope(run)=="combined" else (scope(run),):
+                  latest.setdefault(c,run["id"])
+          for run in runs:
+              rid=run["id"]
+              group=codes if scope(run)=="combined" else (scope(run),)
+              if any(latest.get(c)!=rid for c in group):continue
+              if run["status"]!="completed" or run["conclusion"]!="failure":continue
+              if run["run_attempt"]>=6:
+                  print(f"Run {rid}: retry cap reached");continue
+              jobs=api(f"actions/runs/{rid}/jobs?filter=latest&per_page=100")["jobs"]
+              failed=[j for j in jobs if j.get("conclusion")=="failure"]
+              if not failed:continue
+              # A rerun also runs dependent jobs. Do not repeat a successful downstream
+              # production job in the sequential combined pipeline.
+              if scope(run)=="combined":
+                  order={c:i for i,c in enumerate(codes)}
+                  if any(code_for(run,j) not in order for j in failed) or any(k.get("conclusion")=="success" and code_for(run,k) in order and order[code_for(run,k)]>order[code_for(run,j)] for j in failed for k in jobs):
+                      print(f"Run {rid}: isolated recovery required (downstream success)");continue
+              if not all(eligible(run,j) for j in failed):
+                  print(f"Run {rid}: waiting or non-retriable");continue
+              state=api(f"actions/runs/{rid}")
+              if state["status"]!="completed" or state["conclusion"]!="failure" or state["run_attempt"]!=run["run_attempt"]:continue
+              print(f"{'DRY RUN: would retry' if dry else 'Retrying'} {rid}, {len(failed)} failed job(s)")
+              if not dry:api(f"actions/runs/{rid}/rerun-failed-jobs",method="POST")
+          print("Recovery check finished.")
+          PY
