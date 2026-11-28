@@ -1,0 +1,88 @@
+name: Kaggle GPU motion smoke test
+on:
+  push:
+    branches: ['migration/hs-hl-es-el']
+    paths: ['.github/workflows/kaggle-motion-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  gpu:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: Hindi
+            token: KAGGLE_API_TOKEN
+            owner: KAGGLE_NOTEBOOK_OWNER
+          - language: English
+            token: KAGGLE_API_TOKEN_2
+            owner: KAGGLE_NOTEBOOK_OWNER_2
+    name: Kaggle GPU - ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets[matrix.token] }}
+      KAGGLE_NOTEBOOK_OWNER: ${{ vars[matrix.owner] }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Authenticate Kaggle CLI without logging token
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, re, subprocess, tempfile
+          owner = os.environ.get("KAGGLE_NOTEBOOK_OWNER", "")
+          if not re.fullmatch(r"[a-z0-9_]+", owner) or not os.environ.get("KAGGLE_API_TOKEN"):
+              raise SystemExit("Missing token or invalid notebook owner")
+          with tempfile.TemporaryDirectory() as d:
+              env = {k: os.environ[k] for k in ("PATH", "HOME", "KAGGLE_API_TOKEN") if k in os.environ}
+              env["KAGGLE_CONFIG_DIR"] = d
+              result = subprocess.run(["kaggle", "kernels", "list", "--mine"], env=env, capture_output=True, text=True, timeout=60)
+              if result.returncode:
+                  details = result.stdout + result.stderr
+                  status = re.search(r"\b(401|403|429)\b", details)
+                  raise SystemExit("Kaggle CLI authentication check failed" + (": HTTP " + status.group(1) if status else ""))
+          print("Kaggle CLI authentication: PASS", flush=True)
+          PY
+      - name: Generate a five-second landscape clip with production GPU worker
+        shell: bash
+        run: |
+          python -u - <<'PY'
+          import json, shutil, subprocess
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+          import kaggle_motion
+          root = Path("kaggle-smoke")
+          root.mkdir(exist_ok=True)
+          source = root / "test-frame.jpg"
+          image = Image.new("RGB", (512, 288), "#294657")
+          draw = ImageDraw.Draw(image)
+          draw.rectangle((0, 180, 511, 287), fill="#50704b")
+          draw.ellipse((220, 106, 292, 178), fill="#de9454")
+          image.save(source)
+          result = kaggle_motion.generate({0: source}, {0: {"single_action": "The orange ball rolls slowly to the right on a grassy surface, stable camera, smooth motion."}}, [0], root)
+          if 0 not in result:
+              raise SystemExit("Production GPU worker did not return a motion clip; inspect prior log")
+          clip = root / "validated-motion.mp4"
+          shutil.copyfile(result[0], clip)
+          info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_streams", "-show_format", "-of", "json", str(clip)], text=True, timeout=30))
+          stream = info["streams"][0]
+          duration = float(info["format"]["duration"])
+          if (stream["width"], stream["height"]) != (512, 288) or not 4.5 <= duration <= 6.0:
+              raise SystemExit("GPU output duration or dimensions invalid")
+          subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(clip), "-f", "null", "-"], check=True, timeout=60)
+          print("GPU motion generation and decode: PASS", flush=True)
+          print(f"Clip: {stream['width']}x{stream['height']}, {duration:.2f}s", flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kaggle-motion-${{ matrix.language }}
+          path: kaggle-smoke/validated-motion.mp4
+          if-no-files-found: error
+          retention-days: 3
