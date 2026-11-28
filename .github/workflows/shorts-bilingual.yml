@@ -63,8 +63,10 @@ jobs:
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       SHORTS_VOICE_PROVIDER: google
+      SHORTS_VOICE_PROVIDER_EN: legacy
       GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
       GOOGLE_TTS_VOICE: Charon
+      GOOGLE_TTS_VOICE_HI: Kore
       GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
       IMAGE_FIRST_MODE: 'true'
       REFERENCE_DRIVE_FOLDER_ID: '16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf'
