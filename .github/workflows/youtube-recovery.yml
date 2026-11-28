@@ -108,7 +108,7 @@ jobs:
           runs.sort(key=lambda r:(r["created_at"],r["id"]),reverse=True)
           latest={}
           # During the migration, the two explicitly requested private test seeds may settle.
-          # Once today\x27s scheduled production exists, only that run is eligible.
+          # Once today's scheduled production exists, only that run is eligible.
           daily=[r for r in runs if scope(r)=="daily"]
           if event=="schedule" and daily:runs=daily[:1]
           for run in runs:
@@ -139,7 +139,7 @@ jobs:
                   if state["status"]!="completed" or state["run_attempt"]!=run["run_attempt"]:continue
                   # Rerun-failed-jobs is atomic for the day; a mixed permanent/transient failure must be handled explicitly.
                   if len(eligible_jobs)==len(failed):
-                      print(f"{\x27DRY RUN: would retry\x27 if dry else \x27Retrying\x27} {rid}, {len(eligible_jobs)} unfinished video(s)")
+                      print(f"{'DRY RUN: would retry' if dry else 'Retrying'} {rid}, {len(eligible_jobs)} unfinished video(s)")
                       if not dry:api(f"actions/runs/{rid}/rerun-failed-jobs",method="POST")
                   else:
                       print(f"Run {rid}: mixed failures; manual isolated retry required to avoid rerunning a permanent failure")
