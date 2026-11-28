@@ -1,0 +1,43 @@
+name: Kaggle image backup smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: ['migration/hs-hl-es-el']
+    paths: ['.github/workflows/kaggle-image-check.yml']
+permissions:
+  contents: read
+  packages: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: klein
+            token: KAGGLE_API_TOKEN
+            owner: KAGGLE_NOTEBOOK_OWNER
+          - model: zimage
+            token: KAGGLE_API_TOKEN_2
+            owner: KAGGLE_NOTEBOOK_OWNER_2
+    name: Image smoke - ${{ matrix.model }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets[matrix.token] }}
+      KAGGLE_NOTEBOOK_OWNER: ${{ vars[matrix.owner] }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m py_compile kaggle_image.py kaggle_image_worker.py
+      - name: Submit or collect private GPU benchmark (no queue wait)
+        run: python -u kaggle_image.py ${{ matrix.model }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kaggle-image-${{ matrix.model }}
+          path: kaggle-image-smoke/
+          if-no-files-found: error
+          retention-days: 7
