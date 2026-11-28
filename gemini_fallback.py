@@ -41,13 +41,16 @@ def gemini_configured():
 def generate_json(system, prompt, max_output_tokens=8192, *, reference_images=(), transport=None):
     if os.getenv("MANUAL_FULL_PIPELINE") != "true" or transport is not None:
         return _generate_json(system, prompt, max_output_tokens, reference_images=reference_images, transport=transport)
-    for attempt in range(4):
+    for attempt in range(2):
         try:
             return _generate_json(system, prompt, max_output_tokens, reference_images=reference_images)
         except ProviderUnavailable as exc:
-            if attempt == 3 or not re.search(r"HTTP (429|500|502|503|504)|connection failed", str(exc)):
+            temporary=bool(re.search(r"HTTP (429|500|502|503|504|524)|connection failed",str(exc)))
+            if not temporary:raise
+            if attempt==1:
+                print("RETRY_LATER: Gemini temporarily unavailable",flush=True)
                 raise
-            wait = min(90, 10 * 2 ** attempt)
+            wait=5
             print("Gemini transient error; retry in", wait, "seconds", flush=True)
             time.sleep(wait)
 

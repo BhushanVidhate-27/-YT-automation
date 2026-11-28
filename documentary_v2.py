@@ -13,6 +13,7 @@ import captioning
 import script_narration as spoken_script
 import audio_engine
 import episode_checkpoint
+import kaggle_image
 import editorial_profiles as profiles
 import youtube_packaging as youtube_package
 
@@ -24,7 +25,7 @@ STYLE="Cinematic hand-painted 2D history documentary illustration, storybook ani
 
 def post(url,headers,payload,attempts=3):
     if os.getenv("MANUAL_FULL_PIPELINE") == "true":
-        attempts=max(attempts,5)
+        attempts=min(attempts,2)
     for i in range(attempts):
         try:
             r=requests.post(url,headers=headers,json=payload,timeout=110)
@@ -36,7 +37,7 @@ def post(url,headers,payload,attempts=3):
             problem=type(e).__name__
         if i==attempts-1: raise RuntimeError("API failed after retries: "+problem)
         print(problem,"retrying",flush=True)
-        time.sleep(min(90, 5*2**i) if os.getenv('MANUAL_FULL_PIPELINE') == 'true' else 3*2**i)
+        time.sleep(3 if os.getenv('MANUAL_FULL_PIPELINE') == 'true' else 3*2**i)
 
 def llm(prompt):
     try:
@@ -176,7 +177,7 @@ def segment(text,target=36):
         else: scenes.append(" ".join(group))
     return scenes
 
-def image(prompt,i,topic="",narration="",fallback=False):
+def _cloud_image(prompt,i,topic="",narration="",fallback=False):
     style_block=standards.active_style_block()
     if style_block not in prompt:
         prompt=style_block+" "+prompt
@@ -220,6 +221,8 @@ def image(prompt,i,topic="",narration="",fallback=False):
             time.sleep(3*(2**attempt));continue
         if enh.is_quota_response(r):
             raise ImageQuotaExhausted("Cloudflare free image quota or rate limit reached")
+        if r.status_code in TRANSIENT and os.getenv("MANUAL_FULL_PIPELINE")=="true":
+            raise ImageQuotaExhausted("Cloudflare image HTTP "+str(r.status_code))
         if r.status_code in TRANSIENT and attempt<2:
             time.sleep(3*(2**attempt));continue
         if r.status_code>=400:
@@ -247,6 +250,75 @@ def image(prompt,i,topic="",narration="",fallback=False):
         "fingerprint":fingerprint}),encoding="utf-8")
     return dest
 
+
+_IMAGE_PLAN=[]
+_CLOUD_BLOCKED=False
+
+def _image_fingerprint(prompt):
+    style=standards.active_style_block()
+    if style not in prompt:prompt=style+" "+prompt
+    return hashlib.sha256((prompt+"\0"+os.getenv("IMAGE_PROVIDER","cloudflare").lower()).encode()).hexdigest()
+
+def _has_image(prompt,index):
+    path=WORK/("image_%03d.jpg"%index)
+    meta=path.with_suffix(".source.json")
+    if not path.is_file() or path.stat().st_size<1000 or not meta.is_file():return False
+    try:
+        data=json.loads(meta.read_text())
+        return data.get("kind")=="generated_illustration" and data.get("fingerprint")==_image_fingerprint(prompt)
+    except (ValueError,OSError):return False
+
+def _store_kaggle(raw,prompt,index,model):
+    path=WORK/("image_%03d.jpg"%index)
+    with Image.open(io.BytesIO(raw)) as image:
+        image.convert("RGB").save(path,quality=94)
+    path.with_suffix(".source.json").write_text(json.dumps({"kind":"generated_illustration","provider":"kaggle-"+model,"fingerprint":_image_fingerprint(prompt)}))
+    return path
+
+def _gpu_image(prompt,index):
+    model="klein" if os.getenv("MIGRATION_LANGUAGE")=="hi" else "zimage"
+    kaggle_image.ensure_smoke(model)
+    scope="long-"+episode_checkpoint.episode_id()
+    request=OUT/"kaggle_image_batch.json"
+    if request.exists():
+        saved=json.loads(request.read_text())
+        if saved.get("complete"):
+            request.unlink()
+    if request.exists():
+        saved=json.loads(request.read_text())
+        jobs=saved["jobs"]
+        if saved.get("scope")!=scope or saved.get("model")!=model:
+            raise RuntimeError("GPU image request belongs to another episode")
+    else:
+        if index<len(_IMAGE_PLAN) and prompt==_IMAGE_PLAN[index]["image_prompt"]:
+            indices=[n for n in range(index,len(_IMAGE_PLAN)) if not _has_image(_IMAGE_PLAN[n]["image_prompt"],n)][:100]
+            jobs=[{"id":"scene-"+str(n),"prompt":_IMAGE_PLAN[n]["image_prompt"],"seed":42+n,"index":n} for n in indices]
+        else:
+            jobs=[{"id":"scene-"+str(index),"prompt":prompt,"seed":42+index,"index":index}]
+        request.write_text(json.dumps({"scope":scope,"model":model,"jobs":jobs},ensure_ascii=False))
+        episode_checkpoint.flush(force=True)
+    images,rows=kaggle_image.batch(jobs,model,"landscape",scope)
+    for job in jobs:
+        _store_kaggle(images[job["id"]],job["prompt"],job["index"],model)
+    request.write_text(json.dumps({"scope":scope,"model":model,"jobs":jobs,"complete":True}))
+    episode_checkpoint.flush(force=True)
+    if _has_image(prompt,index):
+        return WORK/("image_%03d.jpg"%index)
+    return _gpu_image(prompt,index)
+
+def image(prompt,i,topic="",narration="",fallback=False):
+    global _CLOUD_BLOCKED
+    if _has_image(prompt,i):return WORK/("image_%03d.jpg"%i)
+    request=OUT/"kaggle_image_batch.json"
+    if kaggle_image.enabled() and (_CLOUD_BLOCKED or (request.exists() and not json.loads(request.read_text()).get("complete"))):
+        return _gpu_image(prompt,i)
+    try:
+        return _cloud_image(prompt,i,topic,narration,fallback)
+    except (ImageQuotaExhausted, requests.ConnectionError, requests.Timeout) as exc:
+        if not kaggle_image.enabled():raise
+        _CLOUD_BLOCKED=True
+        print("Cloudflare temporarily unavailable; switching to asynchronous Kaggle image backup",flush=True)
+        return _gpu_image(prompt,i)
 
 class ImageQuotaExhausted(RuntimeError):
     """Signal nonfatal switch to local graphic rendering."""
@@ -582,6 +654,8 @@ def main():
     if entertainment:
         for metrics in caption_qa.values():
             metrics["timing"]="measured synthesized phrase durations; not word-aligned"
+    global _IMAGE_PLAN
+    _IMAGE_PLAN=plan
     generated_scenes=set()
     images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
     for i,entry in enumerate(plan):

@@ -17,6 +17,9 @@ def deferred(reason):
     print("RETRY_LATER: "+reason,flush=True)
     raise RetryLater(reason)
 
+def transient(reason):
+    return bool(re.search(r"HTTP[ :]+(?:429|500|502|503|504|524)\b|quota|rate.limit|neurons|request budget reached|resource.exhausted|connection failed|temporarily unavailable|timed out",str(reason),re.I))
+
 def enabled():
     return os.getenv("MANUAL_FULL_PIPELINE")=="true" and os.getenv("KAGGLE_IMAGE_BACKUP")=="true" and os.getenv("LEGACY_TEST")!="true"
 
@@ -104,7 +107,15 @@ def batch(jobs,model,orientation,scope, *, smoke=False):
         print("Kaggle image results:",json.dumps(rows),flush=True)
         return outputs,rows
 
+_smoke_ok=set()
+
+def ensure_smoke(model):
+    if model not in _smoke_ok:
+        smoke(model)
+        _smoke_ok.add(model)
+
 def reference_image(prompt,refs,orientation):
+    ensure_smoke("klein")
     # Same exact prompt and actual reference bytes identify the GPU request.
     encoded=[base64.b64encode(raw).decode("ascii") for mime,raw in refs]
     job={"id":"reference","prompt":prompt[:6000],"refs":encoded,"seed":42}
