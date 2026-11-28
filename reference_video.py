@@ -182,6 +182,8 @@ def build_visual_lock(bundle, output):
         "(at least 35 characters, maximum 1500). Character bible MUST define one fixed "
         "ORIGINAL stick-figure/cartoon protagonist with face, hair, silhouette, outfit, "
         "limb lengths, distinguishing marks and identical proportions across all scenes. "
+        "Define permanent anatomy and clothing only. Never lock handheld props, facial "
+        "expressions, gestures, poses, scenery or temporary effects into identity. "
         "Capture the hand-drawn 2D reference aesthetic, palette, facial expressions, "
         "shot composition and background textures. Exclude watermarks, reference captions "
         "and protected character identities."
@@ -240,6 +242,10 @@ def storyboard(scenes, lock, bundle, output, *, orientation="portrait"):
         "The image_prompt must be 60-1200 characters, English, clearly specifying "
         "subject, pose, essential visible props, environment and action from the narration. "
         "Use the same fixed stick figure identity and reference style. No words or logos. "
+        "Describe scene-specific action, essential objects and framing; do not redesign "
+        "the character or repeat the entire character bible. Handheld props and "
+        "expressions change with narration. Use one clear action and keep essential "
+        "objects inside the frame. "
         "Do not introduce extra events or change the historical topic. "
         "Composition and emotion must be nonempty strings."
     )
@@ -309,8 +315,22 @@ def cloudflare_reference_image(prompt, reference_bytes, orientation):
                     data={"prompt":prompt[:6000],"width":str(width),"height":str(height)},
                     timeout=(15,150))
     if r.status_code>=400:
+        # Preserve provider diagnostics without logging credentials or request bodies.
+        codes=[]
+        messages=[]
+        try:
+            for item in r.json().get("errors",[])[:3]:
+                if isinstance(item,dict):
+                    codes.append(str(item.get("code",""))[:40])
+                    messages.append(str(item.get("message",""))[:350])
+        except (ValueError,AttributeError,TypeError):
+            pass
+        detail="; ".join(codes+messages)
+        for secret in (account,token):
+            if secret:detail=detail.replace(secret,"[redacted]")
+        detail=re.sub(r"https?://\S+","[url]",detail)
         raise ImageGenerationNotConfigured("Cloudflare reference-image API HTTP "+str(r.status_code)+
-            "; check existing Workers AI free quota and model permissions")
+            ("; "+detail if detail else "; provider returned no structured error"))
     if r.headers.get("content-type","").startswith("image/"):
         raw=r.content
     else:
@@ -396,6 +416,11 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
         "issues (array of short strings). Compare actual visible character identity, "
         "face, outfit, silhouette, limb style and expected action against the anchor. "
         "Allow ordinary expression and pose changes when they serve this scene. "
+        "Permanent identity means facial drawing language, hair, proportions, outfit and "
+        "silhouette; temporary props, expressions, gestures and environmental effects "
+        "are not identity. Anchor props are not mandatory unless essential to this "
+        "scene narration or action. Do not reject incidental background details or "
+        "minor expression variation that preserves the recognizable face design. "
         "A consistent character can sit, stand, or move; do not require the anchor pose. "
         "Reject meaningful identity drift, incorrect required pose, missing essential props "
         "or unrelated action. Report precise corrections, especially missing objects.",
@@ -455,7 +480,9 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
     anchor_prompt=("Draw ONE original full-body minimalist ancient stick figure, in a neutral "
         "pose against a plain warm paper background. Copy ONLY the drawing language of "
         "the supplied references, not their existing identities or poses. "
-        "No extra character, text, scenery or props. FIXED IDENTITY: "+character+
+        "No extra character, text, scenery or props. FIXED IDENTITY (anatomy and "
+        "clothing only; ignore handheld props or temporary expressions in the "
+        "description): "+character+
         "\nStyle: "+global_style)
     if recover:
         anchor=anchor_path.read_bytes()
@@ -510,13 +537,13 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
             "SCENE TO DRAW (highest priority): "+shot["image_prompt"]+
             "\nNarration meaning: "+shot["narration"]+
             "\nComposition: "+shot["composition"]+"; expression: "+shot["emotion"]+
-            "\nEvery essential prop and required pose/action must appear clearly. "
+            "\nShow the essential narrated action clearly. Include only props required for THIS scene; never require unrelated handheld objects from the anchor or character description. Preserve permanent anatomy and clothing, not temporary expressions or poses. Keep essential objects inside the frame. "
             "Image reference 0 is the sole authority for protagonist appearance, "
             "NOT its pose or background. Preserve exactly its facial design, hair, "
             "hands, limb proportions, outfit and line style. Change the pose to match "
             "the scene. Other references are style examples only; do not copy their content. "
             "Draw one finished original 2D illustration, no lettering, no logos. "
-            "\nCharacter identity: "+character+
+            "\nCharacter identity (permanent features only; ignore temporary props or expressions in this description): "+character+
             "\nStyle: "+global_style
         )
         last_error=None
@@ -530,7 +557,8 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                          "the canonical character. Correct ALL the following defects first: "+
                          str(last_error)[:700]+"\n"+prompt)
             else:
-                refs=[anchor_ref]+first_refs[:1]
+                # Avoid importing unrelated clothing or faces from style examples.
+                refs=[anchor_ref]
                 request=prompt
                 if attempt:
                     # A fresh composition avoids repeatedly copying flawed limbs
@@ -545,7 +573,13 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                              "Never add gloves, boots, thick filled limbs or realistic hands "
                              "unless the fixed identity explicitly requires them. "
                              "Fix these defects: "+str(last_error)[:700]+"\n"+prompt)
-            raw=create_image(request,refs,orientation=orientation)
+            try:
+                raw=create_image(request,refs,orientation=orientation)
+            except ImageGenerationNotConfigured as exc:
+                audit.append({"scene_id":n,"attempt":attempt+1,"passed":False,
+                              "provider_error":str(exc)[:900]})
+                write_json(out/"scene_qc_attempts.json",audit)
+                raise
             try:
                 check_image(raw)
                 # Review the exact final cropped/encoded scene, not an image whose
