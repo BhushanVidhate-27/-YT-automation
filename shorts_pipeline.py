@@ -236,7 +236,7 @@ def synthesize(beats, *, lang="en"):
     from kokoro import KPipeline
     # The default Hindi voice speaks slowly relative to five-second action beats.
     lang_code, voice_name, speed = {"en": ("a", "af_heart", 1.0),
-                                   "hi": ("h", "hm_omega", 1.12)}[lang]
+                                   "hi": ("h", "hf_alpha", 1.12)}[lang]
     voice=KPipeline(lang_code=lang_code, device="cpu")
     for index,beat in enumerate(beats):
         samples = synthesize_beat(voice, beat["narration"], voice_name, speed)
