@@ -6,6 +6,18 @@ on:
         description: 'Verify new channel credentials only; no rendering'
         type: boolean
         default: true
+      legacy_test:
+        description: 'Use existing credentials for a private migration test only'
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      verify_channel:
+        type: boolean
+        default: true
+      legacy_test:
+        type: boolean
+        default: false
 permissions:
   contents: read
   packages: read
@@ -23,6 +35,7 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
+      LEGACY_TEST: ${{ inputs.legacy_test && 'true' || 'false' }}
       EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_HINDI }}
       MIGRATION_LANGUAGE: 'hi'
       PYTHONUNBUFFERED: '1'
@@ -34,7 +47,7 @@ jobs:
       REFERENCE_IMAGE_PROVIDER: cloudflare
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_HINDI }}
+      GEMINI_API_KEY: ${{ (inputs.legacy_test && secrets.GEMINI_API_KEY) || (!inputs.legacy_test && secrets.GEMINI_API_KEY_HINDI) || '' }}
       SHORTS_VOICE_PROVIDER: google
       SHORTS_VOICE_PROVIDER_EN: legacy
       GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
@@ -47,17 +60,17 @@ jobs:
       ENABLE_PAID_IMAGE_API: ${{ vars.ENABLE_PAID_IMAGE_API || 'false' }}
       GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image' }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
-      YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_HINDI }}
-      YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
-      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+      YOUTUBE_CLIENT_ID: ${{ (inputs.legacy_test && secrets.YOUTUBE_CLIENT_ID) || (!inputs.legacy_test && secrets.YT_CLIENT_ID_HINDI) || '' }}
+      YOUTUBE_CLIENT_SECRET: ${{ (inputs.legacy_test && secrets.YOUTUBE_CLIENT_SECRET) || (!inputs.legacy_test && secrets.YT_CLIENT_SECRET_HINDI) || '' }}
+      YOUTUBE_REFRESH_TOKEN: ${{ (inputs.legacy_test && secrets.YOUTUBE_REFRESH_TOKEN) || (!inputs.legacy_test && secrets.YT_REFRESH_TOKEN_HINDI) || '' }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_HINDI }}
-      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_HINDI }}
-      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI }}
+      GOOGLE_CLIENT_ID: ${{ (inputs.legacy_test && secrets.GOOGLE_CLIENT_ID) || (!inputs.legacy_test && secrets.GOOGLE_CLIENT_ID_HINDI) || '' }}
+      GOOGLE_CLIENT_SECRET: ${{ (inputs.legacy_test && secrets.GOOGLE_CLIENT_SECRET) || (!inputs.legacy_test && secrets.GOOGLE_CLIENT_SECRET_HINDI) || '' }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ (inputs.legacy_test && secrets.GOOGLE_DRIVE_REFRESH_TOKEN) || (!inputs.legacy_test && secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI) || '' }}
       KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
-      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ (inputs.legacy_test && vars.GOOGLE_DRIVE_FOLDER_ID) || (!inputs.legacy_test && vars.GOOGLE_DRIVE_FOLDER_ID_HINDI) || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify expected YouTube channel (read-only)
@@ -66,12 +79,24 @@ jobs:
           import os
           from youtube_uploader import youtube_client
           expected = os.environ.get("EXPECTED_YOUTUBE_CHANNEL_ID")
-          if not expected:
+          legacy = os.environ.get("LEGACY_TEST") == "true"
+          if not legacy and not expected:
               raise SystemExit("Missing expected channel ID")
           items = youtube_client().channels().list(part="id", mine=True).execute().get("items", [])
-          if len(items) != 1 or items[0]["id"] != expected:
+          if len(items) != 1 or (not legacy and items[0]["id"] != expected):
               raise SystemExit("OAuth channel does not match configured target")
-          print("Expected channel verified; no upload performed")
+          print("Legacy channel authenticated" if legacy else "Expected channel verified; no upload performed")
+      - name: Isolate legacy test Drive output from production
+        if: ${{ inputs.legacy_test && !inputs.verify_channel }}
+        run: |
+          python - <<'PY'
+          import os
+          from drive_handoff import drive_client, create_folder
+          service = drive_client()
+          folder = create_folder(service, os.environ["GOOGLE_DRIVE_FOLDER_ID"], "migration-test-hs-" + os.environ["GITHUB_RUN_ID"])
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write("GOOGLE_DRIVE_FOLDER_ID=" + folder + "\n")
+          PY
           PY
       - name: Validate strict PDF topic whitelist
         if: ${{ !inputs.verify_channel }}
@@ -158,3 +183,8 @@ jobs:
             short_output/short_report.json
           if-no-files-found: error
           retention-days: 7
+
+      - name: Save selected preview to isolated Drive folder and verify private upload
+        if: ${{ inputs.legacy_test && !inputs.verify_channel }}
+        run: |
+          python migration_private_test.py hs short_output/short_hi.mp4

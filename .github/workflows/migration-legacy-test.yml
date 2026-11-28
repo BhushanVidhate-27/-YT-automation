@@ -1,0 +1,40 @@
+name: One-time four-workflow legacy credential test
+on:
+  push:
+    branches: ['migration/hs-hl-es-el']
+    paths: ['.github/workflows/migration-legacy-test.yml']
+permissions:
+  contents: read
+  packages: read
+  actions: read
+jobs:
+  hs:
+    uses: ./.github/workflows/hs.yml
+    with:
+      verify_channel: false
+      legacy_test: true
+    secrets: inherit
+  es:
+    needs: hs
+    if: ${{ always() && !cancelled() }}
+    uses: ./.github/workflows/es.yml
+    with:
+      verify_channel: false
+      legacy_test: true
+    secrets: inherit
+  hl:
+    needs: es
+    if: ${{ always() && !cancelled() }}
+    uses: ./.github/workflows/hl.yml
+    with:
+      verify_channel: false
+      legacy_test: true
+    secrets: inherit
+  el:
+    needs: hl
+    if: ${{ always() && !cancelled() }}
+    uses: ./.github/workflows/el.yml
+    with:
+      verify_channel: false
+      legacy_test: true
+    secrets: inherit
