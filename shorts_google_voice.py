@@ -24,7 +24,7 @@ FPS=24
 MODEL="gemini-3.8-flash-tts"
 ALIGN_MODEL="gemini-3.5-flash-lite"
 ROOT="https://generativelanguage.googleapis.com/v1beta/models"
-VOICE="Charon"
+VOICE="Kore"
 
 class VoiceUnavailable(RuntimeError):
     pass
