@@ -1,0 +1,62 @@
+name: Daily four-video morning production
+on:
+  schedule:
+    - cron: '30 0 * * *' # 6 AM IST
+  workflow_dispatch:
+    inputs:
+      publish_public:
+        description: 'Publish only after all gates for each video pass'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: daily-four-video-production
+  cancel-in-progress: false
+jobs:
+  hs:
+    # Owner-controlled rollout. No public scheduled output until all four tests pass.
+    if: ${{ (github.event_name == 'workflow_dispatch' || vars.DAILY_FOUR_PRODUCTION_ENABLED == 'true') && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/hs.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish_public }}
+      publish_public: ${{ vars.DAILY_FOUR_PRODUCTION_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish_public) }}
+    secrets: inherit
+  es:
+    # Owner-controlled rollout. No public scheduled output until all four tests pass.
+    if: ${{ (github.event_name == 'workflow_dispatch' || vars.DAILY_FOUR_PRODUCTION_ENABLED == 'true') && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/es.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish_public }}
+      publish_public: ${{ vars.DAILY_FOUR_PRODUCTION_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish_public) }}
+    secrets: inherit
+  hl:
+    # Owner-controlled rollout. No public scheduled output until all four tests pass.
+    if: ${{ (github.event_name == 'workflow_dispatch' || vars.DAILY_FOUR_PRODUCTION_ENABLED == 'true') && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/hl.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish_public }}
+      publish_public: ${{ vars.DAILY_FOUR_PRODUCTION_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish_public) }}
+    secrets: inherit
+  el:
+    # Owner-controlled rollout. No public scheduled output until all four tests pass.
+    if: ${{ (github.event_name == 'workflow_dispatch' || vars.DAILY_FOUR_PRODUCTION_ENABLED == 'true') && github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/el.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish_public }}
+      publish_public: ${{ vars.DAILY_FOUR_PRODUCTION_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish_public) }}
+    secrets: inherit
