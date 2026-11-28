@@ -69,8 +69,17 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
         except (ValueError,OSError,TypeError,KeyError):
             pass
     explainer=os.getenv("EXPLAINER_MODE","false").lower()=="true"
-    visuals = []
+    partial=Path(out_dir)/"visual_plan.partial.json"
+    visuals=[]
+    if partial.exists():
+        try:
+            saved=json.loads(partial.read_text(encoding="utf-8"))
+            if saved.get("digest")==digest and len(saved.get("items",[]))<=len(scenes):
+                visuals=saved["items"]
+        except (ValueError,OSError,TypeError):pass
     for start in range(0, len(scenes), 5):
+        if start+len(scenes[start:start+5])<=len(visuals):continue
+        if start!=len(visuals):raise ValueError("Misaligned partial visual plan")
         batch = scenes[start:start + 5]
         numbered = [{
             "index":start+i,
@@ -116,10 +125,18 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
             prompt += " For this explainer use sparse original ink line illustrations, pale uncluttered backgrounds, a simple expressive recurring human figure, limited color accents and one clear visual idea per narrated sentence. Prefer causal diagrams and object closeups over scenic cinematic portraits. Keep adjacent illustrations visually connected."
         if explainer:
             prompt = ("Storyboard an original educational ink explainer. " + standards.director_rules() + " " + standards.active_style_block() + " Recurring character and object bible: " + character["visual_description"] + ". Topic: " + topic + ". For every index depict exactly the current narration, using preceding and following sentences only for continuity. Choose a concrete subject and visible action; retain recurring designs and spatial relationships. No text inside art. Return JSON with scenes: each has index, subject, single_action, prompt, visual_kind, shot_size, lighting. All input indices must be present. Input: " + json.dumps(numbered,ensure_ascii=False))
-        data = ask(prompt)
-        by_index = {int(v["index"]): v for v in data.get("scenes", []) if isinstance(v, dict) and "index" in v}
-        if explainer and set(by_index) != set(range(start,start+len(batch))):
-            raise ValueError("Explainer storyboard batch is missing sentence beats")
+        by_index={}
+        for attempt in range(4):
+            missing=set(range(start,start+len(batch)))-set(by_index)
+            if not missing:break
+            try:
+                data=ask(prompt+" Return only these missing indices: "+str(sorted(missing)))
+                for v in data.get("scenes",[]):
+                    if isinstance(v,dict) and str(v.get("index","")).isdigit() and int(v["index"]) in missing and (not explainer or (len(str(v.get("prompt","")).strip())>=35 and len(str(v.get("single_action","")).strip())>=8)):
+                        by_index[int(v["index"])]=v
+            except (RuntimeError,ValueError,requests.RequestException):continue
+        if explainer and set(by_index)!=set(range(start,start+len(batch))):
+            raise ValueError("Explainer storyboard batch is missing sentence beats; previous batches preserved")
         for offset, narration in enumerate(batch):
             idx = start + offset
             entry = by_index.get(idx, {})
@@ -145,6 +162,11 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
                 "image_prompt": (base+p)[:1900],
                 "visual_kind": str(entry.get("visual_kind", "illustration")),
             })
+        tmp=partial.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"digest":digest,"items":visuals},ensure_ascii=False),encoding="utf-8")
+        tmp.replace(partial)
+        import episode_checkpoint
+        episode_checkpoint.flush()
     standards.validate_storyboard(visuals,len(scenes))
     dest.write_text(json.dumps(visuals, ensure_ascii=False, indent=2), encoding="utf-8")
     stamp.write_text(digest,encoding="utf-8")
@@ -221,35 +243,61 @@ def local_fallback_card(topic, narration, index, destination):
 
 
 def translate_scenes(scenes, ask, out_dir):
-    """Translate small batches preserving indexing, avoiding a massive gateway request."""
-    dest = Path(out_dir) / "hindi_scenes.json"
+    """Save every validated translation, retry only omitted or invalid indices."""
+    dest=Path(out_dir)/"hindi_scenes.json"
     stamp=Path(out_dir)/"hindi_scenes.inputs.sha256"
+    partial=Path(out_dir)/"hindi_scenes.partial.json"
     digest=hashlib.sha256(json.dumps(scenes,ensure_ascii=False).encode("utf-8")).hexdigest()
+    def valid(value):
+        return isinstance(value,str) and bool(re.search("[\\u0900-\\u097f]",value))
     if dest.exists() and stamp.exists() and stamp.read_text().strip()==digest:
         data=json.loads(dest.read_text(encoding="utf-8"))
-        if len(data)==len(scenes):return data
-    translated = []
-    for start in range(0, len(scenes), 4):
-        batch = scenes[start:start + 4]
-        items = [{"index": start + i, "text": text} for i, text in enumerate(batch)]
-        prompt = (
-            "Translate each English documentary narration into natural spoken Hindi in Devanagari. "
-            "Keep historical facts, names and nuance exactly the same. No new claims, no headings, "
-            "no explanations. Return JSON with one item for each original index: "
-            '{"items":[{"index":0,"hindi":"..."}]}. Source: '
-            + json.dumps(items, ensure_ascii=False)
-        )
-        data = ask(prompt)
-        by_idx = {int(v["index"]): v["hindi"] for v in data.get("items", [])
-                  if isinstance(v, dict) and "index" in v and "hindi" in v}
-        for i in range(len(batch)):
-            value = str(by_idx.get(start + i, "")).strip()
-            if not value or not re.search("[\u0900-\u097f]", value):
-                raise ValueError("Missing or invalid Hindi translation for scene " + str(start + i))
-            translated.append(value)
-    dest.write_text(json.dumps(translated, ensure_ascii=False, indent=2), encoding="utf-8")
+        if len(data)==len(scenes) and all(valid(v) for v in data):return data
+    translated={}
+    if partial.exists():
+        try:
+            saved=json.loads(partial.read_text(encoding="utf-8"))
+            if saved.get("digest")==digest:
+                translated={int(k):v for k,v in saved["items"].items() if k.isdigit() and 0<=int(k)<len(scenes) and valid(v)}
+        except (ValueError,OSError,KeyError,TypeError):pass
+    def save():
+        tmp=partial.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"digest":digest,"items":translated},ensure_ascii=False),encoding="utf-8")
+        tmp.replace(partial)
+        import episode_checkpoint
+        episode_checkpoint.flush()
+    def request(indices):
+        items=[{"index":n,"text":scenes[n]} for n in indices]
+        prompt=("Translate each English documentary narration into natural spoken Hindi in Devanagari. Keep historical facts, names and nuance exactly the same. No new claims, headings or explanations. Preserve every index. Return JSON with one item for each original index: "
+                '{"items":[{"index":0,"hindi":"..."}]}. Source: '+json.dumps(items,ensure_ascii=False))
+        try:
+            data=ask(prompt)
+        except (RuntimeError,ValueError,requests.RequestException) as exc:
+            print("Translation request failed:",type(exc).__name__,flush=True)
+            return
+        if not isinstance(data,dict) or not isinstance(data.get("items"),list):return
+        for row in data["items"]:
+            if not isinstance(row,dict):continue
+            idx=row.get("index")
+            if isinstance(idx,str) and idx.isdigit():idx=int(idx)
+            if type(idx) is int and idx in indices and valid(row.get("hindi")):
+                translated[idx]=row["hindi"].strip()
+        save()
+    for start in range(0,len(scenes),4):
+        missing=[n for n in range(start,min(start+4,len(scenes))) if n not in translated]
+        if missing:request(missing)
+        for n in missing:
+            for attempt in range(4):
+                if n in translated:break
+                request([n])
+            if n not in translated:raise ValueError("Missing or invalid Hindi translation for scene "+str(n)+"; partial checkpoint saved")
+        print("Hindi translation",len(translated),"/",len(scenes),flush=True)
+    result=[translated[n] for n in range(len(scenes))]
+    dest.write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     stamp.write_text(digest,encoding="utf-8")
-    return translated
+    import episode_checkpoint
+    episode_checkpoint.flush(force=True)
+    return result
 
 
 async def _synthesize_hindi(text, filename, capture_words=False):
@@ -329,6 +377,8 @@ def hindi_audio_with_durations(scenes,work_dir,out_dir,capture_words=False):
                         raise RuntimeError("Hindi TTS failed for scene "+str(i+1)) from error
                     import time
                     time.sleep(2**attempt)
+        import episode_checkpoint
+        episode_checkpoint.flush()
         files.append(dest)
         durations.append(media_duration(dest))
         print("Hindi narration",i+1,"/",len(scenes),flush=True)

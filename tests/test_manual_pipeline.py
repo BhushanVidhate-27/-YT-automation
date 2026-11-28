@@ -61,6 +61,27 @@ class ManualPipelineTests(unittest.TestCase):
             self.assertGreaterEqual(len({x["url"] for x in p["notes"]}),2)
         self.assertNotEqual(pipeline.choose_research_pack("hi",{hi["topic"]})["topic"],hi["topic"])
 
+    def test_translation_recovers_missing_index_and_partial(self):
+        import documentary_enhancements as enh
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ,{"MANUAL_FULL_PIPELINE":"false"}):
+            calls=[]
+            def ask(prompt):
+                rows=json.loads(prompt.split("Source: ",1)[1])
+                ids=[r["index"] for r in rows]
+                calls.append(ids)
+                return {"items":[{"index":i,"hindi":"पानी बहता है"} for i in (ids[:1] if len(ids)>1 else ids)]}
+            result=enh.translate_scenes(["Water flows.","Stone channels.","A bridge."],ask,td)
+            self.assertEqual(len(result),3)
+            self.assertEqual(calls,[[0,1,2],[1],[2]])
+            self.assertEqual(enh.translate_scenes(["Water flows.","Stone channels.","A bridge."],lambda _:self.fail("cache not reused"),td),result)
+
+    def test_checkpoint_allowlist(self):
+        import episode_checkpoint as ep
+        for name in ("section_01.json","hindi_scenes.partial.json","visual_plan.partial.json","scenes/clip_hi_010.mp4.cache.json","scenes/audio_001.wav.cache.json"):
+            self.assertTrue(ep.allowed(name),name)
+        for name in ("../secret","manual_release_review.json","scenes/../../secret","documentary_hi.mp4"):
+            self.assertFalse(ep.allowed(name),name)
+
     def test_legacy_and_wrong_language_rejected(self):
         with patch.dict(os.environ, {"MANUAL_FULL_PIPELINE":"true","LEGACY_TEST":"true","MIGRATION_LANGUAGE":"hi"}):
             with self.assertRaises(RuntimeError):

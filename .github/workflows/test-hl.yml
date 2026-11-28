@@ -2,6 +2,10 @@ name: Test Hindi long-form — isolated manual
 on:
   workflow_dispatch:
     inputs:
+      resume_run_id:
+        description: 'Optional failed run ID to resume'
+        type: string
+        default: ''
       publish_public:
         description: 'Publish publicly instead of privately after quality checks'
         type: boolean
@@ -17,6 +21,7 @@ jobs:
       verify_channel: false
       legacy_test: false
       full_pipeline: true
+      resume_run_id: ${{ inputs.resume_run_id }}
       test_private: true
       publish_public: ${{ inputs.publish_public }}
     secrets: inherit

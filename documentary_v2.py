@@ -12,6 +12,7 @@ import production_standards as standards
 import captioning
 import script_narration as spoken_script
 import audio_engine
+import episode_checkpoint
 import editorial_profiles as profiles
 import youtube_packaging as youtube_package
 
@@ -135,6 +136,7 @@ def script(topic):
                   "source_digest":identity,
                   "qa":check}
             cached.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+            episode_checkpoint.flush(force=True)
         sections.append(data["narration"].strip())
         section_checks.append(data.get("qa",{"cache_reused":True}))
         print("Written and validated",i+1,"/5",
@@ -220,6 +222,14 @@ def image(prompt,i,topic="",narration="",fallback=False):
             raise ImageQuotaExhausted("Cloudflare free image quota or rate limit reached")
         if r.status_code in TRANSIENT and attempt<2:
             time.sleep(3*(2**attempt));continue
+        if r.status_code>=400:
+            try:
+                errors=r.json().get("errors",[])
+                details="; ".join(str(x.get("code",""))+" "+str(x.get("message",""))[:250] for x in errors if isinstance(x,dict))
+            except (ValueError,AttributeError,TypeError):details=""
+            for secret in (account,token):
+                if secret:details=details.replace(secret,"[redacted]")
+            print("Cloudflare image HTTP",r.status_code,details,flush=True)
         r.raise_for_status()
         break
     if r.headers.get("content-type","").startswith("image/"): binary=r.content
@@ -290,6 +300,7 @@ def audio(scenes,spoken_scenes=None):
             if capture:
                 timing_path.write_text(json.dumps(timing,ensure_ascii=False),encoding="utf-8")
             audio_engine.mark_cached(file,key,"kokoro-0.9",voice_name)
+        episode_checkpoint.flush()
         if rate!=24000:raise RuntimeError("Unexpected Kokoro audio rate")
         pause=np.zeros(7200 if os.getenv("EXPLAINER_MODE","false").lower()=="true" else 3600,dtype=np.float32)
         segments.extend([samples,pause])
@@ -311,7 +322,12 @@ def clip(src,i,seconds,language="en",edit=None):
     fps=cfg["fps"]
     width,height=cfg["width"],cfg["height"]
     dest=WORK/("clip_%s_%03d.mp4"%(language,i))
-    if dest.exists() and dest.stat().st_size>1000:return dest
+    clip_stamp=dest.with_suffix(".mp4.cache.json")
+    key=hashlib.sha256(json.dumps([episode_checkpoint.sha(src),seconds,language,edit,cfg],sort_keys=True).encode()).hexdigest()
+    if dest.exists() and dest.stat().st_size>1000 and clip_stamp.exists():
+        try:
+            if json.loads(clip_stamp.read_text()).get("key")==key:return dest
+        except (ValueError,OSError):pass
     prepared=WORK/("prepared_%03d.jpg"%i)
     edit=edit or {"camera":"push_in","overlay_type":"none","overlay_text":""}
     decorated=WORK/("overlay_%s_%03d.png"%(language,i))
@@ -344,6 +360,8 @@ def clip(src,i,seconds,language="en",edit=None):
     cmd += ["-frames:v", str(frames)]
     cmd+=profiles.export_video_args(fps,cfg_name)+["-an",str(dest)]
     subprocess.run(cmd,check=True)
+    clip_stamp.write_text(json.dumps({"key":key}))
+    episode_checkpoint.flush()
     return dest
 
 def render_language(images,durations,voice_path,language,edits,motion=None):
@@ -517,25 +535,30 @@ def main():
             "single_action":plan[i]["single_action"],
             "style_id":plan[i].get("entertainment_style","handpainted-history-2d-v1")}
            for i,entry in enumerate(edits)]
+    episode_checkpoint.flush(force=True)
     # Audio FIRST: duration and spoken language drive the shot timeline.
-    english_manifest=spoken_script.narration_manifest(
-        scenes,OUT/"narration_plan_en.json",lang="en")
-    english_spoken=[row["spoken_text"] for row in english_manifest]
+    selected=os.getenv("MIGRATION_LANGUAGE") if os.getenv("MANUAL_FULL_PIPELINE")=="true" and not entertainment and not short_preview else None
+    tracks={}
     measured_caption_paths={}
-    if entertainment:
-        import performance_media
-        en_groups=performance_media.phrase_plan(scenes)
-        en_flat=[part.replace("\n"," ") for group in en_groups for part in group]
-        en_spoken=[spoken_script.normalize_spoken(part,lang="en") for part in en_flat]
-        english_audio,en_phrase_lengths=audio(en_flat,spoken_scenes=en_spoken)
-        measured_caption_paths["en"],english_lengths=performance_media.measured_captions(
-            en_groups,en_phrase_lengths,OUT/"captions_en.srt")
-    else:
-        english_audio,english_lengths=audio(scenes,spoken_scenes=english_spoken)
-    if short_preview:
-        english_audio, english_lengths = one_minute_voice(english_audio, english_lengths)
-    tracks = {"en": (scenes, english_audio, english_lengths)}
-    if not short_preview:
+    english_lengths=[]
+    if selected!="hi":
+        english_manifest=spoken_script.narration_manifest(
+            scenes,OUT/"narration_plan_en.json",lang="en")
+        english_spoken=[row["spoken_text"] for row in english_manifest]
+        if entertainment:
+            import performance_media
+            en_groups=performance_media.phrase_plan(scenes)
+            en_flat=[part.replace("\n"," ") for group in en_groups for part in group]
+            en_spoken=[spoken_script.normalize_spoken(part,lang="en") for part in en_flat]
+            english_audio,en_phrase_lengths=audio(en_flat,spoken_scenes=en_spoken)
+            measured_caption_paths["en"],english_lengths=performance_media.measured_captions(
+                en_groups,en_phrase_lengths,OUT/"captions_en.srt")
+        else:
+            english_audio,english_lengths=audio(scenes,spoken_scenes=english_spoken)
+        if short_preview:
+            english_audio, english_lengths = one_minute_voice(english_audio, english_lengths)
+        tracks["en"] = (scenes, english_audio, english_lengths)
+    if not short_preview and selected!="en":
         hindi_scenes = enh.translate_scenes(scenes, llm, OUT)
         spoken_script.narration_manifest(hindi_scenes, OUT / "narration_plan_hi.json", lang="hi")
         if entertainment:
@@ -547,6 +570,7 @@ def main():
         else:
             hindi_audio,hindi_lengths=enh.hindi_audio_with_durations(hindi_scenes,WORK,OUT)
         tracks["hi"] = (hindi_scenes, hindi_audio, hindi_lengths)
+    episode_checkpoint.flush(force=True)
     caption_files = {
         lang: measured_caption_paths.get(lang) or captioning.save_srt(lines, lengths, OUT / f"captions_{lang}.srt")
         for lang, (lines, _, lengths) in tracks.items()
@@ -576,6 +600,12 @@ def main():
                         path.unlink(missing_ok=True)
                         path.with_suffix(".source.json").unlink(missing_ok=True)
                         path=image(entry["image_prompt"]+" Correct rejected visual: depict the required subject and action clearly; no labels, logos, or unrelated objects.",i,topic,entry["narration"])
+                        meta=path.with_suffix(".source.json")
+                        original_prompt=entry["image_prompt"]
+                        if standards.active_style_block() not in original_prompt:original_prompt=standards.active_style_block()+" "+original_prompt
+                        source=json.loads(meta.read_text())
+                        source["fingerprint"]=hashlib.sha256((original_prompt+"\\0"+os.getenv("IMAGE_PROVIDER","cloudflare").lower()).encode()).hexdigest()
+                        meta.write_text(json.dumps(source))
         except ImageQuotaExhausted:
             if os.getenv("EXPLAINER_MODE","false").lower()=="true":
                 raise RuntimeError("Explainer image quota exhausted; preserve checkpoint, do not replace sentence art with unrelated media")
@@ -598,7 +628,9 @@ def main():
                 path=enh.local_fallback_card(topic,entry["narration"],i,target)
                 fallback_count+=1
         images.append(path)
+        episode_checkpoint.flush()
         print("Visual",i+1,"/",len(plan),flush=True)
+    episode_checkpoint.flush(force=True)
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     for pic in images:
         standards.validate_source_image(pic)
@@ -678,7 +710,7 @@ def main():
         require_mastered=os.getenv("AUDIO_MASTERING", "true").lower() != "false")
         for lang, video in videos.items()}
     packaging = youtube_package.create_pack(
-        topic, images, english_lengths, tracks["hi"][2] if "hi" in tracks else None,
+        topic, images, english_lengths if "en" in tracks else None, tracks["hi"][2] if "hi" in tracks else None,
         OUT, credits=source_credits, opening={lang: track[0][0] for lang, track in tracks.items()})
     quality={"policy":cfg,**qa,
              "youtube_packaging":{"status":"generated_unreviewed",
@@ -719,4 +751,9 @@ def main():
     print("PREVIEWS READY", *videos.values(), flush=True)
 
 
-if __name__=="__main__":main()
+if __name__=="__main__":
+    try:
+        episode_checkpoint.start()
+        main()
+    finally:
+        episode_checkpoint.flush(force=True)

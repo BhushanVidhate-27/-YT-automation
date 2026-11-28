@@ -9,6 +9,10 @@ on:
       full_pipeline:
         type: boolean
         default: false
+      resume_run_id:
+        description: 'Optional prior failed run ID to restore'
+        type: string
+        default: ''
       test_private:
         type: boolean
         default: false
@@ -27,6 +31,10 @@ on:
       full_pipeline:
         type: boolean
         default: false
+      resume_run_id:
+        description: 'Optional prior failed run ID to restore'
+        type: string
+        default: ''
       test_private:
         type: boolean
         default: false
@@ -53,6 +61,7 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
+      RESUME_RUN_ID: ${{ inputs.resume_run_id }}
       MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
       MANUAL_PRIVATE_TEST: ${{ inputs.full_pipeline && inputs.test_private && !inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
       MANUAL_PUBLIC_RELEASE: ${{ inputs.full_pipeline && inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
@@ -183,6 +192,10 @@ jobs:
           key: episode-script-v3-el-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             episode-script-v3-el-${{ github.run_id }}-
+            ${{ inputs.resume_run_id != '' && format('episode-script-v3-el-{0}-', inputs.resume_run_id) || format('episode-script-v3-el-{0}-', github.run_id) }}
+      - name: Restore persistent episode checkpoint before discovery
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        run: python -u episode_checkpoint.py
       - name: Discover original entertainment episode from million-view reference
         if: ${{ !inputs.verify_channel && (env.ENTERTAINMENT_MODE == 'true') }}
         run: |
@@ -255,6 +268,20 @@ jobs:
             output/scenes/audio_*.mp3
             output/scenes/audio_*.json
           key: episode-script-v3-el-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save recovery metadata artifact on failure
+        if: ${{ failure() && inputs.full_pipeline && !inputs.verify_channel }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: EL-recovery-metadata
+          path: |
+            output/discovery.json
+            output/manual_reference.json
+            output/section_*.json
+            output/visual_plan*.json
+            output/hindi_scenes*.json
+            output/manual_image_review.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Final rendered video and editorial release gate
         if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
         timeout-minutes: 35

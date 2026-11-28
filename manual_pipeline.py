@@ -282,13 +282,17 @@ def deliver(code):
     from youtube_uploader import youtube_client,existing_uploads,upload_private
     from shorts_upload import wait_processed
     service=drive_client()
-    folder=create_folder(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"manual-"+code+"-"+run)
+    episode=run
+    if not short:
+        import episode_checkpoint
+        episode=episode_checkpoint.episode_id()
+    folder=create_folder(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"manual-"+code+"-"+episode)
     ledger=root/"manual_delivery.json"
-    marker="YT-AUTO-EPISODE:manual-"+code+"-"+run+":"+lang
+    marker="YT-AUTO-EPISODE:manual-"+code+"-"+episode+":"+lang
     public=os.getenv("MANUAL_PUBLIC_RELEASE")=="true"
     prior=list_children(service,folder,ledger.name)
     require(len(prior)<=1,"Duplicate delivery records")
-    manifest={"run_id":run,"code":code,"video_sha256":report["video_sha256"],"reference_ids":report["reference_ids"],"public_requested":public,"private_test_requested":os.getenv("MANUAL_PRIVATE_TEST")=="true"}
+    manifest={"run_id":episode,"code":code,"video_sha256":report["video_sha256"],"reference_ids":report["reference_ids"],"public_requested":public,"private_test_requested":os.getenv("MANUAL_PRIVATE_TEST")=="true"}
     if not short:
         manifest["topic"]=read(root/"discovery.json")["research"]["topic"]
     if prior:
@@ -302,6 +306,7 @@ def deliver(code):
     private=os.getenv("MANUAL_PRIVATE_TEST")=="true"
     if not public and not private:
         print("Approved preview saved; public upload not requested",flush=True)
+        if not short:episode_checkpoint.finish()
         return
     visibility="public" if public else "private"
     yt=youtube_client()
@@ -342,6 +347,7 @@ def deliver(code):
     print('Verified '+visibility+' upload '+code.upper()+': https://www.youtube.com/watch?v='+video_id,flush=True)
     with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
         f.write("Verified "+visibility+" upload "+code.upper()+": https://www.youtube.com/watch?v="+video_id+"\n")
+    if not short:episode_checkpoint.finish()
 
 if __name__=="__main__":
     stage,code=sys.argv[1:]
