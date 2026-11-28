@@ -21,13 +21,14 @@ jobs:
             owner: KAGGLE_NOTEBOOK_OWNER_2
     name: Kaggle GPU - ${{ matrix.language }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     container:
       image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
+      KAGGLE_MOTION_WAIT_SECONDS: "3600"
       KAGGLE_API_TOKEN: ${{ secrets[matrix.token] }}
       KAGGLE_NOTEBOOK_OWNER: ${{ vars[matrix.owner] }}
     steps:
@@ -50,6 +51,8 @@ jobs:
                   raise SystemExit("Kaggle CLI authentication check failed" + (": HTTP " + status.group(1) if status else ""))
           print("Kaggle CLI authentication: PASS", flush=True)
           PY
+      - name: Validate worker syntax
+        run: python -m py_compile kaggle_motion.py kaggle_motion_worker.py
       - name: Generate a five-second landscape clip with production GPU worker
         shell: bash
         run: |

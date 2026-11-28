@@ -74,8 +74,9 @@ def generate(images, plan, scenes, destination, *, portrait=False):
             "language": "python", "kernel_type": "script", "is_private": True,
             "enable_gpu": True, "enable_internet": True,
         }), encoding="utf-8")
-        limit = 7200 if portrait else 1200
-        deadline = time.monotonic() + limit
+        limit = 7200 if portrait else 2700
+        wait_limit = min(7800, max(limit + 300, int(os.getenv("KAGGLE_MOTION_WAIT_SECONDS", str(limit + 600)))))
+        deadline = time.monotonic() + wait_limit
 
         cli_env = {key: os.environ[key] for key in ("PATH", "HOME", "KAGGLE_API_TOKEN")
                    if key in os.environ}
@@ -90,14 +91,37 @@ def generate(images, plan, scenes, destination, *, portrait=False):
                 text=True, timeout=min(remaining, 60), env=cli_env,
             ).stdout
 
+        def safe_log(value):
+            value = value.replace(os.environ["KAGGLE_API_TOKEN"], "[REDACTED]")
+            value = re.sub(r"(?i)(https?://[^\s?]+)\?[^\s]+", r"\1?[REDACTED]", value)
+            return value[-10000:]
+
+        def diagnostics():
+            print("Kaggle notebook: https://www.kaggle.com/code/" + kernel, flush=True)
+            try:
+                logs = subprocess.run(["kaggle", "kernels", "logs", kernel],
+                                      capture_output=True, text=True, timeout=60, env=cli_env)
+                if logs.returncode == 0:
+                    print("Kaggle notebook log tail:\n" + safe_log(logs.stdout), flush=True)
+                else:
+                    print("Notebook logs unavailable; open the notebook's Logs tab", flush=True)
+            except (OSError, subprocess.SubprocessError):
+                print("Notebook log retrieval timed out or is unsupported", flush=True)
+
         try:
             # Push only once, since an ambiguous network error may already have queued the job.
             run("push", "-p", str(work), "--accelerator", "NvidiaTeslaT4", "--timeout", str(limit))
+            print("Kaggle notebook: https://www.kaggle.com/code/" + kernel, flush=True)
+            last_status = None
             while True:
-                status = run("status", kernel).partition("\n")[0].lower()
-                if re.search(r"\bcomplete\b", status):
+                response = run("status", kernel)
+                status = response.strip().lower()
+                if status != last_status:
+                    print("Kaggle status: " + safe_log(response.strip()), flush=True)
+                    last_status = status
+                if re.search(r"\bcomplete(?:d)?\b", status):
                     break
-                if re.search(r"\b(error|cancelack|cancelled|canceled)\b", status):
+                if re.search(r"\b(error|failed|cancelack|cancelled|canceled)\b", status):
                     raise RuntimeError("Kaggle GPU job failed")
                 time.sleep(min(20, max(0, deadline - time.monotonic())))
             download_dir.mkdir(parents=True, exist_ok=True)
@@ -111,9 +135,11 @@ def generate(images, plan, scenes, destination, *, portrait=False):
             else:
                 reason = "Kaggle CLI failure"
             print(f"{reason}; continuing with stills", flush=True)
+            diagnostics()
             return {}
         except (OSError, subprocess.SubprocessError, RuntimeError) as error:
             print(f"Kaggle motion unavailable ({type(error).__name__}); continuing with stills", flush=True)
+            diagnostics()
             return {}
     return {
         scene: path for scene in scenes
