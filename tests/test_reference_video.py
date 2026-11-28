@@ -65,6 +65,32 @@ class ImageFirstReferenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"Real reference images required"):
                 rv.create_image("Make a picture",[])
             network.assert_not_called()
+    def test_cloudflare_error_has_sanitized_provider_diagnostics(self):
+        with patch.dict(os.environ,{"CLOUDFLARE_ACCOUNT_ID":"test-account",
+                                   "CLOUDFLARE_API_TOKEN":"test-token"}), \
+             patch.object(rv,"_CF_CALLS",0), patch("requests.post") as network:
+            response=network.return_value
+            response.status_code=400
+            response.json.return_value={"errors":[{"code":1234,"message":
+                "Invalid input test-token https://example.invalid/test-account"}]}
+            with self.assertRaises(rv.ImageGenerationNotConfigured) as error:
+                rv.cloudflare_reference_image("Draw a scene",[("image/png",picture_bytes())],"portrait")
+            message=str(error.exception)
+            self.assertIn("HTTP 400",message)
+            self.assertIn("1234",message)
+            self.assertIn("Invalid input",message)
+            self.assertNotIn("test-token",message)
+            self.assertNotIn("test-account",message)
+
+    def test_qc_distinguishes_scene_props_from_permanent_identity(self):
+        with patch.object(rv,"generate_json",return_value={
+            "character_consistent":True,"matches_action":True,"issues":[]}) as model:
+            rv.consistency_review(bundle(),{"dna":DNA},
+                {"image_prompt":"The explorer sits beside a campfire.","narration":"They found warmth."},
+                picture_bytes(),picture_bytes())
+        self.assertIn("Anchor props are not mandatory",model.call_args.args[0])
+        self.assertIn("temporary props",model.call_args.args[0])
+
     def test_drive_image_selection_stable_and_not_folder_screenshots_by_link_only(self):
         rows=[{"id":str(i),"name":f"{i}.png","mimeType":"image/png","size":"1234"} for i in range(5)]
         rows.append({"id":"bad","name":"script.pdf","mimeType":"application/pdf","size":"100"})
