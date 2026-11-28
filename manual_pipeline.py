@@ -39,6 +39,27 @@ def settings(code):
     root.mkdir(exist_ok=True)
     return lang, short, root
 
+def collect_wiki_notes(wiki, queries):
+    """Fetch full plain-text extracts individually; never invent missing sources."""
+    seen=set()
+    notes=[]
+    for query in dict.fromkeys(queries):
+        result=wiki({"action":"query","list":"search","srsearch":query,"srlimit":5})
+        for hit in result.get("search",[]):
+            pageid=hit.get("pageid")
+            if not pageid or pageid in seen:
+                continue
+            seen.add(pageid)
+            page=wiki({"action":"query","prop":"extracts|info|pageprops","inprop":"url","explaintext":1,"exchars":8500,"pageids":str(pageid)})
+            for p in page.get("pages",[]):
+                if p.get("missing") or "disambiguation" in p.get("pageprops",{}):
+                    continue
+                if len(p.get("extract",""))>=500 and p.get("fullurl"):
+                    notes.append({"title":p["title"],"url":p["fullurl"],"extract":p["extract"]})
+            if len(notes)>=10:
+                return notes
+    return notes
+
 def discover(code):
     lang, short, root = settings(code)
     from shorts_youtube_api import client, seconds
@@ -77,22 +98,36 @@ def discover(code):
     import requests
     source=candidates[0]
     research=plan_original_topic(source, ask=llm)
-    # Independent source extracts fetched from Wikipedia's public API, not invented URLs.
+    # MediaWiki TextExtracts returns full extracts for only one page per query.
+    # Resolve short search terms, then request each page separately.
     api="https://en.wikipedia.org/w/api.php"
     headers={"User-Agent":"OriginalHistoryResearch/1.0 (YouTube educational production)"}
     def wiki(params):
-        response=requests.get(api,params={"format":"json","formatversion":2,**params},headers=headers,timeout=40)
-        response.raise_for_status()
-        return response.json()["query"]
-    query=wiki({"action":"query","list":"search","srsearch":research["topic"],"srlimit":5})
-    pageids=[str(x["pageid"]) for x in query.get("search",[])]
-    require(pageids,"No independent source candidates")
-    pages=wiki({"action":"query","prop":"extracts|info","inprop":"url","explaintext":1,"exchars":8500,"pageids":"|".join(pageids)})
-    notes=[{"title":p["title"],"url":p["fullurl"],"extract":p["extract"]} for p in pages.get("pages",[]) if len(p.get("extract",""))>500 and p.get("fullurl")]
-    require(len(notes)>=2,"Insufficient independent research extracts")
+        for attempt in range(3):
+            try:
+                response=requests.get(api,params={"format":"json","formatversion":2,**params},headers=headers,timeout=40)
+                response.raise_for_status()
+                return response.json()["query"]
+            except (requests.RequestException, ValueError, KeyError):
+                if attempt==2:
+                    raise
+                import time
+                time.sleep(2**attempt)
+    keywords=llm("Return JSON {queries:[string,string,string,string]}: four short English Wikipedia search terms (2-5 words each), naming actual historical subjects directly relevant to this question. Avoid generic phrases and full question sentences. Topic: "+research["topic"])
+    queries=[research["topic"]]+[q for q in keywords.get("queries",[]) if isinstance(q,str) and 2<=len(q.split())<=7][:4]
+    notes=collect_wiki_notes(wiki,queries)
+    print("Retrieved research extracts:",len(notes),flush=True)
+    require(len(notes)>=2,"Insufficient research extracts after individual-page retrieval")
+    # Screen the retrieved material for genuine topic relevance before scripting.
+    verdict=model("Select relevant source extracts for a historical explainer. Reject unrelated pages, disambiguation or speculative content. Return JSON {relevant_indices:[integer,...]}. Use zero-based indices; select at least two genuinely relevant pages only.",json.dumps({"topic":research["topic"],"sources":[{"index":i,"title":n["title"],"extract":n["extract"][:2200]} for i,n in enumerate(notes)]},ensure_ascii=False))
+    relevant=verdict.get("relevant_indices",[])
+    require(isinstance(relevant,list),"Invalid source relevance result")
+    selected=[notes[i] for i in dict.fromkeys(i for i in relevant if type(i) is int and 0<=i<len(notes))]
+    require(len(selected)>=2,"Fewer than two genuinely relevant research pages")
+    notes=selected[:4]
     research["source_notes"]=notes
     write(root/"discovery.json",{"source":source,"research":research,"editorial_status":"AUTOMATED_REVIEW_REQUIRED"})
-    print("Reference video and independent source extracts saved",flush=True)
+    print("Reference video and relevant Wikipedia research extracts saved; source independence is not established",flush=True)
 
 def review_long_image(path, entry, index, root):
     from production_standards import validate_source_image
@@ -263,6 +298,7 @@ def deliver(code):
     result=root/"manual_published.json"
     write(result,{"id":video_id,"privacy":"public","url":"https://www.youtube.com/watch?v="+video_id})
     upload_file(service,folder,result)
+    print('Verified public upload '+code.upper()+': https://www.youtube.com/watch?v='+video_id,flush=True)
     with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
         f.write("Verified public upload "+code.upper()+": https://www.youtube.com/watch?v="+video_id+"\n")
 

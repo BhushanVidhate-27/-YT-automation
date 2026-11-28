@@ -422,8 +422,10 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
         "scene narration or action. Do not reject incidental background details or "
         "minor expression variation that preserves the recognizable face design. "
         "A consistent character can sit, stand, or move; do not require the anchor pose. "
-        "Reject meaningful identity drift, incorrect required pose, missing essential props "
-        "or unrelated action. Report precise corrections, especially missing objects.",
+        "Reject meaningful identity drift, missing essential props or unrelated action. "
+        "Require an exact pose only when the spoken narration or central story action depends on that pose. "
+        "For incidental staging, accept visibly equivalent gestures that clearly communicate the same narrated meaning. "
+        "Do not accept a missing central action. Report precise corrections, especially missing objects.",
         "Fixed character: "+lock["dna"]["character_bible"]+
         ". Required scene: "+shot["image_prompt"]+"\nNarration: "+shot.get("narration",""),
         max_output_tokens=1800,reference_images=refs)
@@ -548,9 +550,10 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         )
         last_error=None
         rejected=None
-        for attempt in range(4):
+        attempts=6 if os.getenv("MANUAL_FULL_PIPELINE")=="true" else 4
+        for attempt in range(attempts):
             print("Generating locked scene",n,"attempt",attempt+1,flush=True)
-            if rejected is not None and attempt in (1,3):
+            if rejected is not None and attempt in (1,3,5):
                 previous=compact_image(rejected)
                 refs=[anchor_ref,(previous["mime_type"],previous["data"])]
                 request=("EDIT reference image 1 into the required scene. Reference image 0 is "
@@ -573,6 +576,8 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                              "Never add gloves, boots, thick filled limbs or realistic hands "
                              "unless the fixed identity explicitly requires them. "
                              "Fix these defects: "+str(last_error)[:700]+"\n"+prompt)
+            if attempt>=4:
+                request=("Use a clear full-body composition, sufficient space around arms and legs, and one unambiguous narrative action. Preserve character identity. Fix the specific rejected action: "+str(last_error)[:600]+"\n"+request)
             try:
                 raw=create_image(request,refs,orientation=orientation)
             except ImageGenerationNotConfigured as exc:
@@ -600,7 +605,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                 print("Scene QC retry",n,attempt+1,str(exc),flush=True)
                 write_json(out/"scene_qc_attempts.json",audit)
         if last_error is not None:
-            raise ValueError("Scene "+str(n)+" failed after four consistency attempts: "+str(last_error))
+            raise ValueError("Scene "+str(n)+" failed after "+str(attempts)+" consistency attempts: "+str(last_error))
         path.write_bytes(final_bytes)
         accept(n,path)
         write_json(out/"scene_qc_attempts.json",audit)

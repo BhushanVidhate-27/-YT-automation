@@ -30,6 +30,19 @@ class ManualPipelineTests(unittest.TestCase):
                 self.assertIn("episode-script-v3-"+code+"-",y)
                 self.assertIn("ENABLE_KAGGLE_MOTION: 'false'",y)
 
+    def test_research_fetches_full_extracts_individually(self):
+        calls=[]
+        def wiki(params):
+            calls.append(params)
+            if params.get("list")=="search":
+                return {"search":[{"pageid":1},{"pageid":2}]}
+            self.assertNotIn("|",params["pageids"])
+            n=params["pageids"]
+            return {"pages":[{"title":"Page "+n,"fullurl":"https://en.wikipedia.org/wiki/Page_"+n,"extract":"Evidence "*80}]}
+        notes=pipeline.collect_wiki_notes(wiki,["topic","subject"])
+        self.assertEqual(len(notes),2)
+        self.assertEqual(sum("pageids" in p for p in calls),2)
+
     def test_legacy_and_wrong_language_rejected(self):
         with patch.dict(os.environ, {"MANUAL_FULL_PIPELINE":"true","LEGACY_TEST":"true","MIGRATION_LANGUAGE":"hi"}):
             with self.assertRaises(RuntimeError):
