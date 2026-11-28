@@ -38,7 +38,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   produce:
-    # Native scheduled production; no repository variable or manual dispatch required.
+    # Manual production only; automatic scheduling remains paused.
     runs-on: ubuntu-latest
     timeout-minutes: 340
     container:
@@ -158,6 +158,8 @@ jobs:
         with:
           path: |
             output/discovery.json
+            output/manual_reference.json
+            output/manual_image_review.json
             output/audience_strategy.json
             output/section_*.json
             output/character_bible*.json
@@ -196,7 +198,7 @@ jobs:
       - name: Discover original long-form topic from YouTube and independent source notes
         if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
         run: |
-          if [ ! -s output/discovery.json ]; then python -u manual_pipeline.py discover el; fi
+          if [ ! -s output/discovery.json ] || [ ! -s output/manual_reference.json ]; then python -u manual_pipeline.py discover el; fi
       - name: Choose unused original explainer title
         if: ${{ !inputs.full_pipeline && !inputs.verify_channel && (env.EXPLAINER_MODE == 'true') }}
         run: |
@@ -230,6 +232,8 @@ jobs:
         with:
           path: |
             output/discovery.json
+            output/manual_reference.json
+            output/manual_image_review.json
             output/audience_strategy.json
             output/section_*.json
             output/character_bible*.json

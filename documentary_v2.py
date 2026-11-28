@@ -21,7 +21,9 @@ TOPICS=["The engineering behind Roman aqueducts","How the Indus Valley cities ma
 TRANSIENT={429,500,502,503,504,524}
 STYLE="Cinematic hand-painted 2D history documentary illustration, storybook animation background, clear foreground and background, detailed period clothing and architecture, soft atmospheric lighting, muted rich colors, natural human figures, historically plausible scene, no writing, no logos, no watermark. "
 
-def post(url,headers,payload,attempts=5):
+def post(url,headers,payload,attempts=3):
+    if os.getenv("MANUAL_FULL_PIPELINE") == "true":
+        attempts=max(attempts,5)
     for i in range(attempts):
         try:
             r=requests.post(url,headers=headers,json=payload,timeout=110)
@@ -33,7 +35,7 @@ def post(url,headers,payload,attempts=5):
             problem=type(e).__name__
         if i==attempts-1: raise RuntimeError("API failed after retries: "+problem)
         print(problem,"retrying",flush=True)
-        time.sleep(min(90, 5*2**i))
+        time.sleep(min(90, 5*2**i) if os.getenv('MANUAL_FULL_PIPELINE') == 'true' else 3*2**i)
 
 def llm(prompt):
     try:
@@ -564,16 +566,16 @@ def main():
                 path=None
             else:
                 path=image(entry["image_prompt"],i,topic,entry["narration"])
-                    if os.getenv("MANUAL_FULL_PIPELINE") == "true":
-                        from manual_pipeline import review_long_image
-                        for attempt in range(3):
-                            if review_long_image(path, entry, i, OUT):
-                                break
-                            if attempt == 2:
-                                raise ValueError("Individual illustration failed review after 3 attempts: " + str(i))
-                            path.unlink(missing_ok=True)
-                            path.with_suffix(".source.json").unlink(missing_ok=True)
-                            path=image(entry["image_prompt"]+" Correct rejected visual: depict the required subject and action clearly; no labels, logos, or unrelated objects.",i,topic,entry["narration"])
+                if os.getenv("MANUAL_FULL_PIPELINE") == "true":
+                    from manual_pipeline import review_long_image
+                    for attempt in range(3):
+                        if review_long_image(path, entry, i, OUT):
+                            break
+                        if attempt == 2:
+                            raise ValueError("Individual illustration failed review after 3 attempts: " + str(i))
+                        path.unlink(missing_ok=True)
+                        path.with_suffix(".source.json").unlink(missing_ok=True)
+                        path=image(entry["image_prompt"]+" Correct rejected visual: depict the required subject and action clearly; no labels, logos, or unrelated objects.",i,topic,entry["narration"])
         except ImageQuotaExhausted:
             if os.getenv("EXPLAINER_MODE","false").lower()=="true":
                 raise RuntimeError("Explainer image quota exhausted; preserve checkpoint, do not replace sentence art with unrelated media")

@@ -1,0 +1,51 @@
+"""Offline verification of manual production routing and publication guards."""
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import manual_pipeline as pipeline
+
+class ManualPipelineTests(unittest.TestCase):
+    def test_manual_workflow_no_automatic_trigger(self):
+        wrapper=Path(".github/workflows/full-pipeline.yml").read_text()
+        self.assertIn("workflow_dispatch:",wrapper)
+        for trigger in ("  schedule:","  push:","  pull_request:"):
+            self.assertNotIn(trigger,wrapper)
+        for code in pipeline.CODES:
+            self.assertIn("./.github/workflows/"+code+".yml",wrapper)
+            y=Path(".github/workflows",code+".yml").read_text()
+            self.assertLess(y.index("manual_pipeline.py discover "+code),y.index("manual_pipeline.py review "+code))
+            self.assertLess(y.index("manual_pipeline.py review "+code),y.index("manual_pipeline.py deliver "+code))
+            self.assertIn("inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test",y)
+            self.assertIn("inputs.full_pipeline && inputs.publish_public && !inputs.legacy_test",y)
+            self.assertNotIn("  schedule:",y)
+            if code.endswith("l"):
+                self.assertIn("episode-script-v3-"+code+"-",y)
+                self.assertIn("ENABLE_KAGGLE_MOTION: 'false'",y)
+
+    def test_legacy_and_wrong_language_rejected(self):
+        with patch.dict(os.environ, {"MANUAL_FULL_PIPELINE":"true","LEGACY_TEST":"true","MIGRATION_LANGUAGE":"hi"}):
+            with self.assertRaises(RuntimeError):
+                pipeline.settings("hs")
+        with patch.dict(os.environ, {"MANUAL_FULL_PIPELINE":"true","LEGACY_TEST":"false","MIGRATION_LANGUAGE":"hi"}):
+            with self.assertRaises(RuntimeError):
+                pipeline.settings("es")
+
+    def test_publish_requires_current_pass_and_exact_file_hash(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            with patch.object(pipeline,"settings",return_value=("hi",True,root)),patch.dict(os.environ,{"GITHUB_RUN_ID":"123"}):
+                report=root/"manual_release_review.json"
+                pipeline.write(report,{"passed":False,"code":"hs","run_id":"123"})
+                with self.assertRaises(RuntimeError):
+                    pipeline.deliver("hs")
+                video=root/"short_hi.mp4"
+                video.write_bytes(b"changed")
+                pipeline.write(report,{"passed":True,"code":"hs","run_id":"123","video_sha256":"bad"})
+                with self.assertRaises(RuntimeError):
+                    pipeline.deliver("hs")
+
+if __name__=="__main__":
+    unittest.main()
