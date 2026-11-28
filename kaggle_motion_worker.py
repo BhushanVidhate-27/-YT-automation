@@ -4,15 +4,46 @@ import io
 from pathlib import Path
 import subprocess
 import sys
+import os
+import tempfile
+import urllib.request
+import venv
 
 
 def generate(jobs, portrait=False):
-    print("Worker: installing pinned dependencies", flush=True)
-    subprocess.run(
-        [sys.executable, "-m", "pip", "install", "-q", "diffusers==0.35.2",
-         "transformers>=4.48,<5", "accelerate>=1.2,<2", "sentencepiece", "imageio-ffmpeg"],
-        check=True, timeout=900,
-    )
+    # Keep Kaggle's CUDA-enabled torch, but never modify its system Python.
+    if os.environ.get("MOTION_ISOLATED_ENV") != "1":
+        print("Worker: base Python", sys.version.split()[0], flush=True)
+        import torch
+        if not torch.cuda.is_available():
+            raise RuntimeError("Kaggle did not allocate a CUDA GPU")
+        print("Worker: GPU", torch.cuda.get_device_name(0), flush=True)
+        for url, label in (("https://pypi.org/simple/diffusers/", "PyPI"),
+                           ("https://huggingface.co/api/models/Lightricks/LTX-Video", "Hugging Face")):
+            try:
+                with urllib.request.urlopen(url, timeout=25) as response:
+                    print("Worker: network", label, response.status, flush=True)
+            except Exception as exc:
+                raise RuntimeError("Worker: cannot reach " + label + "; verify Kaggle internet access: " + str(exc)[:300]) from None
+        with tempfile.TemporaryDirectory(prefix="ltx-env-") as directory:
+            envdir = Path(directory) / "venv"
+            print("Worker: creating isolated venv with system CUDA packages", flush=True)
+            venv.EnvBuilder(system_site_packages=True, with_pip=True).create(envdir)
+            python = str(envdir / "bin" / "python")
+            print("Worker: installing pinned dependencies", flush=True)
+            command = [python, "-m", "pip", "install", "--disable-pip-version-check",
+                       "--retries", "2", "--timeout", "30", "--only-binary=:all:",
+                       "diffusers==0.35.2", "transformers>=4.48,<5", "accelerate>=1.2,<2",
+                       "sentencepiece>=0.2.1", "imageio-ffmpeg"]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=900)
+            if result.returncode:
+                print("Worker: pip stdout tail:\n" + result.stdout[-5000:], flush=True)
+                print("Worker: pip stderr tail:\n" + result.stderr[-9000:], flush=True)
+                raise RuntimeError("Worker: isolated pip installation failed with exit " + str(result.returncode))
+            print("Worker: dependencies installed", flush=True)
+            env = dict(os.environ, MOTION_ISOLATED_ENV="1")
+            subprocess.run([python, str(Path(__file__).resolve())], check=True, env=env)
+        return
     import torch
     from diffusers import LTXImageToVideoPipeline
     from diffusers.utils import export_to_video

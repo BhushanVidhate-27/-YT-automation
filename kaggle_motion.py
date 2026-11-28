@@ -68,7 +68,7 @@ def generate(images, plan, scenes, destination, *, portrait=False):
         kernel = f"{owner}/{slug}"
         download_dir = destination / slug
         worker = Path(__file__).with_name("kaggle_motion_worker.py").read_text(encoding="utf-8")
-        (work / "worker.py").write_text(worker + "\ngenerate(" + repr(jobs) + ", portrait=" + repr(portrait) + ")\n", encoding="utf-8")
+        (work / "worker.py").write_text(worker + "\njobs = " + repr(jobs) + "\ngenerate(jobs, portrait=" + repr(portrait) + ")\n", encoding="utf-8")
         (work / "kernel-metadata.json").write_text(json.dumps({
             "id": kernel, "title": slug, "code_file": "worker.py",
             "language": "python", "kernel_type": "script", "is_private": True,
@@ -94,7 +94,7 @@ def generate(images, plan, scenes, destination, *, portrait=False):
         def safe_log(value):
             value = value.replace(os.environ["KAGGLE_API_TOKEN"], "[REDACTED]")
             value = re.sub(r"(?i)(https?://[^\s?]+)\?[^\s]+", r"\1?[REDACTED]", value)
-            return value[-10000:]
+            return "\n".join(line[:1500] for line in value.splitlines() if len(line) < 4000)[-16000:]
 
         def diagnostics():
             print("Kaggle notebook: https://www.kaggle.com/code/" + kernel, flush=True)
@@ -102,7 +102,21 @@ def generate(images, plan, scenes, destination, *, portrait=False):
                 logs = subprocess.run(["kaggle", "kernels", "logs", kernel],
                                       capture_output=True, text=True, timeout=60, env=cli_env)
                 if logs.returncode == 0:
-                    print("Kaggle notebook log tail:\n" + safe_log(logs.stdout), flush=True)
+                    try:
+                        records = json.loads(logs.stdout)
+                        if isinstance(records, dict):
+                            records = records.get("logs", [])
+                        messages = [str(row.get("data", "")) for row in records if isinstance(row, dict)]
+                    except (ValueError, TypeError):
+                        messages = logs.stdout.splitlines()
+                    # Huge traceback source lines contain embedded image data; omit them.
+                    clean = [line for msg in messages for line in msg.splitlines()
+                             if len(line) < 2000 and not re.fullmatch(r"[\s^~]+", line)]
+                    important = [line for line in clean if re.search(
+                        r"worker:|pip|error|failed|retry|network|connection|no matching|could not|traceback|exception|cuda|quota|denied",
+                        line, re.I)]
+                    print("Kaggle notebook diagnostic lines:\n" + safe_log("\n".join(important[-75:])), flush=True)
+                    print("Kaggle notebook log tail:\n" + safe_log("\n".join(clean[-40:])), flush=True)
                 else:
                     print("Notebook logs unavailable; open the notebook's Logs tab", flush=True)
             except (OSError, subprocess.SubprocessError):
