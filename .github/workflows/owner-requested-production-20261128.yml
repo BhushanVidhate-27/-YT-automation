@@ -1,0 +1,52 @@
+name: Owner requested full production (one-time)
+on:
+  push:
+    branches: ['migration/hs-hl-es-el']
+    paths: ['.github/workflows/owner-requested-production-20261128.yml']
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: full-manual-production
+  cancel-in-progress: false
+jobs:
+  hs:
+    if: ${{ github.event.head_commit.message == 'Owner requested one-time full production 20261128' }}
+    uses: ./.github/workflows/hs.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      publish_public: true
+    secrets: inherit
+  es:
+    needs: hs
+    if: ${{ always() && !cancelled() && github.event.head_commit.message == 'Owner requested one-time full production 20261128' }}
+    uses: ./.github/workflows/es.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      publish_public: true
+    secrets: inherit
+  hl:
+    needs: es
+    if: ${{ always() && !cancelled() && github.event.head_commit.message == 'Owner requested one-time full production 20261128' }}
+    uses: ./.github/workflows/hl.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      publish_public: true
+    secrets: inherit
+  el:
+    needs: hl
+    if: ${{ always() && !cancelled() && github.event.head_commit.message == 'Owner requested one-time full production 20261128' }}
+    uses: ./.github/workflows/el.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      publish_public: true
+    secrets: inherit
