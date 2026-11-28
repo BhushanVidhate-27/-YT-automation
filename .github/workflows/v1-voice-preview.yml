@@ -23,6 +23,7 @@ jobs:
       SHORTS_VOICE_PROVIDER: google
       GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
       GOOGLE_TTS_VOICE: Charon
+      GOOGLE_TTS_VOICE_HI: Kore
       GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +37,7 @@ jobs:
           path: original_episode
           run-id: '46036813498'
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Generate and align two full narration previews only
+      - name: Generate and align Hindi narration preview only
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -51,7 +52,7 @@ jobs:
           out=Path("voice_preview")
           out.mkdir(exist_ok=True)
           failures=[]
-          for lang in ("hi","en"):
+          for lang in ("hi",):
               try:
                   durations,report=voice.render(scripts[lang]["beats"],lang,out)
                   print(lang, json.dumps(report), "duration",sum(durations),flush=True)
