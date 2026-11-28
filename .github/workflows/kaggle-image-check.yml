@@ -1,4 +1,4 @@
-name: Kaggle image backup smoke
+name: Kaggle image backup smoke (status recovery)
 on:
   workflow_dispatch:
   push:

@@ -37,7 +37,14 @@ def _status(kernel, config):
     if result.returncode:
         if re.search(r"\b404\b|not found|does not exist",detail):return "missing"
         if re.search(r"\b(401|403)\b",detail):raise RuntimeError("Kaggle credentials or notebook access denied")
-        deferred("Kaggle status unavailable")
+        print("Kaggle status diagnostic:",_sanitize(detail),flush=True)
+        slug=kernel.split("/",1)[1]
+        listing=_cli(["list","--mine","--search",slug],config)
+        if listing.returncode==0:
+            if slug not in listing.stdout.lower():return "missing"
+            deferred("Existing Kaggle notebook status unavailable")
+        print("Kaggle list diagnostic:",_sanitize(listing.stdout+" "+listing.stderr),flush=True)
+        deferred("Kaggle status and notebook listing unavailable")
     for word in ("complete","completed","error","failed","cancelack","cancelled","canceled","queued","running"):
         if re.search(r"\b"+word+r"\b",detail):return word
     deferred("Unrecognized Kaggle status")

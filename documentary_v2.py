@@ -257,7 +257,7 @@ _CLOUD_BLOCKED=False
 def _image_fingerprint(prompt):
     style=standards.active_style_block()
     if style not in prompt:prompt=style+" "+prompt
-    return hashlib.sha256((prompt+"\0"+os.getenv("IMAGE_PROVIDER","cloudflare").lower()).encode()).hexdigest()
+    return hashlib.sha256((prompt+"\\0"+os.getenv("IMAGE_PROVIDER","cloudflare").lower()).encode()).hexdigest()
 
 def _has_image(prompt,index):
     path=WORK/("image_%03d.jpg"%index)
