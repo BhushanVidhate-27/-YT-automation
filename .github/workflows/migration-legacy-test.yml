@@ -1,4 +1,5 @@
 name: One-time four-workflow legacy credential test
+# Retry after correcting the shared Drive isolation shell block.
 on:
   push:
     branches: ['migration/hs-hl-es-el']

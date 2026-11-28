@@ -35,7 +35,8 @@ class PrebuiltVideoRuntimeTests(unittest.TestCase):
     def test_manual_trial_keeps_existing_private_handoff(self):
         production=Path(".github/workflows/daily-documentary.yml").read_text()
         uploader=Path(".github/workflows/drive-to-youtube.yml").read_text()
-        self.assertIn("  workflow_dispatch:\n  schedule:",production)
+        self.assertIn("  workflow_dispatch:",production)
+        self.assertNotIn("\n  schedule:",production)  # owner-paused during channel migration
         self.assertNotIn("    inputs:",production)
         self.assertIn("TRIAL_UPLOAD:",production)
         self.assertIn("entertainment_autopilot.py",production)

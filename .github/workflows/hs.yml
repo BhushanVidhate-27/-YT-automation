@@ -57,7 +57,7 @@ jobs:
       IMAGE_FIRST_MODE: 'true'
       REFERENCE_DRIVE_FOLDER_ID: '16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf'
       REFERENCE_ASSETS_READY: ${{ vars.REFERENCE_ASSETS_READY || 'true' }}
-      ENABLE_PAID_IMAGE_API: ${{ vars.ENABLE_PAID_IMAGE_API || 'false' }}
+      ENABLE_PAID_IMAGE_API: 'false'
       GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image' }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       YOUTUBE_CLIENT_ID: ${{ (inputs.legacy_test && secrets.YOUTUBE_CLIENT_ID) || (!inputs.legacy_test && secrets.YT_CLIENT_ID_HINDI) || '' }}
@@ -96,7 +96,6 @@ jobs:
           folder = create_folder(service, os.environ["GOOGLE_DRIVE_FOLDER_ID"], "migration-test-hs-" + os.environ["GITHUB_RUN_ID"])
           with open(os.environ["GITHUB_ENV"], "a") as f:
               f.write("GOOGLE_DRIVE_FOLDER_ID=" + folder + "\n")
-          PY
           PY
       - name: Validate strict PDF topic whitelist
         if: ${{ !inputs.verify_channel }}

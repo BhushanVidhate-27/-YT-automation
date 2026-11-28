@@ -111,7 +111,6 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as f:
               f.write("GOOGLE_DRIVE_FOLDER_ID=" + folder + "\n")
           PY
-          PY
       - name: Verify preinstalled CPU media runtime
         if: ${{ !inputs.verify_channel }}
         run: |
