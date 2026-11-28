@@ -1,7 +1,7 @@
-name: YouTube hourly recovery
+name: YouTube evening settlement
 on:
   schedule:
-    - cron: '23 * * * *'
+    - cron: '30 13 * * *' # 7 PM IST
   workflow_dispatch:
     inputs:
       dry_run:
@@ -15,7 +15,7 @@ permissions:
   contents: read
   actions: write
 concurrency:
-  group: youtube-hourly-recovery
+  group: youtube-evening-settlement
   cancel-in-progress: false
 jobs:
   recover:
@@ -25,6 +25,7 @@ jobs:
       - name: Check failed jobs and resume eligible episodes
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
           DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && 'false' || 'true') }}
         run: |
           python -u - <<'PY'
@@ -36,6 +37,8 @@ jobs:
           now=dt.datetime.now(dt.timezone.utc)
           codes=("hs","es","hl","el")
           seeds={46173195232:"hl",46173195238:"kaggle"}
+          today=now.astimezone(dt.timezone(dt.timedelta(hours=5,minutes=30))).date()
+          event=os.environ["EVENT_NAME"]
           allowed={c+".yml":c for c in codes}|{"test-"+c+".yml":c for c in codes}|{"full-pipeline.yml":"combined","kaggle-image-check.yml":"kaggle"}
           
           def api(path,method="GET",raw=False):
@@ -48,8 +51,12 @@ jobs:
               return (now-dt.datetime.fromisoformat(value.replace("Z","+00:00"))).total_seconds()
           
           def scope(run):
-              if run["id"] in seeds:return seeds[run["id"]]
               name=run["path"].split("@",1)[0].rsplit("/",1)[-1]
+              if name=="daily-four-production.yml" and run["event"]=="schedule" and run["head_branch"]=="main":
+                  if dt.datetime.fromisoformat(run["created_at"].replace("Z","+00:00")).astimezone(dt.timezone(dt.timedelta(hours=5,minutes=30))).date()==today:return "daily"
+                  return None
+              if run["id"] in seeds:return seeds[run["id"]]
+              if event=="schedule":return None
               if run["event"]=="workflow_dispatch" or (run["event"]=="schedule" and name=="full-pipeline.yml"):
                   return allowed.get(name)
               return None
@@ -100,15 +107,19 @@ jobs:
               runs.extend(r for r in api(f"actions/runs?branch={branch}&per_page=100")["workflow_runs"] if scope(r) and age(r["created_at"])<=48*3600)
           runs.sort(key=lambda r:(r["created_at"],r["id"]),reverse=True)
           latest={}
+          # During the migration, the two explicitly requested private test seeds may settle.
+          # Once today\x27s scheduled production exists, only that run is eligible.
+          daily=[r for r in runs if scope(r)=="daily"]
+          if event=="schedule" and daily:runs=daily[:1]
           for run in runs:
-              for c in codes if scope(run)=="combined" else (scope(run),):
+              for c in codes if scope(run) in ("combined","daily") else (scope(run),):
                   latest.setdefault(c,run["id"])
           for run in runs:
               rid=run["id"]
-              group=codes if scope(run)=="combined" else (scope(run),)
+              group=codes if scope(run) in ("combined","daily") else (scope(run),)
               if any(latest.get(c)!=rid for c in group):continue
               if run["status"]!="completed" or run["conclusion"]!="failure":continue
-              if run["run_attempt"]>=6:
+              if run["run_attempt"]>=(2 if scope(run)=="daily" else 6):
                   print(f"Run {rid}: retry cap reached");continue
               jobs=api(f"actions/runs/{rid}/jobs?filter=latest&per_page=100")["jobs"]
               failed=[j for j in jobs if j.get("conclusion")=="failure"]
@@ -119,11 +130,25 @@ jobs:
                   order={c:i for i,c in enumerate(codes)}
                   if any(code_for(run,j) not in order for j in failed) or any(k.get("conclusion")=="success" and code_for(run,k) in order and order[code_for(run,k)]>order[code_for(run,j)] for j in failed for k in jobs):
                       print(f"Run {rid}: isolated recovery required (downstream success)");continue
+              if scope(run)=="daily":
+                  # Independent jobs have no downstream dependencies; do not retry blocked quality or auth jobs.
+                  eligible_jobs=[j for j in failed if eligible(run,j)]
+                  if not eligible_jobs:
+                      print(f"Run {rid}: no recoverable unfinished video");continue
+                  state=api(f"actions/runs/{rid}")
+                  if state["status"]!="completed" or state["run_attempt"]!=run["run_attempt"]:continue
+                  # Rerun-failed-jobs is atomic for the day; a mixed permanent/transient failure must be handled explicitly.
+                  if len(eligible_jobs)==len(failed):
+                      print(f"{\x27DRY RUN: would retry\x27 if dry else \x27Retrying\x27} {rid}, {len(eligible_jobs)} unfinished video(s)")
+                      if not dry:api(f"actions/runs/{rid}/rerun-failed-jobs",method="POST")
+                  else:
+                      print(f"Run {rid}: mixed failures; manual isolated retry required to avoid rerunning a permanent failure")
+                  continue
               if not all(eligible(run,j) for j in failed):
                   print(f"Run {rid}: waiting or non-retriable");continue
               state=api(f"actions/runs/{rid}")
               if state["status"]!="completed" or state["conclusion"]!="failure" or state["run_attempt"]!=run["run_attempt"]:continue
               print(f"{'DRY RUN: would retry' if dry else 'Retrying'} {rid}, {len(failed)} failed job(s)")
               if not dry:api(f"actions/runs/{rid}/rerun-failed-jobs",method="POST")
-          print("Recovery check finished.")
+          print("Evening settlement finished; no new episode created.")
           PY
