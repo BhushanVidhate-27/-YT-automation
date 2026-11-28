@@ -62,6 +62,10 @@ jobs:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      SHORTS_VOICE_PROVIDER: google
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_VOICE: Charon
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
       IMAGE_FIRST_MODE: 'true'
       REFERENCE_DRIVE_FOLDER_ID: '16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf'
       REFERENCE_ASSETS_READY: ${{ vars.REFERENCE_ASSETS_READY || 'true' }}
