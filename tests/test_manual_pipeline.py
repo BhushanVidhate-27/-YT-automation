@@ -13,6 +13,11 @@ class ManualPipelineTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:",wrapper)
         for trigger in ("  schedule:","  push:","  pull_request:"):
             self.assertNotIn(trigger,wrapper)
+        for name in ("daily-documentary.yml","drive-to-youtube.yml","shorts-bilingual.yml"):
+            old=Path(".github/workflows",name).read_text()
+            self.assertNotIn("  schedule:",old)
+            if name=="drive-to-youtube.yml":
+                self.assertNotIn("  workflow_run:",old)
         for code in pipeline.CODES:
             self.assertIn("./.github/workflows/"+code+".yml",wrapper)
             y=Path(".github/workflows",code+".yml").read_text()
