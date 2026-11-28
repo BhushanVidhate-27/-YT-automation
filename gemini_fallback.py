@@ -7,6 +7,7 @@ import json
 import base64
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -38,6 +39,20 @@ def gemini_configured():
 
 
 def generate_json(system, prompt, max_output_tokens=8192, *, reference_images=(), transport=None):
+    if os.getenv("MANUAL_FULL_PIPELINE") != "true" or transport is not None:
+        return _generate_json(system, prompt, max_output_tokens, reference_images=reference_images, transport=transport)
+    for attempt in range(4):
+        try:
+            return _generate_json(system, prompt, max_output_tokens, reference_images=reference_images)
+        except ProviderUnavailable as exc:
+            if attempt == 3 or not re.search(r"HTTP (429|500|502|503|504)|connection failed", str(exc)):
+                raise
+            wait = min(90, 10 * 2 ** attempt)
+            print("Gemini transient error; retry in", wait, "seconds", flush=True)
+            time.sleep(wait)
+
+
+def _generate_json(system, prompt, max_output_tokens=8192, *, reference_images=(), transport=None):
     """Make one actual Gemini Developer API request and return validated JSON.
 
     The caller still validates required cartoon fields; no fallback silently

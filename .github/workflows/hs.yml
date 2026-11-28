@@ -1,4 +1,4 @@
-name: HS — Hindi Shorts (migration preview)
+name: HS — Hindi Shorts (manual production)
 on:
   workflow_dispatch:
     inputs:
@@ -6,6 +6,12 @@ on:
         description: 'Verify new channel credentials only; no rendering'
         type: boolean
         default: true
+      full_pipeline:
+        type: boolean
+        default: false
+      publish_public:
+        type: boolean
+        default: false
       legacy_test:
         description: 'Use existing credentials for a private migration test only'
         type: boolean
@@ -15,6 +21,12 @@ on:
       verify_channel:
         type: boolean
         default: true
+      full_pipeline:
+        type: boolean
+        default: false
+      publish_public:
+        type: boolean
+        default: false
       legacy_test:
         type: boolean
         default: false
@@ -35,6 +47,8 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
+      MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
+      MANUAL_PUBLIC_RELEASE: ${{ inputs.full_pipeline && inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
       LEGACY_TEST: ${{ inputs.legacy_test && 'true' || 'false' }}
       EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_HINDI }}
       MIGRATION_LANGUAGE: 'hi'
@@ -47,6 +61,7 @@ jobs:
       REFERENCE_IMAGE_PROVIDER: cloudflare
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
       GEMINI_API_KEY: ${{ (inputs.legacy_test && secrets.GEMINI_API_KEY) || (!inputs.legacy_test && secrets.GEMINI_API_KEY_HINDI) || '' }}
       SHORTS_VOICE_PROVIDER: google
       SHORTS_VOICE_PROVIDER_EN: legacy
@@ -73,6 +88,13 @@ jobs:
       GOOGLE_DRIVE_FOLDER_ID: ${{ (inputs.legacy_test && vars.GOOGLE_DRIVE_FOLDER_ID) || (!inputs.legacy_test && vars.GOOGLE_DRIVE_FOLDER_ID_HINDI) || '' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Validate manual production mode
+        run: |
+          python - <<'PY'
+          import os
+          if os.getenv("MANUAL_FULL_PIPELINE") == "true" and os.getenv("LEGACY_TEST") == "true":
+              raise SystemExit("Full pipeline cannot use legacy credentials")
+          PY
       - name: Verify expected YouTube channel (read-only)
         run: |
           python - <<'PY'
@@ -134,9 +156,12 @@ jobs:
         id: state
         timeout-minutes: 5
         run: python -u shorts_stages.py init
+      - name: Discover reference videos via YouTube Data API
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        run: python -u manual_pipeline.py discover hs
       - name: Select unused source-backed episode
         if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true') }}
-        timeout-minutes: 5
+        timeout-minutes: 20
         run: python -u shorts_stages.py catalog
       - name: Reserve episode and lock both scripts in Drive
         if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
@@ -152,9 +177,12 @@ jobs:
         run: python -u shorts_stages.py voice-en
       - name: Keyframe generation
         if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
-        timeout-minutes: 45
+        timeout-minutes: 100
         run: python -u shorts_stages.py keyframes
-      - name: Animate illustrated stills with camera keyframes
+      - name: Verify every approved illustration and locked scene hash
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        run: python -u manual_pipeline.py images hs
+      - name: Animate illustrated stills with FFmpeg camera keyframes (no Kaggle wait)
         if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
         timeout-minutes: 35
         run: python -u shorts_stages.py kaggle
@@ -170,6 +198,10 @@ jobs:
         if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
         timeout-minutes: 6
         run: python -u shorts_stages.py thumbnails
+      - name: Final rendered video and editorial release gate
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        timeout-minutes: 35
+        run: python -u manual_pipeline.py review hs
       - name: Attach selected-language preview only
         if: ${{ !inputs.verify_channel }}
         uses: actions/upload-artifact@v4
@@ -180,6 +212,9 @@ jobs:
             short_output/captions_hi.srt
             short_output/thumbnail_hi*.jpg
             short_output/short_report.json
+            short_output/manual_*review.json
+            short_output/manual_reference.json
+            short_output/manual_image_review.json
           if-no-files-found: error
           retention-days: 7
 
@@ -187,3 +222,8 @@ jobs:
         if: ${{ inputs.legacy_test && !inputs.verify_channel }}
         run: |
           python migration_private_test.py hs short_output/short_hi.mp4
+
+      - name: Save approved output and conditionally publish to verified channel
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test }}
+        timeout-minutes: 40
+        run: python -u manual_pipeline.py deliver hs

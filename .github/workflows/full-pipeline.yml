@@ -1,0 +1,60 @@
+name: Full manual YouTube production
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Workflow to run (all = HS, ES, HL, EL sequentially)'
+        type: choice
+        options: [all, hs, es, hl, el]
+        default: all
+      publish_public:
+        description: 'Public upload only after every automated gate passes'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: full-manual-production
+  cancel-in-progress: false
+jobs:
+  hs:
+    if: ${{ (inputs.target == 'all' || inputs.target == 'hs') }}
+    uses: ./.github/workflows/hs.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      publish_public: ${{ inputs.publish_public }}
+    secrets: inherit
+  es:
+    needs: hs
+    if: ${{ always() && !cancelled() && (inputs.target == 'all' || inputs.target == 'es') }}
+    uses: ./.github/workflows/es.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      publish_public: ${{ inputs.publish_public }}
+    secrets: inherit
+  hl:
+    needs: es
+    if: ${{ always() && !cancelled() && (inputs.target == 'all' || inputs.target == 'hl') }}
+    uses: ./.github/workflows/hl.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      publish_public: ${{ inputs.publish_public }}
+    secrets: inherit
+  el:
+    needs: hl
+    if: ${{ always() && !cancelled() && (inputs.target == 'all' || inputs.target == 'el') }}
+    uses: ./.github/workflows/el.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      publish_public: ${{ inputs.publish_public }}
+    secrets: inherit

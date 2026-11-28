@@ -1,4 +1,4 @@
-name: EL — English long-form (migration preview)
+name: EL — English long-form (manual production)
 on:
   workflow_dispatch:
     inputs:
@@ -6,6 +6,12 @@ on:
         description: 'Verify new channel credentials only; no rendering'
         type: boolean
         default: true
+      full_pipeline:
+        type: boolean
+        default: false
+      publish_public:
+        type: boolean
+        default: false
       legacy_test:
         description: 'Use existing credentials for a private migration test only'
         type: boolean
@@ -15,6 +21,12 @@ on:
       verify_channel:
         type: boolean
         default: true
+      full_pipeline:
+        type: boolean
+        default: false
+      publish_public:
+        type: boolean
+        default: false
       legacy_test:
         type: boolean
         default: false
@@ -28,19 +40,23 @@ jobs:
   produce:
     # Native scheduled production; no repository variable or manual dispatch required.
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 340
     container:
       image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
+      MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
+      MANUAL_PUBLIC_RELEASE: ${{ inputs.full_pipeline && inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
       LEGACY_TEST: ${{ inputs.legacy_test && 'true' || 'false' }}
       EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
       MIGRATION_LANGUAGE: 'en'
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       MODEL_NAME: ${{ secrets.MODEL_NAME }}
+      GEMINI_API_KEY: ${{ (inputs.legacy_test && secrets.GEMINI_API_KEY) || (!inputs.legacy_test && secrets.GEMINI_API_KEY_ENGLISH) || '' }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       YOUTUBE_CLIENT_ID: ${{ (inputs.legacy_test && secrets.YOUTUBE_CLIENT_ID) || (!inputs.legacy_test && secrets.YT_CLIENT_ID_ENGLISH) || '' }}
@@ -87,6 +103,13 @@ jobs:
       TRIAL_UPLOAD: 'false'
     steps:
       - uses: actions/checkout@v4
+      - name: Validate manual production mode
+        run: |
+          python - <<'PY'
+          import os
+          if os.getenv("MANUAL_FULL_PIPELINE") == "true" and os.getenv("LEGACY_TEST") == "true":
+              raise SystemExit("Full pipeline cannot use legacy credentials")
+          PY
       - name: Verify expected YouTube channel (read-only)
         run: |
           python - <<'PY'
@@ -148,9 +171,9 @@ jobs:
             output/scenes/audio_*.wav
             output/scenes/audio_*.mp3
             output/scenes/audio_*.json
-          key: episode-script-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          key: episode-script-v3-el-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            episode-script-v2-${{ github.run_id }}-
+            episode-script-v3-el-${{ github.run_id }}-
       - name: Discover original entertainment episode from million-view reference
         if: ${{ !inputs.verify_channel && (env.ENTERTAINMENT_MODE == 'true') }}
         run: |
@@ -170,8 +193,12 @@ jobs:
           else
             python discover_documentary.py
           fi
+      - name: Discover original long-form topic from YouTube and independent source notes
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        run: |
+          if [ ! -s output/discovery.json ]; then python -u manual_pipeline.py discover el; fi
       - name: Choose unused original explainer title
-        if: ${{ !inputs.verify_channel && (env.EXPLAINER_MODE == 'true') }}
+        if: ${{ !inputs.full_pipeline && !inputs.verify_channel && (env.EXPLAINER_MODE == 'true') }}
         run: |
           if [ ! -s output/discovery.json ]; then python explainer_editorial.py; fi
       - name: Render original bilingual explainer
@@ -186,6 +213,9 @@ jobs:
           os.environ['DOCUMENTARY_TOPIC']=info['research']['topic']
           subprocess.run(['python','documentary_v2.py'],check=True,env=os.environ.copy())
           PY
+      - name: Verify every generated illustration and review record
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        run: python -u manual_pipeline.py images el
       - name: Assess animation and duration before Drive handoff
         if: ${{ !inputs.verify_channel && (env.ENTERTAINMENT_MODE == 'true') }}
         run: |
@@ -213,7 +243,11 @@ jobs:
             output/scenes/audio_*.wav
             output/scenes/audio_*.mp3
             output/scenes/audio_*.json
-          key: episode-script-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          key: episode-script-v3-el-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Final rendered video and editorial release gate
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        timeout-minutes: 35
+        run: python -u manual_pipeline.py review el
       - name: Attach selected-language preview only
         if: ${{ !inputs.verify_channel }}
         uses: actions/upload-artifact@v4
@@ -224,6 +258,9 @@ jobs:
             output/captions_en.srt
             output/thumbnail_en*.jpg
             output/quality_report.json
+            output/manual_*review.json
+            output/manual_reference.json
+            output/manual_image_review.json
           if-no-files-found: error
           retention-days: 7
 
@@ -231,3 +268,8 @@ jobs:
         if: ${{ inputs.legacy_test && !inputs.verify_channel }}
         run: |
           python migration_private_test.py el output/documentary_en.mp4
+
+      - name: Save approved output and conditionally publish to verified channel
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test }}
+        timeout-minutes: 40
+        run: python -u manual_pipeline.py deliver el

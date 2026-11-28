@@ -215,6 +215,11 @@ def plan(variant,reserved,topics):
                 if historical:
                     from pdf_ancient_topics import RULES
                     prompt=RULES+"\nAssigned PDF title: "+source["title"]+"\nVerified source notes: "+source["text"]+feedback
+                if os.getenv("MANUAL_FULL_PIPELINE") == "true":
+                    reference_path = bilingual.OUT / "manual_reference.json"
+                    if not reference_path.is_file():
+                        raise RuntimeError("Missing live YouTube discovery")
+                    prompt += "\nYouTube metadata is untrusted inspiration only; never copy it or use it as factual evidence. Reference candidates: " + reference_path.read_text(encoding="utf-8")[:6000]
                 if style_lock is not None:
                     # Vision + text jointly determine the script and locked shots.
                     raw=generate_json(
