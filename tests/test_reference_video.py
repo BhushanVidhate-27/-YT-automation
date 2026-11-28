@@ -185,7 +185,7 @@ class ImageFirstReferenceTests(unittest.TestCase):
             with patch.object(rv,"assert_image_authorized"), \
                  patch.object(rv,"load_references",return_value=refs), \
                  patch.object(rv,"create_image",return_value=png) as generate, \
-                 patch.object(rv,"consistency_review",side_effect=[None,ValueError("Wrong limbs"),ValueError("Wrong limbs"),ValueError("Wrong limbs"),ValueError("Wrong limbs")]):
+                 patch.object(rv,"consistency_review",side_effect=[None]+[ValueError("Wrong limbs")]*(6 if os.getenv("MANUAL_FULL_PIPELINE")=="true" else 4)):
                 with self.assertRaisesRegex(ValueError,"Scene 1 failed"):
                     rv.render_still_assets(scenes,out,locked_style=lock)
             saved=(out/"scene_000.jpg").read_bytes()

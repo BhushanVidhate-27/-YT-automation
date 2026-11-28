@@ -9,6 +9,9 @@ on:
       full_pipeline:
         type: boolean
         default: false
+      test_private:
+        type: boolean
+        default: false
       publish_public:
         type: boolean
         default: false
@@ -22,6 +25,9 @@ on:
         type: boolean
         default: true
       full_pipeline:
+        type: boolean
+        default: false
+      test_private:
         type: boolean
         default: false
       publish_public:
@@ -48,6 +54,7 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
       MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
+      MANUAL_PRIVATE_TEST: ${{ inputs.full_pipeline && inputs.test_private && !inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
       MANUAL_PUBLIC_RELEASE: ${{ inputs.full_pipeline && inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
       LEGACY_TEST: ${{ inputs.legacy_test && 'true' || 'false' }}
       EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_HINDI }}

@@ -1,0 +1,45 @@
+name: Owner isolated retests (one-time private)
+on:
+  push:
+    branches: ['migration/hs-hl-es-el']
+    paths: ['.github/workflows/owner-isolated-retest-20261128.yml']
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: full-manual-production
+  cancel-in-progress: false
+jobs:
+  es:
+    if: ${{ github.event.head_commit.message == 'Owner requested isolated private retests after source and recovery fixes' }}
+    uses: ./.github/workflows/es.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: true
+      publish_public: false
+    secrets: inherit
+  hl:
+    needs: es
+    if: ${{ always() && !cancelled() && github.event.head_commit.message == 'Owner requested isolated private retests after source and recovery fixes' }}
+    uses: ./.github/workflows/hl.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: true
+      publish_public: false
+    secrets: inherit
+  el:
+    needs: hl
+    if: ${{ always() && !cancelled() && github.event.head_commit.message == 'Owner requested isolated private retests after source and recovery fixes' }}
+    uses: ./.github/workflows/el.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: true
+      publish_public: false
+    secrets: inherit

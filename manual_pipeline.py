@@ -60,6 +60,14 @@ def collect_wiki_notes(wiki, queries):
                 return notes
     return notes
 
+def choose_research_pack(lang, used_topics):
+    packs=read(Path(__file__).with_name("research_fallback_sources.json"))
+    ordered=packs if lang=="hi" else list(reversed(packs))
+    for pack in ordered:
+        if pack["topic"] not in used_topics and len({n["url"] for n in pack["notes"]})>=2:
+            return pack
+    raise RuntimeError("Curated research bank exhausted; add more reviewed source packs")
+
 def discover(code):
     lang, short, root = settings(code)
     from shorts_youtube_api import client, seconds
@@ -82,12 +90,15 @@ def discover(code):
     from drive_handoff import drive_client, list_children, download_json
     service=drive_client()
     used=set()
+    used_topics=set()
     for folder in list_children(service, os.environ["GOOGLE_DRIVE_FOLDER_ID"]):
         if folder.get("name","").startswith("manual-"+code+"-"):
             for item in list_children(service, folder["id"], "manual_delivery.json"):
                 saved=download_json(service,item["id"])
                 if saved.get("run_id")!=os.environ["GITHUB_RUN_ID"]:
                     used.update(saved.get("reference_ids",[]))
+                    if saved.get("topic"):
+                        used_topics.add(saved["topic"])
     candidates=sorted([x for x in candidates if x["video_id"] not in used],key=lambda x:x["views"],reverse=True)
     require(candidates,"No unused reference candidates")
     write(root/"manual_reference.json", {"candidates":candidates[:5],"mode":"metadata discovery only; no transcript, video or image copying"})
@@ -106,28 +117,42 @@ def discover(code):
         for attempt in range(3):
             try:
                 response=requests.get(api,params={"format":"json","formatversion":2,**params},headers=headers,timeout=40)
+                if response.status_code==429:
+                    # Respect rate limiting; move to our offline source bank.
+                    raise requests.HTTPError("Research provider rate limited",response=response)
                 response.raise_for_status()
                 return response.json()["query"]
-            except (requests.RequestException, ValueError, KeyError):
-                if attempt==2:
+            except (requests.RequestException, ValueError, KeyError) as exc:
+                if getattr(getattr(exc,"response",None),"status_code",None)==429 or attempt==2:
                     raise
                 import time
                 time.sleep(2**attempt)
     keywords=llm("Return JSON {queries:[string,string,string,string]}: four short English Wikipedia search terms (2-5 words each), naming actual historical subjects directly relevant to this question. Avoid generic phrases and full question sentences. Topic: "+research["topic"])
     queries=[research["topic"]]+[q for q in keywords.get("queries",[]) if isinstance(q,str) and 2<=len(q.split())<=7][:4]
-    notes=collect_wiki_notes(wiki,queries)
-    print("Retrieved research extracts:",len(notes),flush=True)
-    require(len(notes)>=2,"Insufficient research extracts after individual-page retrieval")
-    # Screen the retrieved material for genuine topic relevance before scripting.
-    verdict=model("Select relevant source extracts for a historical explainer. Reject unrelated pages, disambiguation or speculative content. Return JSON {relevant_indices:[integer,...]}. Use zero-based indices; select at least two genuinely relevant pages only.",json.dumps({"topic":research["topic"],"sources":[{"index":i,"title":n["title"],"extract":n["extract"][:2200]} for i,n in enumerate(notes)]},ensure_ascii=False))
-    relevant=verdict.get("relevant_indices",[])
-    require(isinstance(relevant,list),"Invalid source relevance result")
-    selected=[notes[i] for i in dict.fromkeys(i for i in relevant if type(i) is int and 0<=i<len(notes))]
-    require(len(selected)>=2,"Fewer than two genuinely relevant research pages")
-    notes=selected[:4]
+    try:
+        notes=collect_wiki_notes(wiki,queries)
+    except (requests.RequestException, ValueError, KeyError) as exc:
+        print("Live research provider unavailable:",type(exc).__name__,flush=True)
+        notes=[]
+    selected=[]
+    if len(notes)>=2:
+        verdict=model("Select relevant source extracts for a historical explainer. Reject unrelated pages, disambiguation or speculative content. Return JSON {relevant_indices:[integer,...]}. Use zero-based indices; select at least two genuinely relevant pages only.",json.dumps({"topic":research["topic"],"sources":[{"index":i,"title":n["title"],"extract":n["extract"][:2200]} for i,n in enumerate(notes)]},ensure_ascii=False))
+        relevant=verdict.get("relevant_indices",[])
+        if isinstance(relevant,list):
+            selected=[notes[i] for i in dict.fromkeys(i for i in relevant if type(i) is int and 0<=i<len(notes))]
+    if len(selected)<2:
+        # Independently sourced, checked-in editorial briefs. Do not pretend a
+        # different topic came from the live reference or invent missing sources.
+        pack=choose_research_pack(lang, used_topics)
+        research={"topic":pack["topic"],"original_angle":"Explain the mechanism and evidence using only the documented source notes. Use illustrative analogies, not invented historical facts.","research_questions":[],"source_mode":"curated editorial fallback; YouTube reference is inspiration only"}
+        notes=pack["notes"]
+        print("Using curated research fallback:",pack["topic"],flush=True)
+    else:
+        notes=selected[:4]
+        research["source_mode"]="live Wikipedia research; pages not independently verified"
     research["source_notes"]=notes
     write(root/"discovery.json",{"source":source,"research":research,"editorial_status":"AUTOMATED_REVIEW_REQUIRED"})
-    print("Reference video and relevant Wikipedia research extracts saved; source independence is not established",flush=True)
+    print("Reference video and research notes saved:",research["source_mode"],flush=True)
 
 def review_long_image(path, entry, index, root):
     from production_standards import validate_source_image
@@ -263,7 +288,9 @@ def deliver(code):
     public=os.getenv("MANUAL_PUBLIC_RELEASE")=="true"
     prior=list_children(service,folder,ledger.name)
     require(len(prior)<=1,"Duplicate delivery records")
-    manifest={"run_id":run,"code":code,"video_sha256":report["video_sha256"],"reference_ids":report["reference_ids"],"public_requested":public}
+    manifest={"run_id":run,"code":code,"video_sha256":report["video_sha256"],"reference_ids":report["reference_ids"],"public_requested":public,"private_test_requested":os.getenv("MANUAL_PRIVATE_TEST")=="true"}
+    if not short:
+        manifest["topic"]=read(root/"discovery.json")["research"]["topic"]
     if prior:
         old=download_json(service,prior[0]["id"])
         require(old==manifest,"Existing delivery differs; refuse duplicate upload")
@@ -272,9 +299,11 @@ def deliver(code):
             upload_file(service,folder,p)
         write(ledger,manifest)
         upload_file(service,folder,ledger)
-    if not public:
+    private=os.getenv("MANUAL_PRIVATE_TEST")=="true"
+    if not public and not private:
         print("Approved preview saved; public upload not requested",flush=True)
         return
+    visibility="public" if public else "private"
     yt=youtube_client()
     expected=os.environ["EXPECTED_YOUTUBE_CHANNEL_ID"]
     channels=yt.channels().list(part="id",mine=True).execute().get("items",[])
@@ -288,19 +317,31 @@ def deliver(code):
         require(not list_children(service,folder,intent.name),"Prior upload intent without confirmed video; reconcile in Studio before retrying")
         write(intent,{"marker":marker,"video_sha256":report["video_sha256"]})
         upload_file(service,folder,intent)
-        video_id=upload_private(yt,path,report["title"],report["description"]+"\n\n"+marker,metadata={"containsSyntheticMedia":True},privacy="public")
+        video_id=upload_private(yt,path,report["title"],report["description"]+"\n\n"+marker,metadata={"containsSyntheticMedia":True},privacy=visibility)
     item=yt.videos().list(part="snippet,status",id=video_id).execute().get("items",[])
-    require(len(item)==1 and item[0]["snippet"]["channelId"]==expected and item[0]["status"]["privacyStatus"]=="public","YouTube did not confirm expected public channel/visibility")
+    require(len(item)==1 and item[0]["snippet"]["channelId"]==expected and item[0]["status"]["privacyStatus"]==visibility,"YouTube did not confirm expected public channel/visibility")
     if not short:
         from googleapiclient.http import MediaFileUpload
         yt.thumbnails().set(videoId=video_id,media_body=MediaFileUpload(str(thumb),mimetype="image/jpeg")).execute()
-    wait_processed(yt,video_id)
+    if public:
+        wait_processed(yt,video_id)
+    else:
+        import time
+        for attempt in range(40):
+            state=yt.videos().list(part="status",id=video_id).execute()["items"][0]["status"]
+            require(state.get("privacyStatus")=="private","Test upload is not private")
+            if state.get("uploadStatus")=="processed":
+                break
+            require(state.get("uploadStatus") not in ("failed","rejected","deleted"),"Private test processing failed")
+            time.sleep(15)
+        else:
+            raise RuntimeError("Private test processing not confirmed")
     result=root/"manual_published.json"
-    write(result,{"id":video_id,"privacy":"public","url":"https://www.youtube.com/watch?v="+video_id})
+    write(result,{"id":video_id,"privacy":visibility,"url":"https://www.youtube.com/watch?v="+video_id})
     upload_file(service,folder,result)
-    print('Verified public upload '+code.upper()+': https://www.youtube.com/watch?v='+video_id,flush=True)
+    print('Verified '+visibility+' upload '+code.upper()+': https://www.youtube.com/watch?v='+video_id,flush=True)
     with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
-        f.write("Verified public upload "+code.upper()+": https://www.youtube.com/watch?v="+video_id+"\n")
+        f.write("Verified "+visibility+" upload "+code.upper()+": https://www.youtube.com/watch?v="+video_id+"\n")
 
 if __name__=="__main__":
     stage,code=sys.argv[1:]

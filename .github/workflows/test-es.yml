@@ -1,0 +1,22 @@
+name: Test English Shorts — isolated manual
+on:
+  workflow_dispatch:
+    inputs:
+      publish_public:
+        description: 'Publish publicly instead of privately after quality checks'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: read
+  actions: read
+jobs:
+  test:
+    uses: ./.github/workflows/es.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: true
+      publish_public: ${{ inputs.publish_public }}
+    secrets: inherit

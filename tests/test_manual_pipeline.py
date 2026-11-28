@@ -43,6 +43,24 @@ class ManualPipelineTests(unittest.TestCase):
         self.assertEqual(len(notes),2)
         self.assertEqual(sum("pageids" in p for p in calls),2)
 
+    def test_manual_wrappers_default_private_and_unscheduled(self):
+        for code in pipeline.CODES:
+            y=Path(".github/workflows/test-"+code+".yml").read_text()
+            self.assertIn("workflow_dispatch:",y)
+            self.assertNotIn("  schedule:",y)
+            self.assertNotIn("  push:",y)
+            self.assertIn("test_private: true",y)
+            self.assertIn("default: false",y)
+            self.assertIn("./.github/workflows/"+code+".yml",y)
+
+    def test_curated_fallback_has_distinct_topics_and_sources(self):
+        hi=pipeline.choose_research_pack("hi",set())
+        en=pipeline.choose_research_pack("en",set())
+        self.assertNotEqual(hi["topic"],en["topic"])
+        for p in (hi,en):
+            self.assertGreaterEqual(len({x["url"] for x in p["notes"]}),2)
+        self.assertNotEqual(pipeline.choose_research_pack("hi",{hi["topic"]})["topic"],hi["topic"])
+
     def test_legacy_and_wrong_language_rejected(self):
         with patch.dict(os.environ, {"MANUAL_FULL_PIPELINE":"true","LEGACY_TEST":"true","MIGRATION_LANGUAGE":"hi"}):
             with self.assertRaises(RuntimeError):
