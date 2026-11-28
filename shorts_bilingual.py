@@ -138,7 +138,7 @@ def synthesize_hindi(text, mp3):
         for attempt in range(3):
             try:
                 asyncio.run(asyncio.wait_for(
-                    edge_tts.Communicate(text, "hi-IN-MadhurNeural").save(str(pending)),
+                    edge_tts.Communicate(text, "hi-IN-SwaraNeural").save(str(pending)),
                     timeout=25,
                 ))
                 pending.replace(mp3)
@@ -203,7 +203,7 @@ def voices(scripts, languages=("hi","en")):
         beats = scripts[lang]["beats"]
         wavs = [OUT / f"{lang}_{i}.wav" for i in range(len(beats))]
         provider = "kokoro"
-        use_google=os.getenv("SHORTS_VOICE_PROVIDER","legacy")=="google"
+        use_google=os.getenv(f"SHORTS_VOICE_PROVIDER_{lang.upper()}",os.getenv("SHORTS_VOICE_PROVIDER","legacy"))=="google"
         if use_google:
             from shorts_google_voice import render as render_google, VoiceUnavailable
             try:
