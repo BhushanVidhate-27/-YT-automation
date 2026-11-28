@@ -1,0 +1,160 @@
+name: HS — Hindi Shorts (migration preview)
+on:
+  workflow_dispatch:
+    inputs:
+      verify_channel:
+        description: 'Verify new channel credentials only; no rendering'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: migration-hs
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_HINDI }}
+      MIGRATION_LANGUAGE: 'hi'
+      PYTHONUNBUFFERED: '1'
+      SHORTS_PUBLIC_UPLOAD: 'false'
+      ALLOW_DEFAULT_SHORTS_THUMBNAIL: 'true'
+      SHORTS_CATALOG_REQUIRED: 'true'
+      CARTOON_MODE: 'true'
+      PDF_TOPIC_MODE: 'true'
+      REFERENCE_IMAGE_PROVIDER: cloudflare
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_HINDI }}
+      SHORTS_VOICE_PROVIDER: google
+      SHORTS_VOICE_PROVIDER_EN: legacy
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_VOICE: Charon
+      GOOGLE_TTS_VOICE_HI: Kore
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+      IMAGE_FIRST_MODE: 'true'
+      REFERENCE_DRIVE_FOLDER_ID: '16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf'
+      REFERENCE_ASSETS_READY: ${{ vars.REFERENCE_ASSETS_READY || 'true' }}
+      ENABLE_PAID_IMAGE_API: ${{ vars.ENABLE_PAID_IMAGE_API || 'false' }}
+      GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image' }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_HINDI }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_HINDI }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_HINDI }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI }}
+      KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify expected YouTube channel (read-only)
+        run: |
+          python - <<'PY'
+          import os
+          from youtube_uploader import youtube_client
+          expected = os.environ.get("EXPECTED_YOUTUBE_CHANNEL_ID")
+          if not expected:
+              raise SystemExit("Missing expected channel ID")
+          items = youtube_client().channels().list(part="id", mine=True).execute().get("items", [])
+          if len(items) != 1 or items[0]["id"] != expected:
+              raise SystemExit("OAuth channel does not match configured target")
+          print("Expected channel verified; no upload performed")
+          PY
+      - name: Validate strict PDF topic whitelist
+        if: ${{ !inputs.verify_channel }}
+        run: |
+          python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+          python -m unittest discover -s tests -p 'test_reference_video.py' -v
+      - name: Validate code before expensive generation
+        if: ${{ !inputs.verify_channel }}
+        run: |
+          python -m py_compile shorts_*.py kaggle_motion.py kaggle_motion_worker.py
+          python -m unittest discover -s tests -p 'test_shorts_*.py'
+      - name: Verify runtime and configuration
+        if: ${{ !inputs.verify_channel }}
+        run: |
+          ffmpeg -hide_banner -filters 2>/dev/null | grep subtitles
+          fc-match 'Noto Sans Devanagari'
+          python - <<'PY'
+          import os
+          required = "CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN GEMINI_API_KEY GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_DRIVE_REFRESH_TOKEN GOOGLE_DRIVE_FOLDER_ID".split()
+          if not os.getenv("GEMINI_API_KEY"):
+              required += "MODEL_API_KEY MODEL_BASE_URL".split()
+          if os.getenv("SHORTS_PUBLIC_UPLOAD") == "true":
+              required += "YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET YOUTUBE_REFRESH_TOKEN".split()
+          missing = [key for key in required if not os.getenv(key)]
+          if missing:
+              raise SystemExit("Missing settings: " + ", ".join(missing))
+          PY
+      - name: Restore voice weights
+        if: ${{ !inputs.verify_channel }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Inspect Drive plan and public upload checkpoint
+        if: ${{ !inputs.verify_channel }}
+        id: state
+        timeout-minutes: 5
+        run: python -u shorts_stages.py init
+      - name: Select unused source-backed episode
+        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true') }}
+        timeout-minutes: 5
+        run: python -u shorts_stages.py catalog
+      - name: Reserve episode and lock both scripts in Drive
+        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        timeout-minutes: 5
+        run: python -u shorts_stages.py reserve
+      - name: Hindi narration first
+        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        timeout-minutes: 12
+        run: python -u shorts_stages.py voice-hi
+      - name: English narration
+        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        timeout-minutes: 12
+        run: python -u shorts_stages.py voice-en
+      - name: Keyframe generation
+        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        timeout-minutes: 45
+        run: python -u shorts_stages.py keyframes
+      - name: Animate illustrated stills with camera keyframes
+        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        timeout-minutes: 35
+        run: python -u shorts_stages.py kaggle
+      - name: Edit and captions
+        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        timeout-minutes: 20
+        run: python -u shorts_stages.py edit
+      - name: Automated technical quality checks
+        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        timeout-minutes: 8
+        run: python -u shorts_stages.py quality
+      - name: Thumbnails
+        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        timeout-minutes: 6
+        run: python -u shorts_stages.py thumbnails
+      - name: Attach selected-language preview only
+        if: ${{ !inputs.verify_channel }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: HS-preview
+          path: |
+            short_output/short_hi.mp4
+            short_output/captions_hi.srt
+            short_output/thumbnail_hi*.jpg
+            short_output/short_report.json
+          if-no-files-found: error
+          retention-days: 7

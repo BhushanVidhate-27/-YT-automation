@@ -1,0 +1,204 @@
+name: EL — English long-form (migration preview)
+on:
+  workflow_dispatch:
+    inputs:
+      verify_channel:
+        description: 'Verify new channel credentials only; no rendering'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: migration-el
+  cancel-in-progress: false
+jobs:
+  produce:
+    # Native scheduled production; no repository variable or manual dispatch required.
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
+      MIGRATION_LANGUAGE: 'en'
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_ENGLISH }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_ENGLISH }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_ENGLISH }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_ENGLISH }}
+      EXPLAINER_MODE: 'true'
+      TARGET_SCENES: '36' # overridden by reference-aware autopilot for entertainment
+      PYTHONUNBUFFERED: '1'
+      MAX_IMAGE_REQUESTS: '180'
+      VIDEO_RENDERER: 'ffmpeg'
+      MAX_SHOT_SECONDS: '12'
+      MIN_SHOT_SECONDS: '1'
+      MIN_SHOTS_PER_MINUTE: '10'
+      TARGET_SHOTS_PER_MINUTE: '12'
+      VIDEO_FPS: '24'
+      VIDEO_WIDTH: '1280'
+      VIDEO_HEIGHT: '720'
+      BURN_SUBTITLES: ${{ github.event_name == 'workflow_dispatch' && 'true' || vars.BURN_SUBTITLES || 'false' }}
+      ENABLE_KAGGLE_MOTION: 'false'
+      IMAGE_PROVIDER: 'cloudflare'
+      ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      AUDIO_MASTERING: ${{ vars.AUDIO_MASTERING || 'true' }}
+      ENGLISH_TTS_SPEED: '1.0'
+      ENGLISH_VOICE: 'af_heart'
+      LICENSED_MUSIC_FILE: ${{ vars.LICENSED_MUSIC_FILE || '' }}
+      MUSIC_LICENSE_CONFIRMED: ${{ vars.MUSIC_LICENSE_CONFIRMED || 'false' }}
+      REQUIRE_VISUAL_SOURCE_GATE: 'true'
+      MAX_PROCEDURAL_FRACTION: '0.0'
+      PUBLISH: 'false'
+      ENTERTAINMENT_MODE: 'false'
+      REFERENCE_MEDIA_DRIVE_FOLDER_ID: ${{ vars.REFERENCE_MEDIA_DRIVE_FOLDER_ID || '' }}
+      REFERENCE_MEDIA_ROOT: ${{ vars.REFERENCE_MEDIA_ROOT || '' }}
+      REFERENCE_MEDIA_LICENSE_CONFIRMED: ${{ vars.REFERENCE_MEDIA_LICENSE_CONFIRMED || 'false' }}
+      ENTERTAINMENT_VISUAL_STYLE: 'auto' # style inferred after YouTube discovery
+      ENTERTAINMENT_TOPIC: '' # discover original story automatically
+      ENABLE_STICKMAN_PILOT: 'false'
+      REQUIRE_NO_SLIDESHOW_GATE: 'false'
+      TRIAL_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify expected YouTube channel (read-only)
+        run: |
+          python - <<'PY'
+          import os
+          from youtube_uploader import youtube_client
+          expected = os.environ.get("EXPECTED_YOUTUBE_CHANNEL_ID")
+          if not expected:
+              raise SystemExit("Missing expected channel ID")
+          items = youtube_client().channels().list(part="id", mine=True).execute().get("items", [])
+          if len(items) != 1 or items[0]["id"] != expected:
+              raise SystemExit("OAuth channel does not match configured target")
+          print("Expected channel verified; no upload performed")
+          PY
+      - name: Verify preinstalled CPU media runtime
+        if: ${{ !inputs.verify_channel }}
+        run: |
+          python -c "import torch, kokoro, PIL, soundfile, googleapiclient, edge_tts; assert not torch.cuda.is_available(); print('CPU runtime OK')"
+          node --version
+          ffprobe -hide_banner -version | head -n 1
+      - name: Validate secrets, refresh OAuth and verify Drive/YouTube access (read-only)
+        if: ${{ !inputs.verify_channel }}
+        run: python production_preflight.py --live
+      - name: Restore Kokoro / Hugging Face model downloads
+        if: ${{ !inputs.verify_channel }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/torch
+          key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Restore checkpoints for this production run only
+        if: ${{ !inputs.verify_channel }}
+        id: script-checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            output/discovery.json
+            output/audience_strategy.json
+            output/section_*.json
+            output/character_bible*.json
+            output/character_bible*.sha256
+            output/visual_plan*.json
+            output/visual_plan*.sha256
+            output/hindi_scenes*.json
+            output/hindi_scenes*.sha256
+            output/scenes/image_*.jpg
+            output/scenes/image_*.source.json
+            output/scenes/audio_*.wav
+            output/scenes/audio_*.mp3
+            output/scenes/audio_*.json
+          key: episode-script-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            episode-script-v2-${{ github.run_id }}-
+      - name: Discover original entertainment episode from million-view reference
+        if: ${{ !inputs.verify_channel && (env.ENTERTAINMENT_MODE == 'true') }}
+        run: |
+          if [ -s output/discovery.json ]; then
+            echo "Resuming discovery for this run"
+          else
+            python entertainment_discovery.py
+          fi
+      - name: Choose target length, scene count, style and captions from reference
+        if: ${{ !inputs.verify_channel && (env.ENTERTAINMENT_MODE == 'true') }}
+        run: python entertainment_autopilot.py
+      - name: Discover previously published historical topic and plan original angle
+        if: ${{ !inputs.verify_channel && (env.ENTERTAINMENT_MODE != 'true' && env.EXPLAINER_MODE != 'true') }}
+        run: |
+          if [ -s output/discovery.json ]; then
+            echo "Resuming discovery for this run"
+          else
+            python discover_documentary.py
+          fi
+      - name: Choose unused original explainer title
+        if: ${{ !inputs.verify_channel && (env.EXPLAINER_MODE == 'true') }}
+        run: |
+          if [ ! -s output/discovery.json ]; then python explainer_editorial.py; fi
+      - name: Render original bilingual explainer
+        if: ${{ !inputs.verify_channel }}
+        env:
+          KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json,os,subprocess
+          info=json.load(open('output/discovery.json',encoding='utf-8'))
+          os.environ['DOCUMENTARY_TOPIC']=info['research']['topic']
+          subprocess.run(['python','documentary_v2.py'],check=True,env=os.environ.copy())
+          PY
+      - name: Assess animation and duration before Drive handoff
+        if: ${{ !inputs.verify_channel && (env.ENTERTAINMENT_MODE == 'true') }}
+        run: |
+          if [ "$TRIAL_UPLOAD" = "true" ]; then
+            python entertainment_quality_gate.py --trial
+          else
+            python entertainment_quality_gate.py
+          fi
+      - name: Save script checkpoint after failed production
+        if: ${{ !inputs.verify_channel && (failure() && steps.script-checkpoint.outcome == 'success') }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            output/discovery.json
+            output/audience_strategy.json
+            output/section_*.json
+            output/character_bible*.json
+            output/character_bible*.sha256
+            output/visual_plan*.json
+            output/visual_plan*.sha256
+            output/hindi_scenes*.json
+            output/hindi_scenes*.sha256
+            output/scenes/image_*.jpg
+            output/scenes/image_*.source.json
+            output/scenes/audio_*.wav
+            output/scenes/audio_*.mp3
+            output/scenes/audio_*.json
+          key: episode-script-v2-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Attach selected-language preview only
+        if: ${{ !inputs.verify_channel }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: EL-preview
+          path: |
+            output/documentary_en.mp4
+            output/captions_en.srt
+            output/thumbnail_en*.jpg
+            output/quality_report.json
+          if-no-files-found: error
+          retention-days: 7
