@@ -1,7 +1,7 @@
 name: Shorts V1 — daily cartoon comedy
 on:
-  schedule:
-    - cron: '30 0 * * *' # 06:00 IST, every day
+  # Automatic schedule paused by owner during language-channel migration.
+  # Former schedule:     - cron: '30 0 * * *' # 06:00 IST, every day
   workflow_dispatch:
     inputs:
       posting:
