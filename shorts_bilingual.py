@@ -203,7 +203,19 @@ def voices(scripts, languages=("hi","en")):
         beats = scripts[lang]["beats"]
         wavs = [OUT / f"{lang}_{i}.wav" for i in range(len(beats))]
         provider = "kokoro"
-        if lang == "hi":
+        use_google=os.getenv("SHORTS_VOICE_PROVIDER","legacy")=="google"
+        if use_google:
+            from shorts_google_voice import render as render_google, VoiceUnavailable
+            try:
+                timelines[lang],report=render_google(beats,lang,OUT)
+                save(f"voice_provider_{lang}.json",report)
+                continue
+            except (VoiceUnavailable, ValueError, TypeError, KeyError, IndexError, OSError) as exc:
+                print("Google full narration rejected; using Kokoro for whole language:",
+                      type(exc).__name__,str(exc)[:180] if isinstance(exc,VoiceUnavailable) else "",flush=True)
+                for path in (OUT/f"narration_{lang}.wav",OUT/f"voice_alignment_{lang}.json"):
+                    path.unlink(missing_ok=True)
+        if lang == "hi" and not use_google:
             try:
                 for beat, wav in zip(beats, wavs):
                     mp3 = wav.with_suffix(".mp3")
@@ -219,7 +231,7 @@ def voices(scripts, languages=("hi","en")):
             for wav, samples in zip(wavs, synthesize(beats, lang=lang), strict=True):
                 sf.write(wav, samples, RATE)
             timelines[lang] = fit_voice_timeline(wavs, lang)
-        save(f"voice_provider_{lang}.json", {"provider":provider, "language":lang})
+        save(f"voice_provider_{lang}.json", {"provider":provider, "language":lang, "fallback_from":"google" if use_google else None})
     path=OUT/"audio_timeline.json"
     if path.is_file():
         previous=json.loads(path.read_text(encoding="utf-8"))
