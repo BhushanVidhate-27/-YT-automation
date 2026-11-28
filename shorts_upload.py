@@ -153,8 +153,23 @@ def upload(service,manifest_id,manifest,out,*,require_catalog=False):
         wait_processed(yt,vid)
         entry["privacy"]="public"
         if not entry.get("thumbnail_set"):
-            yt.thumbnails().set(videoId=vid,media_body=MediaFileUpload(str(out/f"thumbnail_{lang}.jpg"),mimetype="image/jpeg")).execute()
-            entry["thumbnail_set"]=True
+            from googleapiclient.errors import HttpError
+            try:
+                yt.thumbnails().set(videoId=vid,media_body=MediaFileUpload(str(out/f"thumbnail_{lang}.jpg"),mimetype="image/jpeg")).execute()
+                entry["thumbnail_set"]=True
+                entry.pop("thumbnail_warning",None)
+            except HttpError as exc:
+                # V1 may publish with YouTube's default thumbnail if the channel
+                # specifically lacks custom-thumbnail permissions. No other
+                # upload, processing, or public-visibility error is waived.
+                message=str(exc).lower()
+                if (os.getenv("ALLOW_DEFAULT_SHORTS_THUMBNAIL","false").lower()!="true"
+                    or exc.resp.status!=403
+                    or "doesn't have permissions to upload and set custom video thumbnails" not in message):
+                    raise
+                entry["thumbnail_set"]=False
+                entry["thumbnail_warning"]="Custom thumbnail not permitted; YouTube default retained"
+                print("WARNING:",lang,entry["thumbnail_warning"],flush=True)
             update_manifest(service,manifest_id,manifest)
         if os.getenv("ENABLE_CAPTION_UPLOAD","false").lower()=="true" and not entry.get("caption_uploaded"):
             entry["caption_id"]=upload_caption(yt,service,expected,lang,vid)
