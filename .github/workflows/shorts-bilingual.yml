@@ -8,7 +8,7 @@ on:
         description: 'Where to deliver this run after rendering'
         type: choice
         options: [drive-only, public, repository-setting]
-        default: repository-setting
+        default: public
       resume_run_id:
         description: 'Optional original run ID with a saved Drive plan'
         type: string
@@ -55,6 +55,7 @@ jobs:
     env:
       PYTHONUNBUFFERED: '1'
       SHORTS_PUBLIC_UPLOAD: ${{ (github.event_name == 'schedule' || inputs.posting == 'public' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[cartoon-production-test]')) || (inputs.posting != 'drive-only' && vars.ENABLE_SHORTS_PUBLIC_UPLOAD == 'true')) && 'true' || 'false' }}
+      ALLOW_DEFAULT_SHORTS_THUMBNAIL: 'true'
       SHORTS_CATALOG_REQUIRED: 'true'
       CARTOON_MODE: 'true'
       PDF_TOPIC_MODE: 'true'
