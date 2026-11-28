@@ -113,6 +113,55 @@ def validate_srt(path,expected_seconds):
             "timing":"scene-proportional; not word-aligned"})
     return metrics
 
+def ass_time(raw):
+    h,m,s,ms=re.split(r"[:,]",raw)
+    total=round((int(h)*3600+int(m)*60+int(s))*100+int(ms)/10)
+    hours,total=divmod(total,360000)
+    minutes,total=divmod(total,6000)
+    seconds,cs=divmod(total,100)
+    return f"{hours}:{minutes:02}:{seconds:02}.{cs:02}"
+
+
+def default_style_ass(srt_path, width, height, *, lang="en", punchline_last=False):
+    """Readable YouTube-like captions; accent one word within a rare phrase.
+    SRT remains untouched; no claim of word-level audio alignment."""
+    srt=Path(srt_path)
+    dest=srt.with_suffix(".ass")
+    size=34 if height>width else 28
+    margin=round(height*(.16 if height>width else .065))
+    font="Noto Sans Devanagari" if lang=="hi" else "DejaVu Sans"
+    header=("[Script Info]\nScriptType: v4.00+\nPlayResX: "+str(width)+"\nPlayResY: "+str(height)+
+      "\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\n"
+      "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"+
+      f"Style: Default,{font},{size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H78000000,0,0,0,0,100,100,0,0,1,2.0,1.2,2,{round(width*.09)},{round(width*.09)},{margin},1\n\n[Events]\n"+
+      "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
+    rows=re.split(r"\n\s*\n",srt.read_text(encoding="utf-8").strip())
+    events=[];last_accent=-100
+    def seconds(raw):
+        h,m,s,ms=re.split(r"[:,]",raw)
+        return int(h)*3600+int(m)*60+int(s)+int(ms)/1000
+    for index,row in enumerate(rows):
+        lines=row.splitlines()
+        if len(lines)<3:raise ValueError("Incomplete caption cue")
+        start,end=lines[1].split(" --> ")
+        text=r"\N".join(x.replace("\\","／").replace("{","（").replace("}","）") for x in lines[2:])
+        span=seconds(end)-seconds(start)
+        # Explicit exclamatory cue, or final short punchline; at most one per
+        # 10 seconds, and accent only when the existing cue is brief.
+        accent=(("!" in lines[-1] or (punchline_last and index==len(rows)-1))
+                 and 0.4<=span<=3.0 and seconds(start)-last_accent>=10)
+        if accent:
+            words=list(re.finditer(r"[^\\\s{}!?।,.:;]+",text))
+            eligible=[m for m in words if len(m.group())>=3 and m.group()!="N"]
+            if eligible:
+                m=eligible[-1]
+                text=text[:m.start()]+r"{\fs"+str(round(size*1.16))+r"\b1}"+m.group()+r"{\fs"+str(size)+r"\b0}"+text[m.end():]
+                last_accent=seconds(start)
+        events.append("Dialogue: 0,"+ass_time(start)+","+ass_time(end)+",Default,,0,0,0,,"+text)
+    dest.write_text(header+"\n".join(events)+"\n",encoding="utf-8")
+    return dest
+
+
 def burn_into_video(video_path,srt_path):
     """Optional high-contrast captions inside lower safe area; adds one re-encode."""
     import subprocess
@@ -136,6 +185,9 @@ def burn_into_video(video_path,srt_path):
            "Outline=2,Shadow=0,MarginV="+str(margin)+",MarginL="+str(margin_side)+
            ",MarginR="+str(margin_side)+",Alignment=2")
     vf="subtitles='"+escaped+"':force_style='"+style+"'"
+    if os.getenv("MANUAL_FULL_PIPELINE")=="true":
+        ass=default_style_ass(srt,width,height,lang="hi" if "_hi" in srt.stem else "en")
+        vf="ass=\'"+str(ass.resolve()).replace(":", "\\:")+"\'"
     args=["ffmpeg","-hide_banner","-loglevel","error","-y",
           "-i",str(output),"-vf",vf]
     args+=profiles.export_video_args(cfg["fps"],

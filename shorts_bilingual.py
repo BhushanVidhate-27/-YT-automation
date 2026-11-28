@@ -278,7 +278,7 @@ def motion_stage(scripts, *, shared=False):
         save(f"motion_paths_{lang}.json",{str(i):str(p) for i,p in motion.items()})
 
 def edit_stage(scripts,timelines):
-    from captioning import save_srt, validate_srt
+    from captioning import save_srt, validate_srt, default_style_ass
     from shorts_production import sound_mix
     for lang in ("hi","en"):
         beats=scripts[lang]["beats"]
@@ -302,7 +302,11 @@ def edit_stage(scripts,timelines):
         listing=OUT/f"concat_{lang}.txt"
         listing.write_text("\n".join("file '"+p.name+"'" for p in clips))
         final=OUT/f"short_{lang}.mp4"
-        run("ffmpeg","-v","error","-y","-f","concat","-safe","0","-i",str(listing),"-i",str(mixed),"-map","0:v:0","-map","1:a:0","-vf",f"subtitles={srt}:force_style='FontName=Noto Sans Devanagari,FontSize=18,MarginV=45,Outline=2'","-c:v","libx264","-pix_fmt","yuv420p","-af","loudnorm=I=-14:TP=-1.5:LRA=11","-c:a","aac","-movflags","+faststart","-shortest",str(final))
+        subtitle_filter=f"subtitles={srt}:force_style='FontName=Noto Sans Devanagari,FontSize=18,MarginV=45,Outline=2'"
+        if os.getenv("MANUAL_FULL_PIPELINE")=="true":
+            ass=default_style_ass(srt,720,1280,lang=lang,punchline_last=True)
+            subtitle_filter=f"ass={ass}"
+        run("ffmpeg","-v","error","-y","-f","concat","-safe","0","-i",str(listing),"-i",str(mixed),"-map","0:v:0","-map","1:a:0","-vf",subtitle_filter,"-c:v","libx264","-pix_fmt","yuv420p","-af","loudnorm=I=-14:TP=-1.5:LRA=11","-c:a","aac","-movflags","+faststart","-shortest",str(final))
 
 def quality_stage(timelines):
     from shorts_production import verify_final

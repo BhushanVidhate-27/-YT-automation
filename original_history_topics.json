@@ -1,0 +1,352 @@
+[
+  {
+    "id": "human-history-01",
+    "topic": "How Did Ancient People Wake Up Without Alarm Clocks?",
+    "thumbnail": "NO ALARMS?",
+    "research_focus": "sleep routines, timekeeping, dawn and work",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-02",
+    "topic": "What Did People Use Before Toilet Paper?",
+    "thumbnail": "NO TOILET PAPER?",
+    "research_focus": "Roman sanitation, documented wiping materials and regional variation",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-03",
+    "topic": "How Did Ancient People Keep Their Teeth Clean?",
+    "thumbnail": "NO TOOTHBRUSH?",
+    "research_focus": "archaeological teeth, dental wear, chewing sticks",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-04",
+    "topic": "How Did Ancient People Wash Their Clothes?",
+    "thumbnail": "LAUNDRY DAY",
+    "research_focus": "Roman fulling and historical laundry",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-05",
+    "topic": "How Did People Stay Cool Before Fans?",
+    "thumbnail": "NO FAN?",
+    "research_focus": "architectural ventilation, shade, evaporative cooling",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-06",
+    "topic": "How Did People Sleep Through Ancient Winters?",
+    "thumbnail": "FREEZING NIGHTS",
+    "research_focus": "bedding, hearths and shelters",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-07",
+    "topic": "How Did Ancient People Carry Drinking Water?",
+    "thumbnail": "WATER TO GO",
+    "research_focus": "water containers, pottery, skin bags",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-08",
+    "topic": "What Did Ancient People Eat on the Road?",
+    "thumbnail": "ANCIENT FAST FOOD",
+    "research_focus": "travel provisions, portable foods, archaeological evidence",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-09",
+    "topic": "How Did Ancient People Deal With Mosquitoes?",
+    "thumbnail": "MOSQUITO WAR",
+    "research_focus": "historical insect barriers and documented practices",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-10",
+    "topic": "How Did People Find Their Way Before Maps?",
+    "thumbnail": "NO GPS?",
+    "research_focus": "navigation, landmarks and oral directions",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-11",
+    "topic": "What Did Ancient Children Play With?",
+    "thumbnail": "ANCIENT TOYS",
+    "research_focus": "museum toy objects and play evidence",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-12",
+    "topic": "Did Ancient People Keep Pets?",
+    "thumbnail": "ANCIENT PETS",
+    "research_focus": "animal burials and domestication evidence",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-13",
+    "topic": "How Did People Send a Message Before Paper?",
+    "thumbnail": "NO TEXTING?",
+    "research_focus": "clay tablets, messengers, inscriptions",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-14",
+    "topic": "How Did Ancient People Make Music Without Instruments Like Ours?",
+    "thumbnail": "STONE AGE BEATS",
+    "research_focus": "bone flutes, ancient instruments",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-15",
+    "topic": "How Did Ancient People Entertain Guests?",
+    "thumbnail": "PARTY TIME",
+    "research_focus": "feasting, games and music in documented societies",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-16",
+    "topic": "How Did Ancient People Celebrate Birthdays?",
+    "thumbnail": "ANCIENT BIRTHDAYS",
+    "research_focus": "specific historical cultures and limited evidence",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-17",
+    "topic": "What Did Ancient People Do After Sunset?",
+    "thumbnail": "AFTER DARK",
+    "research_focus": "lamps, hearths, documented evening activities",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-18",
+    "topic": "Did People in Ancient Cities Ever Get Bored?",
+    "thumbnail": "NO SCREENS?",
+    "research_focus": "games, graffiti, leisure evidence; avoid claiming inner states",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-19",
+    "topic": "How Did Ancient People Make Jokes?",
+    "thumbnail": "ANCIENT MEMES",
+    "research_focus": "surviving joke collections and comic texts",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-20",
+    "topic": "What Games Did People Play Thousands of Years Ago?",
+    "thumbnail": "OLD SCHOOL GAMES",
+    "research_focus": "Senet, Royal Game of Ur and surviving rules uncertainty",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-21",
+    "topic": "How Did Ancient People Share Food Fairly?",
+    "thumbnail": "WHO GETS DINNER?",
+    "research_focus": "food sharing, communal meals, ration records",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-22",
+    "topic": "How Did Ancient People Deal With Noisy Neighbors?",
+    "thumbnail": "LOUD NEIGHBORS",
+    "research_focus": "Roman literature and historical urban complaints",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-23",
+    "topic": "How Did People Find Privacy in Crowded Ancient Homes?",
+    "thumbnail": "NO PRIVACY?",
+    "research_focus": "domestic architecture and cultural variation",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-24",
+    "topic": "How Did Ancient People Meet Future Partners?",
+    "thumbnail": "ANCIENT DATING",
+    "research_focus": "marriage records and courtship traditions; avoid universal claims",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-25",
+    "topic": "How Did Ancient People Show Affection?",
+    "thumbnail": "LOVE BEFORE PHONES",
+    "research_focus": "love poetry, gifts and historical iconography",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-26",
+    "topic": "How Did Ancient People Deal With a Bad Hair Day?",
+    "thumbnail": "BAD HAIR DAY",
+    "research_focus": "combs, grooming tools and hairstyles",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-27",
+    "topic": "How Did Ancient People Choose Their Jewelry?",
+    "thumbnail": "STONE AGE DRIP",
+    "research_focus": "beads, shells and personal ornaments",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-28",
+    "topic": "What Did Ancient People Use as Perfume?",
+    "thumbnail": "SMELL GOOD?",
+    "research_focus": "ancient perfume vessels and aromatic substances",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-29",
+    "topic": "How Did Ancient People Make Makeup?",
+    "thumbnail": "ANCIENT MAKEUP",
+    "research_focus": "cosmetic palettes, kohl and documented ingredients",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-30",
+    "topic": "How Did Ancient People Repair Broken Clothes?",
+    "thumbnail": "PATCH IT UP",
+    "research_focus": "needles, stitching and repaired textiles",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-31",
+    "topic": "What Happened When an Ancient Shoe Broke?",
+    "thumbnail": "BROKEN SHOES",
+    "research_focus": "archaeological footwear and repairs",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-32",
+    "topic": "How Did Ancient People Keep Food Fresh?",
+    "thumbnail": "NO FRIDGE?",
+    "research_focus": "drying, salting, fermentation and storage",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-33",
+    "topic": "How Did Ancient People Make Ice Without Freezers?",
+    "thumbnail": "ICE BEFORE FREEZERS",
+    "research_focus": "historical ice storage and yakhchals",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-34",
+    "topic": "How Did Ancient People Cook Without Pots?",
+    "thumbnail": "NO POTS?",
+    "research_focus": "roasting, earth ovens and heated stones",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-35",
+    "topic": "What Did Ancient Kitchens Look Like?",
+    "thumbnail": "ANCIENT KITCHEN",
+    "research_focus": "hearths, ovens and domestic archaeology",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-36",
+    "topic": "How Did Ancient People Make Bread Rise?",
+    "thumbnail": "FLUFFY BREAD?",
+    "research_focus": "fermentation, bread remains and ovens",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-37",
+    "topic": "How Did Ancient People Pay for a Meal?",
+    "thumbnail": "NO CASH?",
+    "research_focus": "documented coinage, credit and market transactions",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-38",
+    "topic": "What Did Ancient Street Food Look Like?",
+    "thumbnail": "ANCIENT TAKEOUT",
+    "research_focus": "Pompeii thermopolia and food remains",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-39",
+    "topic": "How Did Ancient People Keep Houses Clean?",
+    "thumbnail": "CLEANING DAY",
+    "research_focus": "domestic tools, sweeping and household evidence",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-40",
+    "topic": "How Did Ancient People Handle Garbage?",
+    "thumbnail": "WHERE'S THE TRASH?",
+    "research_focus": "middens, municipal sanitation and archaeological deposits",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-41",
+    "topic": "How Did Ancient People Tell the Time on Cloudy Days?",
+    "thumbnail": "NO SUN?",
+    "research_focus": "water clocks and historical timekeeping",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-42",
+    "topic": "How Did Ancient People Light a House Without Electricity?",
+    "thumbnail": "NO LIGHT SWITCH?",
+    "research_focus": "oil lamps, candles and hearths",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-43",
+    "topic": "How Did Ancient People Build a Door Lock?",
+    "thumbnail": "ANCIENT SECURITY",
+    "research_focus": "surviving locks and keys",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-44",
+    "topic": "What Did People Use Before Modern Glue?",
+    "thumbnail": "STICKY BUSINESS",
+    "research_focus": "birch tar, resins and ancient adhesives",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-45",
+    "topic": "How Did Ancient People Make Colors That Lasted?",
+    "thumbnail": "ANCIENT COLORS",
+    "research_focus": "pigments, binders and painted objects",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-46",
+    "topic": "How Did Ancient People Make a Mirror?",
+    "thumbnail": "NO SELFIES?",
+    "research_focus": "polished metal and obsidian mirrors",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-47",
+    "topic": "How Did Ancient People Fix a Broken Pot?",
+    "thumbnail": "DON'T THROW IT!",
+    "research_focus": "repaired ceramics, rivets and archaeological evidence",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-48",
+    "topic": "How Did Ancient People Move Heavy Furniture?",
+    "thumbnail": "MOVING DAY",
+    "research_focus": "sledges, rollers and documented transport; avoid unsupported mechanisms",
+    "lane": "off-trend"
+  },
+  {
+    "id": "human-history-49",
+    "topic": "How Did Ancient People Learn a Skill Without School?",
+    "thumbnail": "NO CLASSROOM?",
+    "research_focus": "apprenticeships, craft learning and surviving evidence",
+    "lane": "broad-curiosity"
+  },
+  {
+    "id": "human-history-50",
+    "topic": "How Did Ancient People Remember Long Stories?",
+    "thumbnail": "MEMORY MODE",
+    "research_focus": "oral traditions, mnemonic practices and evidence limits",
+    "lane": "off-trend"
+  }
+]

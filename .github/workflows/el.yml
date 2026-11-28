@@ -95,7 +95,7 @@ jobs:
       VIDEO_FPS: '24'
       VIDEO_WIDTH: '1280'
       VIDEO_HEIGHT: '720'
-      BURN_SUBTITLES: ${{ github.event_name == 'workflow_dispatch' && 'true' || vars.BURN_SUBTITLES || 'false' }}
+      BURN_SUBTITLES: ${{ inputs.full_pipeline && 'true' || vars.BURN_SUBTITLES || 'false' }}
       KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER_2 }}
       KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN_2 }}
       ENABLE_KAGGLE_MOTION: 'false'

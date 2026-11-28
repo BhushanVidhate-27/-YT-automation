@@ -216,6 +216,8 @@ def plan(variant,reserved,topics):
                     from pdf_ancient_topics import RULES
                     prompt=RULES+"\nAssigned PDF title: "+source["title"]+"\nVerified source notes: "+source["text"]+feedback
                 if os.getenv("MANUAL_FULL_PIPELINE") == "true":
+                    from house_style import NARRATION
+                    prompt += "\n"+NARRATION+"\nMake the visual actions carry the jokes; end on a witty callback."
                     reference_path = bilingual.OUT / "manual_reference.json"
                     if not reference_path.is_file():
                         raise RuntimeError("Missing live YouTube discovery")

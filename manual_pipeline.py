@@ -73,7 +73,7 @@ def discover(code):
     from shorts_youtube_api import client, seconds
     yt = client()
     # Keep the strict curated PDF topic selection for Shorts; reference metadata is style inspiration.
-    q = ("ancient history animated facts shorts" if lang == "en" else "प्राचीन इतिहास रोचक तथ्य shorts") if short else ("history documentary ancient civilizations explained" if lang == "en" else "प्राचीन इतिहास डॉक्यूमेंट्री हिंदी")
+    q = ("ancient history animated facts shorts" if lang == "en" else "प्राचीन इतिहास रोचक तथ्य shorts") if short else ("funny animated ancient everyday human history stick figure explained" if lang == "en" else "प्राचीन इंसानों की रोजमर्रा जिंदगी मजेदार इतिहास")
     response = yt.search().list(part="snippet", q=q, type="video", videoDuration="short" if short else "medium", relevanceLanguage=lang, safeSearch="strict", order="viewCount", maxResults=20).execute()
     ids = [x.get("id", {}).get("videoId") for x in response.get("items", [])]
     ids = [x for x in ids if isinstance(x,str) and re.fullmatch(r"[A-Za-z0-9_-]{11}",x)]
@@ -109,6 +109,11 @@ def discover(code):
     import requests
     source=candidates[0]
     research=plan_original_topic(source, ask=llm)
+    # Periodically explore an original under-covered everyday-life question.
+    from house_style import choose_topic
+    bank=choose_topic(lang,used_topics,os.environ["GITHUB_RUN_ID"])
+    if bank:
+        research={"topic":bank["topic"],"research_questions":[],"original_angle":"Original human-history question. Research focus: "+bank["research_focus"]+"; use documented evidence and uncertainty.","topic_bank_id":bank["id"]}
     # MediaWiki TextExtracts returns full extracts for only one page per query.
     # Resolve short search terms, then request each page separately.
     api="https://en.wikipedia.org/w/api.php"
@@ -197,6 +202,31 @@ def images(code):
             require(review_long_image(path,entry,i,root),"Image review failed")
     print("Every individual illustration verified",flush=True)
 
+def improve_packaging(root,lang,short,title,narrative,evidence,description,thumb):
+    """Ground metadata in actual narration, choose a strong approved frame, and render text locally."""
+    from youtube_packaging import editorial_thumbnail
+    from house_style import validate_packaging
+    candidates=sorted(root.glob("scene_[0-9][0-9][0-9].jpg" if short else "scenes/image_[0-9][0-9][0-9].jpg"))
+    require(candidates,"Missing approved scene illustrations")
+    indices=sorted(set(round(i*(len(candidates)-1)/5) for i in range(6)))
+    frames=[candidates[i] for i in indices]
+    raw=model("You are a YouTube packaging editor for witty, original animated human-history explainers. Select the most expressive and immediately readable actual frame for a mobile thumbnail. Produce a truthful curiosity-first title, a natural localized description with hook and 1-2 sentence synopsis, 3-5 relevant hashtags and 4-10 specific search tags. Thumbnail text must be 1-4 short words, not a title duplicate, in the target language, no sensational claims or sexual bait. Do not copy competitor titles or content; no new factual claims. JSON {title:string,description:string,hashtags:[string],tags:[string],thumbnail_text:string,frame_index:integer}. Frame indices zero-based.",json.dumps({"language":lang,"short":short,"prior_title":title,"narration":narrative[:24000],"sources":evidence[:14000],"frame_count":len(frames)},ensure_ascii=False),frames)
+    item=validate_packaging(raw,lang,short,len(frames))
+    editorial_thumbnail(frames[item["frame_index"]],thumb,item["thumbnail_text"],lang,portrait=short)
+    extra=""
+    if not short:
+        # Preserve existing chapters, media attribution and disclosure.
+        prior=description
+        start=prior.find("Chapters:")
+        if start>=0:
+            extra="\n\n"+prior[start:]
+            extra=re.sub(r"(?m)^#History #Documentary #Education\s*$","",extra)
+    localized_disclosure="Original AI-assisted illustrations and narration." if lang=="en" else "मौलिक एआई-सहायित चित्र और वाचन।"
+    description=item["description"]+"\n\n"+localized_disclosure+"\n"+" ".join(item["hashtags"])+extra
+    write(root/f"editorial_packaging_{lang}.json",item)
+    return item["title"],description,item["tags"]
+
+
 def review(code):
     lang, short, root=settings(code)
     images(code)
@@ -244,6 +274,7 @@ def review(code):
         thumb=root/f"thumbnail_{lang}_1.jpg"
         source_ids=[discovery["source"]["video_id"]]
     require(sources and title.strip() and len(title)<=100 and thumb.is_file(),"Missing title, sources or thumbnail")
+    title,description,tags=improve_packaging(root,lang,short,title,narrative,evidence,description,thumb)
     from captioning import validate_srt
     validate_srt(caption,duration)
     # This is a model-based claim screen, not a guarantee of historical truth.
@@ -264,8 +295,10 @@ def review(code):
             require(verdict.get("pass") is True and verdict.get("issues")==[],"Final frame review failed: "+str(verdict.get("issues"))[:400])
     verdict=model("Review the actual thumbnail for readable composition, topic relevance, unwanted watermark and misleading visual claims. JSON {pass:boolean,issues:array}.",title,[thumb])
     require(verdict.get("pass") is True and verdict.get("issues")==[],"Thumbnail review failed")
-    description=description[:2500]+"\n\nSources:\n"+"\n".join(sources)
-    write(root/"manual_release_review.json",{"passed":True,"code":code,"run_id":os.environ["GITHUB_RUN_ID"],"video_sha256":digest(path),"caption_sha256":digest(caption),"thumbnail_sha256":digest(thumb),"image_review_sha256":digest(root/"manual_image_review.json"),"seconds":duration,"title":title,"description":description,"reference_ids":source_ids,"checks":["each scene image","source-note editorial screen","full video decode","black and silence scan","sampled final frames","thumbnail"],"limitations":"Automated editorial and sampled visual review, not independent human fact/rights review or full perceptual audio review."})
+    # Keep references and metadata inside the uploader byte budget (Hindi is multibyte).
+    suffix="\n\nSources:\n"+"\n".join(sources)
+    description=description.encode("utf-8")[:max(0,4200-len(suffix.encode("utf-8")))].decode("utf-8","ignore")+suffix
+    write(root/"manual_release_review.json",{"passed":True,"code":code,"run_id":os.environ["GITHUB_RUN_ID"],"video_sha256":digest(path),"caption_sha256":digest(caption),"thumbnail_sha256":digest(thumb),"image_review_sha256":digest(root/"manual_image_review.json"),"seconds":duration,"title":title,"description":description,"tags":tags,"reference_ids":source_ids,"checks":["each scene image","source-note editorial screen","full video decode","black and silence scan","sampled final frames","thumbnail"],"limitations":"Automated editorial and sampled visual review, not independent human fact/rights review or full perceptual audio review."})
     print("All configured release checks passed",flush=True)
 
 def deliver(code):
@@ -295,6 +328,8 @@ def deliver(code):
     manifest={"run_id":episode,"code":code,"video_sha256":report["video_sha256"],"reference_ids":report["reference_ids"],"public_requested":public,"private_test_requested":os.getenv("MANUAL_PRIVATE_TEST")=="true"}
     if not short:
         manifest["topic"]=read(root/"discovery.json")["research"]["topic"]
+    else:
+        manifest["topic"]=read(root/"short_brief.json")["topic"]
     if prior:
         old=download_json(service,prior[0]["id"])
         require(old==manifest,"Existing delivery differs; refuse duplicate upload")
@@ -322,7 +357,7 @@ def deliver(code):
         require(not list_children(service,folder,intent.name),"Prior upload intent without confirmed video; reconcile in Studio before retrying")
         write(intent,{"marker":marker,"video_sha256":report["video_sha256"]})
         upload_file(service,folder,intent)
-        video_id=upload_private(yt,path,report["title"],report["description"]+"\n\n"+marker,metadata={"containsSyntheticMedia":True},privacy=visibility)
+        video_id=upload_private(yt,path,report["title"],report["description"]+"\n\n"+marker,metadata={"containsSyntheticMedia":True,"tags":report.get("tags",[])},privacy=visibility)
     item=yt.videos().list(part="snippet,status",id=video_id).execute().get("items",[])
     require(len(item)==1 and item[0]["snippet"]["channelId"]==expected and item[0]["status"]["privacyStatus"]==visibility,"YouTube did not confirm expected public channel/visibility")
     if not short:

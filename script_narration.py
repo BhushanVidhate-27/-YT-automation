@@ -147,6 +147,9 @@ def polish_section(draft,topic,part,ask):
     )
     if os.getenv("EXPLAINER_MODE","false").lower()=="true":
         prompt += "\nKeep one concrete visual idea per sentence, with brief conversational sentences and causal links. Do not add facts."
+    if os.getenv("MANUAL_FULL_PIPELINE")=="true":
+        from house_style import NARRATION
+        prompt+="\nPreserve the existing humor and factual limits; "+NARRATION
     value=ask(prompt)
     polished=str(value.get("narration","")).strip() if isinstance(value,dict) else ""
     if not polished:
@@ -186,6 +189,9 @@ def build_section(topic,part,previous,ask,log=print,brief=None,prior_sections=No
     for attempt in range(1,MAX_DRAFT_ATTEMPTS+1):
         draft_attempts=attempt
         prompt=draft_section_prompt(topic,part,previous,brief,prior_sections=prior_sections)
+        if os.getenv("MANUAL_FULL_PIPELINE")=="true":
+            from house_style import NARRATION
+            prompt+="\n"+NARRATION
         if attempt>1:
             prompt+=(
                 "\nSTRICT LENGTH REPAIR: The previous response failed "

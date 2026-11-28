@@ -92,6 +92,7 @@ def script(topic):
             if os.getenv("MANUAL_FULL_PIPELINE") == "true":
                 brief["independent_source_notes"]=research.get("source_notes", [])
                 brief["source_rule"]="Use only claims supported by the supplied notes; avoid unsupported details."
+                # Keep checkpoint identity stable for already approved narration.
     audience = None
     if entertainment and brief is not None:
         brief["reference_pacing_summary"]=research.get("reference_pacing_summary",{})
