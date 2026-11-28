@@ -24,7 +24,7 @@ FPS=24
 MODEL="gemini-3.8-flash-tts"
 ALIGN_MODEL="gemini-3.5-flash-lite"
 ROOT="https://generativelanguage.googleapis.com/v1beta/models"
-VOICE="Kore"
+VOICE="Charon"
 
 class VoiceUnavailable(RuntimeError):
     pass
@@ -61,7 +61,7 @@ def direction(lang):
 
 def generate_full(lines,lang):
     model=os.getenv("GOOGLE_TTS_MODEL",MODEL)
-    voice=os.getenv("GOOGLE_TTS_VOICE",VOICE)
+    voice=os.getenv(f"GOOGLE_TTS_VOICE_{lang.upper()}",os.getenv("GOOGLE_TTS_VOICE",VOICE))
     prompt=direction(lang)+"\n\nSCRIPT:\n"+"\n\n".join(lines)
     payload={"contents":[{"parts":[{"text":prompt}]}],
              "generationConfig":{"responseModalities":["AUDIO"],
