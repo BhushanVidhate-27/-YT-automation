@@ -177,8 +177,8 @@ jobs:
       - name: Render original bilingual explainer
         if: ${{ !inputs.verify_channel }}
         env:
-          KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER }}
-          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER_2 }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN_2 }}
         run: |
           python - <<'PY'
           import json,os,subprocess
