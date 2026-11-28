@@ -154,7 +154,12 @@ def outputs(stage):
     if stage=="catalog": return outputs("storyboard") + [OUT/"reference_research.json"]
     if stage.startswith("voice-"):
         lang=stage[-2:]
-        return [OUT/f"{lang}_{i}.wav" for i in range(len(data()[lang]["beats"]))]+[OUT/f"timeline_{lang}.json"]
+        files=[OUT/f"{lang}_{i}.wav" for i in range(len(data()[lang]["beats"]))]+[OUT/f"timeline_{lang}.json"]
+        if os.getenv("SHORTS_VOICE_PROVIDER","legacy")=="google":
+            files.append(OUT/f"voice_provider_{lang}.json")
+            if read(f"voice_provider_{lang}.json").get("provider")=="google-gemini-tts":
+                files.extend([OUT/f"narration_{lang}.wav",OUT/f"voice_alignment_{lang}.json"])
+        return files
     if stage=="keyframes":
         frames=[OUT/f"key_{lang}_{i}.jpg" for lang in ("hi","en") for i in range(len(data()[lang]["beats"]))]
         if os.getenv("IMAGE_FIRST_MODE","false").lower()=="true":
@@ -267,7 +272,8 @@ def image_first_quality():
     b.save("short_report.json",report)
 
 def voice(lang):
-    timeline=b.voices(data(),(lang,))
+    _,scripts=checked_plan()
+    timeline=b.voices(scripts,(lang,))
     b.save(f"timeline_{lang}.json",timeline[lang])
 
 def timeline():
