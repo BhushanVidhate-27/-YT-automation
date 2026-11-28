@@ -6,13 +6,9 @@ on:
         description: 'Upload READY episodes as PRIVATE YouTube videos (default dry run)'
         type: boolean
         default: false
-  workflow_run:
-    workflows:
-      - Run me
-    types:
-      - completed
-  schedule:
-    - cron: '0 0 * * *' # 05:30 IST; retry Drive READY episodes
+  # Automatic post-production upload paused; manual dispatch retained.
+  # Automatic schedule paused by owner during language-channel migration.
+  # Former schedule:     - cron: '0 0 * * *' # 05:30 IST; retry Drive READY episodes
 permissions:
   contents: read
 concurrency:
