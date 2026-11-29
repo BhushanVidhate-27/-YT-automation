@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   hl:
-    if: ${{ github.event.head_commit.message == 'Resume Hindi production with newest Cloudflare credentials' }}
+    if: ${{ github.event.head_commit.message == 'Resume original Hindi episode 46165198531 with new Cloudflare account' }}
     uses: ./.github/workflows/hl.yml
     with:
       verify_channel: false
@@ -17,5 +17,5 @@ jobs:
       full_pipeline: true
       test_private: true
       publish_public: false
-      resume_run_id: '46252127576'
+      resume_run_id: '46165198531'
     secrets: inherit
