@@ -1,4 +1,4 @@
-name: Resume unfinished documentaries (private)
+name: Resume unfinished documentaries with improved prompts (private)
 on:
   push:
     branches: ['migration/hs-hl-es-el']
@@ -10,7 +10,7 @@ permissions:
   actions: read
 jobs:
   hl:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Resume both unfinished documentaries from November 28 checkpoints' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Resume both unfinished documentaries with feedback-aware prompts and preserved assets' }}
     uses: ./.github/workflows/hl.yml
     with:
       verify_channel: false
@@ -21,7 +21,7 @@ jobs:
       resume_run_id: '46165198531'
     secrets: inherit
   el:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Resume both unfinished documentaries from November 28 checkpoints' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Resume both unfinished documentaries with feedback-aware prompts and preserved assets' }}
     uses: ./.github/workflows/el.yml
     with:
       verify_channel: false
@@ -31,3 +31,5 @@ jobs:
       publish_public: false
       resume_run_id: '46165198531'
     secrets: inherit
+
+# Preserve episode ID and language-isolated Drive checkpoints across code revisions.
