@@ -51,7 +51,7 @@ jobs:
                   raise SystemExit("Kaggle CLI authentication check failed" + (": HTTP " + status.group(1) if status else ""))
           print("Kaggle CLI authentication: PASS", flush=True)
           PY
-      - name: Validate worker syntax
+      - name: Validate corrected worker environment and syntax
         run: python -m py_compile kaggle_motion.py kaggle_motion_worker.py
       - name: Generate a five-second landscape clip with production GPU worker
         shell: bash
