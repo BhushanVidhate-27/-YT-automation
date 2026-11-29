@@ -86,8 +86,8 @@ jobs:
       YOUTUBE_CLIENT_ID: ${{ (inputs.legacy_test && secrets.YOUTUBE_CLIENT_ID) || (!inputs.legacy_test && secrets.YT_CLIENT_ID_ENGLISH) || '' }}
       YOUTUBE_CLIENT_SECRET: ${{ (inputs.legacy_test && secrets.YOUTUBE_CLIENT_SECRET) || (!inputs.legacy_test && secrets.YT_CLIENT_SECRET_ENGLISH) || '' }}
       YOUTUBE_REFRESH_TOKEN: ${{ (inputs.legacy_test && secrets.YOUTUBE_REFRESH_TOKEN) || (!inputs.legacy_test && secrets.YT_REFRESH_TOKEN_ENGLISH) || '' }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
       KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN_2 }}
       GOOGLE_CLIENT_ID: ${{ (inputs.legacy_test && secrets.GOOGLE_CLIENT_ID) || (!inputs.legacy_test && secrets.GOOGLE_CLIENT_ID_ENGLISH) || '' }}
       GOOGLE_CLIENT_SECRET: ${{ (inputs.legacy_test && secrets.GOOGLE_CLIENT_SECRET) || (!inputs.legacy_test && secrets.GOOGLE_CLIENT_SECRET_ENGLISH) || '' }}
@@ -102,6 +102,14 @@ jobs:
           import os
           if os.getenv("MANUAL_FULL_PIPELINE") == "true" and os.getenv("LEGACY_TEST") == "true":
               raise SystemExit("Full pipeline cannot use legacy credentials")
+          PY
+      - name: Require dedicated English Cloudflare account before generation
+        if: ${{ !inputs.verify_channel }}
+        run: |
+          python - <<'PY'
+          import os
+          if not os.getenv("CLOUDFLARE_ACCOUNT_ID") or not os.getenv("CLOUDFLARE_API_TOKEN"):
+              raise SystemExit("English production paused: dedicated Cloudflare credentials are not configured")
           PY
       - name: Verify expected YouTube channel (read-only)
         run: |

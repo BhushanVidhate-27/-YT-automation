@@ -221,6 +221,15 @@ def _cloud_image(prompt,i,topic="",narration="",fallback=False):
             if attempt==2:raise
             time.sleep(3*(2**attempt));continue
         if enh.is_quota_response(r):
+            try:
+                rows=r.json().get("errors",[])
+                detail="; ".join(str(x.get("code",""))+" "+str(x.get("message",""))[:220] for x in rows if isinstance(x,dict))
+            except (ValueError,AttributeError,TypeError):
+                detail=""
+            for secret in (account,token):
+                if secret:detail=detail.replace(secret,"[redacted]")
+            detail=re.sub(r"https?://\S+","[url]",detail)
+            print("Cloudflare quota/rate limit HTTP",r.status_code,detail or "no structured error",flush=True)
             raise ImageQuotaExhausted("Cloudflare free image quota or rate limit reached")
         if r.status_code in TRANSIENT and os.getenv("MANUAL_FULL_PIPELINE")=="true":
             raise ImageQuotaExhausted("Cloudflare image HTTP "+str(r.status_code))
@@ -311,12 +320,15 @@ def image(prompt,i,topic="",narration="",fallback=False):
     global _CLOUD_BLOCKED
     if _has_image(prompt,i):return WORK/("image_%03d.jpg"%i)
     request=OUT/"kaggle_image_batch.json"
-    if kaggle_image.enabled() and (_CLOUD_BLOCKED or (request.exists() and not json.loads(request.read_text()).get("complete"))):
+    # Re-probe the primary provider on every fresh attempt. A queued backup
+    # request must not keep Cloudflare bypassed after its quota resets.
+    if kaggle_image.enabled() and _CLOUD_BLOCKED:
         return _gpu_image(prompt,i)
     try:
         return _cloud_image(prompt,i,topic,narration,fallback)
     except (ImageQuotaExhausted, requests.ConnectionError, requests.Timeout) as exc:
-        if not kaggle_image.enabled():raise
+        if not kaggle_image.enabled():
+            kaggle_image.deferred("Cloudflare primary unavailable: "+str(exc))
         _CLOUD_BLOCKED=True
         print("Cloudflare temporarily unavailable; switching to asynchronous Kaggle image backup",flush=True)
         return _gpu_image(prompt,i)
