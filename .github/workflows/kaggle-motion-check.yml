@@ -2,7 +2,7 @@ name: Kaggle GPU motion smoke test
 on:
   push:
     branches: ['migration/hs-hl-es-el']
-    paths: ['.github/workflows/kaggle-motion-check.yml']
+    paths: ['.github/workflows/kaggle-motion-check.yml', 'kaggle_motion.py', 'kaggle_motion_worker.py']
   workflow_dispatch:
 permissions:
   contents: read

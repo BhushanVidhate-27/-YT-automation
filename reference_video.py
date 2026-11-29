@@ -315,9 +315,9 @@ def cloudflare_reference_image(prompt, reference_bytes, orientation):
                     headers={"Authorization":"Bearer "+token},files=parts,
                     data={"prompt":prompt[:6000],"width":str(width),"height":str(height)},
                     timeout=(15,150))
-    from image_contracts import safety_refused,decode_image
+    from image_contracts import safety_refused,decode_image,PromptBlocked,ReviewPending
     if safety_refused(r):
-        raise ImageGenerationNotConfigured("Cloudflare reference-image prompt safety refusal; manual review required")
+        raise PromptBlocked("Cloudflare reference-image prompt safety refusal; manual review required")
     if r.status_code>=400:
         # Preserve provider diagnostics without logging credentials or request bodies.
         codes=[]
@@ -335,7 +335,10 @@ def cloudflare_reference_image(prompt, reference_bytes, orientation):
         detail=re.sub(r"https?://\S+","[url]",detail)
         raise ImageGenerationNotConfigured("Cloudflare reference-image API HTTP "+str(r.status_code)+
             ("; "+detail if detail else "; provider returned no structured error"))
-    raw,size=decode_image(r,min_edge=450)
+    try:
+        raw,size=decode_image(r,min_edge=450)
+    except (ValueError,OSError) as exc:
+        raise ReviewPending("Invalid provider image response; inspect before retrying") from exc
     print("Reference image dimensions",size,flush=True)
     with Image.open(io.BytesIO(raw)) as im:
         buf=io.BytesIO();im.convert("RGB").save(buf,format="PNG");return buf.getvalue()
@@ -514,17 +517,35 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
     canonical=compact_image(anchor)
     anchor_ref=(canonical["mime_type"],canonical["data"])
     outputs=[]
-    audit=[]
-    size=(SHOT_W,SHOT_H) if orientation=="portrait" else (1280,720)
-    def accept(n,path):
-        cache["accepted"][str(n)]=hashlib.sha256(path.read_bytes()).hexdigest()
+    pending={}
+    from image_contracts import PromptBlocked,ReviewPending
+    from production_policy import ReviewRequired
+    audit_path=out/"scene_qc_attempts.json"
+    audit=json.loads(audit_path.read_text()) if recover and audit_path.is_file() else []
+    cache.setdefault("blocked",{})
+    cache.setdefault("attempts",{})
+    def persist():
         tmp=cache_path.with_suffix(".tmp")
         write_json(tmp,cache)
         tmp.replace(cache_path)
+    def quarantine(n,reason):
+        pending[n]=str(reason)[:900]
+        cache["blocked"][str(n)]=pending[n]
+        persist()
+        write_json(audit_path,audit)
+        print("Scene held for review",n,flush=True)
+    size=(SHOT_W,SHOT_H) if orientation=="portrait" else (1280,720)
+    def accept(n,path):
+        cache["accepted"][str(n)]=hashlib.sha256(path.read_bytes()).hexdigest()
+        cache["blocked"].pop(str(n),None)
+        persist()
         outputs.append(str(path))
     for shot in plan["shots"]:
         n=shot["scene_id"]
         path=out/("scene_%03d.jpg"%n)
+        if str(n) in cache["blocked"]:
+            pending[n]=cache["blocked"][str(n)]
+            continue
         if recover and path.is_file():
             raw=path.read_bytes()
             digest=hashlib.sha256(raw).hexdigest()
@@ -560,8 +581,12 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         )
         last_error=None
         rejected=None
-        attempts=4  # bounded; use exact reviewer feedback rather than repeated blind requests
-        for attempt in range(attempts):
+        attempts=3  # cap confirmed QC rejections across resumed runs
+        prior_attempts=cache["attempts"].get(str(n),0)
+        if prior_attempts>=attempts:
+            quarantine(n,"quality retry cap reached")
+            continue
+        for attempt in range(prior_attempts,attempts):
             print("Generating locked scene",n,"attempt",attempt+1,flush=True)
             if rejected is not None and attempt in (1,3,5):
                 previous=compact_image(rejected)
@@ -590,6 +615,10 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                 request=("Use a clear full-body composition, sufficient space around arms and legs, and one unambiguous narrative action. Preserve character identity. Fix the specific rejected action: "+str(last_error)[:600]+"\n"+request)
             try:
                 raw=create_image(request,refs,orientation=orientation)
+            except (PromptBlocked,ReviewPending) as exc:
+                last_error=exc
+                quarantine(n,exc)
+                break
             except ImageGenerationNotConfigured as exc:
                 audit.append({"scene_id":n,"attempt":attempt+1,"passed":False,
                               "provider_error":str(exc)[:900]})
@@ -611,6 +640,8 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                 break
             except ValueError as exc:
                 last_error=exc
+                cache["attempts"][str(n)]=attempt+1
+                persist()
                 rejected=raw
                 import rejected_materials
                 rejected_materials.save_short(final_bytes if final_bytes is not None else raw,shot,n,exc,request)
@@ -618,10 +649,15 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                 print("Scene QC retry",n,attempt+1,str(exc),flush=True)
                 write_json(out/"scene_qc_attempts.json",audit)
         if last_error is not None:
-            raise ValueError("Scene "+str(n)+" failed after "+str(attempts)+" consistency attempts: "+str(last_error))
+            quarantine(n,last_error)
+            continue
         path.write_bytes(final_bytes)
         accept(n,path)
         write_json(out/"scene_qc_attempts.json",audit)
+    if pending:
+        (out/"scene_image_manifest.json").unlink(missing_ok=True)
+        first=next(iter(pending))
+        raise ReviewRequired("Scene "+str(first)+" failed; unresolved illustrations: "+str(sorted(pending)))
     write_json(out/"scene_image_manifest.json",{
         "style_lock_sha256":lock["style_lock_sha256"],
         "image_provider":image_provider(),

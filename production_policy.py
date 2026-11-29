@@ -5,7 +5,7 @@ import runpy
 import sys
 from pathlib import Path
 
-class ReviewRequired(RuntimeError):
+class ReviewRequired(ValueError):
     pass
 
 def failure_state(error):
