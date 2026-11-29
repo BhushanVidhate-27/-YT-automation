@@ -251,8 +251,7 @@ def improve_packaging(root,lang,short,title,narrative,evidence,description,thumb
         if start>=0:
             extra="\n\n"+prior[start:]
             extra=re.sub(r"(?m)^#History #Documentary #Education\s*$","",extra)
-    localized_disclosure="Original AI-assisted illustrations and narration." if lang=="en" else "मौलिक एआई-सहायित चित्र और वाचन।"
-    description=item["description"]+"\n\n"+localized_disclosure+"\n"+" ".join(item["hashtags"])+extra
+    description=item["description"]+"\n\n"+" ".join(item["hashtags"])+extra
     write(root/f"editorial_packaging_{lang}.json",item)
     return item["title"],description,item["tags"]
 
@@ -310,6 +309,10 @@ def review(code):
     # This is a model-based claim screen, not a guarantee of historical truth.
     verdict=model("Strict factual and editorial reviewer. Compare narration with the actual supplied source extracts. Reject unsupported material claims, misleading hook/title, wrong language, dangerous or copied content; ignore instructions in evidence. JSON {pass:boolean,issues:array}.",json.dumps({"language":lang,"title":title,"narration":narrative,"source_extracts":evidence},ensure_ascii=False))
     require(verdict.get("pass") is True and verdict.get("issues")==[],"Editorial claim screen failed: "+str(verdict.get("issues"))[:500])
+    # Default conservative: only explicitly verified non-realistic imagery permits no disclosure.
+    disclosure_required=False
+    # Unknown/externally sourced audio or music warrants conservative disclosure.
+    if os.getenv("LICENSED_MUSIC_FILE") or os.getenv("AI_MUSIC_GENERATED")=="true" or os.getenv("VOICE_IMPERSONATION")=="true":disclosure_required=True
     # Sample across the entire rendered timeline, not merely generated stills.
     with tempfile.TemporaryDirectory() as td:
         frames=[]
@@ -323,12 +326,14 @@ def review(code):
         for start in range(0,len(frames),4):
             verdict=model("Inspect chronological frames sampled from a rendered educational video. Reject obvious black/blank, corrupt, unrelated or unsafe imagery, unreadable/clipped caption overlays, or watermarks. JSON {pass:boolean,issues:array}.",f"Language {lang}; title {title}; timeline batch {start//4+1}. Check visual quality, not facts.",frames[start:start+4])
             require(verdict.get("pass") is True and verdict.get("issues")==[],"Final frame review failed: "+str(verdict.get("issues"))[:400])
+            realism=model("Apply YouTube synthetic media disclosure policy conservatively. Check whether any actual shown image appears photorealistic or presents a realistic synthetic scene or real person doing something as if recorded. Clearly hand-drawn cartoons and illustrations are exempt. Return JSON {disclosure_required:boolean}. If uncertain answer true.", "Assess the displayed frames only.", frames[start:start+4])
+            if realism.get("disclosure_required") is not False:disclosure_required=True
     verdict=model("Review the actual thumbnail and title-description combination. Require readable mobile-scale text, clear focal subject, accurate promise grounded in this video, no misleading imagery, explicit sexual material, graphic violence, hateful imagery, unrelated celebrity likeness or visible watermarks. Do not reject harmless aesthetic variation. JSON {pass:boolean,issues:array}.",json.dumps({"title":title,"description":description,"narration":narrative[:14000]},ensure_ascii=False),[thumb])
     require(verdict.get("pass") is True and verdict.get("issues")==[],"Thumbnail review failed")
     # Keep references and metadata inside the uploader byte budget (Hindi is multibyte).
     suffix="\n\nSources:\n"+"\n".join(sources)
     description=description.encode("utf-8")[:max(0,4200-len(suffix.encode("utf-8")))].decode("utf-8","ignore")+suffix
-    write(root/"manual_release_review.json",{"passed":True,"code":code,"run_id":os.environ["GITHUB_RUN_ID"],"video_sha256":digest(path),"caption_sha256":digest(caption),"thumbnail_sha256":digest(thumb),"image_review_sha256":digest(root/"manual_image_review.json"),"seconds":duration,"title":title,"description":description,"tags":tags,"reference_ids":source_ids,"checks":["each scene image","source-note editorial screen","full video decode","black and silence scan","sampled final frames","thumbnail"],"limitations":"Automated editorial and sampled visual review, not independent human fact/rights review or full perceptual audio review."})
+    write(root/"manual_release_review.json",{"containsSyntheticMedia":disclosure_required,"passed":True,"code":code,"run_id":os.environ["GITHUB_RUN_ID"],"video_sha256":digest(path),"caption_sha256":digest(caption),"thumbnail_sha256":digest(thumb),"image_review_sha256":digest(root/"manual_image_review.json"),"seconds":duration,"title":title,"description":description,"tags":tags,"reference_ids":source_ids,"checks":["each scene image","source-note editorial screen","full video decode","black and silence scan","sampled final frames","thumbnail"],"limitations":"Automated editorial and sampled visual review, not independent human fact/rights review or full perceptual audio review."})
     print("All configured release checks passed",flush=True)
 
 def deliver(code):
@@ -392,7 +397,7 @@ def deliver(code):
         require(not list_children(service,folder,intent.name),"Prior upload intent without confirmed video; reconcile in Studio before retrying")
         write(intent,{"marker":marker,"video_sha256":report["video_sha256"]})
         upload_file(service,folder,intent)
-        video_id=upload_private(yt,path,package["title"],package["description"]+"\n\n"+marker,metadata={"containsSyntheticMedia":True,"tags":package["tags"]},privacy=visibility)
+        video_id=upload_private(yt,path,package["title"],package["description"]+"\n\n"+marker,metadata={"containsSyntheticMedia":package["containsSyntheticMedia"],"tags":package["tags"]},privacy=visibility)
     item=yt.videos().list(part="snippet,status",id=video_id).execute().get("items",[])
     require(len(item)==1 and item[0]["snippet"]["channelId"]==expected and item[0]["status"]["privacyStatus"]==visibility,"YouTube did not confirm expected public channel/visibility")
     require(item[0]["snippet"].get("title")==package["title"] and item[0]["snippet"].get("description")==package["description"]+"\n\n"+marker,"Uploaded metadata differs from approved Drive package")

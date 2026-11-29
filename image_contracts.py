@@ -15,6 +15,7 @@ def safety_refused(response):
     try:
         rows=response.json().get("errors",[])
     except (ValueError,AttributeError,TypeError):return False
+    if not isinstance(rows,list):return False
     return any(isinstance(x,dict) and (str(x.get("code"))=="8007" or "nsfw" in str(x.get("message","")).lower() or "safety" in str(x.get("message","")).lower()) for x in rows)
 
 def schnell_payload(prompt,steps):

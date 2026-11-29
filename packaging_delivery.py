@@ -17,7 +17,7 @@ def build_package(code,episode,report,thumb):
     return {"schema":1,"code":code,"episode":str(episode),"language":"hi" if code.startswith("h") else "en",
             "title":report["title"],"description":report["description"],"tags":report.get("tags",[]),
             "thumbnail_sha256":sha,"video_sha256":report["video_sha256"],"thumbnail_size":[w,h],
-            "ai_assisted":True,"review":"automated; not a guarantee of monetization"}
+            "ai_assisted":True,"containsSyntheticMedia":report.get("containsSyntheticMedia") is not False,"review":"automated; not a guarantee of monetization"}
 
 def archive_and_load(service,parent,root,code,episode,report,thumb):
     from drive_handoff import create_folder,upload_file,download_media,download_json

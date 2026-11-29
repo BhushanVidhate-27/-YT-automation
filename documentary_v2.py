@@ -231,7 +231,7 @@ def _cloud_image(prompt,i,topic="",narration="",fallback=False):
                 kaggle_image.deferred("Image transport outcome unknown; avoid immediate duplicate request")
             if attempt==2:raise
             time.sleep(3*(2**attempt));continue
-        if ic.safety_refused(r):
+        if r.status_code>=400 and ic.safety_refused(r):
             if ticket:ic.record_result(ticket,"provider_safety_refusal")
             raise ic.PromptBlocked("Cloudflare rejected this prompt for safety; manual scene review required")
         if ticket and r.status_code>=400:ic.record_result(ticket,"HTTP_"+str(r.status_code))
@@ -315,7 +315,9 @@ def _gpu_image(prompt,index):
             raise RuntimeError("GPU image request belongs to another episode")
     else:
         if index<len(_IMAGE_PLAN) and prompt==_IMAGE_PLAN[index]["image_prompt"]:
-            indices=[n for n in range(index,len(_IMAGE_PLAN)) if not _has_image(_IMAGE_PLAN[n]["image_prompt"],n)][:100]
+            blocked_path=OUT/"blocked_image_prompts.json"
+            blocked=json.loads(blocked_path.read_text()) if blocked_path.exists() else {}
+            indices=[n for n in range(index,len(_IMAGE_PLAN)) if str(n) not in blocked and not _has_image(_IMAGE_PLAN[n]["image_prompt"],n)][:100]
             jobs=[{"id":"scene-"+str(n),"prompt":_IMAGE_PLAN[n]["image_prompt"],"seed":42+n,"index":n} for n in indices]
         else:
             jobs=[{"id":"scene-"+str(index),"prompt":prompt,"seed":42+index,"index":index}]
@@ -680,6 +682,9 @@ def main():
     pending=[]
     blocked_file=OUT/"blocked_image_prompts.json"
     blocked=json.loads(blocked_file.read_text()) if blocked_file.exists() else {}
+    if os.getenv("MANUAL_FULL_PIPELINE")=="true" and os.getenv("MIGRATION_LANGUAGE")=="hi" and episode_checkpoint.episode_id()=="46165198531":
+        blocked.setdefault("16",{"reason":"Prior provider safety refusal; manual review required","scene":16})
+        blocked_file.write_text(json.dumps(blocked))
     for i,entry in enumerate(plan):
         try:
             if str(i) in blocked:

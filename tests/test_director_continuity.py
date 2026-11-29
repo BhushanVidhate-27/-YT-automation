@@ -103,7 +103,9 @@ class StoryAndEditorQualityTests(unittest.TestCase):
     def test_ai_image_cache_needs_matching_provenance_not_just_existing_jpeg(self):
         with tempfile.TemporaryDirectory() as td:
             buffer=io.BytesIO()
-            Image.new("RGB",(640,640),(40,80,110)).save(buffer,format="JPEG")
+            im=Image.new("RGB",(640,640),(40,80,110))
+            im.paste((210,180,90),(0,0,320,320))
+            im.save(buffer,format="JPEG")
             response=Mock()
             response.headers={"content-type":"image/jpeg"}
             response.content=buffer.getvalue()

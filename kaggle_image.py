@@ -81,7 +81,10 @@ def batch(jobs,model,orientation,scope, *, smoke=False):
             # Only retry explicit infrastructure faults. OOM, dependency and code bugs require correction.
             logs=(result.stdout+" "+result.stderr).lower()
             transient=any(s in logs for s in ("did not allocate a cuda gpu","network unavailable","temporary failure","failed to resolve","connection timed out","too many requests"))
-            if not transient:raise RuntimeError("Kaggle image worker failed; inspect notebook diagnostics")
+            if not transient:
+                if "ensurepip" in logs and "image-env-v2" not in scope:
+                    return batch(jobs,model,orientation,scope+"-image-env-v2",smoke=smoke)
+                raise RuntimeError("Kaggle image worker failed; inspect notebook diagnostics")
             if int(os.getenv("GITHUB_RUN_ATTEMPT","1"))>=4:raise RuntimeError("Kaggle image infrastructure retry cap reached")
             status="missing"
         if status=="missing":

@@ -27,9 +27,10 @@ def generate(jobs, model, width, height):
                 raise RuntimeError("Kaggle model/dependency network unavailable: "+type(exc).__name__) from None
         with tempfile.TemporaryDirectory(prefix="image-env-") as tmp:
             directory=Path(tmp)/"venv"
-            venv.EnvBuilder(system_site_packages=True,with_pip=True).create(directory)
+            # Kaggle Python 3.13 may lack working ensurepip. Use base pip to install into the isolated interpreter.
+            venv.EnvBuilder(system_site_packages=True,with_pip=False).create(directory)
             python=str(directory/"bin"/"python")
-            result=subprocess.run([python,"-m","pip","install","--disable-pip-version-check","--only-binary=:all:","--retries","2","--timeout","30","diffusers>=0.37,<1","transformers>=4.57,<5","accelerate>=1.2,<2","sentencepiece>=0.2.1","protobuf"],capture_output=True,text=True,timeout=900)
+            result=subprocess.run([sys.executable,"-m","pip","--python",python,"install","--disable-pip-version-check","--only-binary=:all:","--retries","2","--timeout","30","diffusers>=0.37,<1","transformers>=4.57,<5","accelerate>=1.2,<2","sentencepiece>=0.2.1","protobuf"],capture_output=True,text=True,timeout=900)
             if result.returncode:
                 print(result.stderr[-5000:],flush=True)
                 raise RuntimeError("Kaggle image dependency installation failed")
