@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   hl:
-    if: ${{ github.event.head_commit.message == 'Resume Video 1 with alternate Gemini key and minimal review' }}
+    if: ${{ github.event.head_commit.message == 'Deliver Video 1 offline private draft from existing checkpoint' }}
     uses: ./.github/workflows/hl.yml
     with:
       verify_channel: false

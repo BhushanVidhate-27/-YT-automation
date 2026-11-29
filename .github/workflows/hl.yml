@@ -109,6 +109,7 @@ jobs:
       LICENSED_MUSIC_FILE: ${{ vars.LICENSED_MUSIC_FILE || '' }}
       MUSIC_LICENSE_CONFIRMED: ${{ vars.MUSIC_LICENSE_CONFIRMED || 'false' }}
       ALLOW_ADJUSTED_IMAGES: 'true' # up to 10%, context and hard-defect checks mandatory
+      VIDEO1_OFFLINE_DRAFT: ${{ inputs.resume_run_id == '46165198531' && inputs.test_private && !inputs.publish_public && inputs.full_pipeline && 'true' || 'false' }}
       VIDEO1_ASSET_ONLY: ${{ inputs.resume_run_id == '46165198531' && 'true' || 'false' }}
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
       MAX_PROCEDURAL_FRACTION: '0.0'
@@ -125,7 +126,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Select newest Hindi Cloudflare credential pair
-        if: ${{ !inputs.verify_channel && !inputs.legacy_test }}
+        if: ${{ env.VIDEO1_OFFLINE_DRAFT != 'true' && !inputs.verify_channel && !inputs.legacy_test }}
         env:
           HINDI_NEW_CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
           HINDI_NEW_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
@@ -181,10 +182,10 @@ jobs:
           node --version
           ffprobe -hide_banner -version | head -n 1
       - name: Validate secrets, refresh OAuth and verify Drive/YouTube access (read-only)
-        if: ${{ !inputs.verify_channel }}
+        if: ${{ env.VIDEO1_OFFLINE_DRAFT != 'true' && !inputs.verify_channel }}
         run: python production_preflight.py --live
       - name: Restore Kokoro / Hugging Face model downloads
-        if: ${{ !inputs.verify_channel }}
+        if: ${{ env.VIDEO1_OFFLINE_DRAFT != 'true' && !inputs.verify_channel }}
         uses: actions/cache@v4
         with:
           path: |
@@ -243,15 +244,32 @@ jobs:
             python discover_documentary.py
           fi
       - name: Discover original long-form topic from YouTube and independent source notes
-        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel) }}
+        if: ${{ env.VIDEO1_OFFLINE_DRAFT != 'true' && success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel) }}
         run: |
           if [ ! -s output/discovery.json ] || [ ! -s output/manual_reference.json ]; then python -u production_policy.py manual_pipeline.py discover hl; fi
       - name: Choose unused original explainer title
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.full_pipeline && !inputs.verify_channel && (env.EXPLAINER_MODE == 'true')) }}
         run: |
           if [ ! -s output/discovery.json ]; then python explainer_editorial.py; fi
+      - name: Render Video 1 offline draft
+        if: ${{ success() && env.VIDEO1_OFFLINE_DRAFT == 'true' }}
+        run: python -u video1_offline_draft.py render
+      - name: Save offline MP4 artifact before upload
+        if: ${{ success() && env.VIDEO1_OFFLINE_DRAFT == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: HL-Video1-offline-draft
+          path: |
+            output/video1-draft/documentary_hi.mp4
+            output/video1-draft/captions_hi.srt
+            output/video1-draft/draft-report.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Deliver Video 1 draft to Drive and private YouTube
+        if: ${{ success() && env.VIDEO1_OFFLINE_DRAFT == 'true' }}
+        run: python -u video1_offline_draft.py deliver
       - name: Render original bilingual explainer
-        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel) }}
+        if: ${{ env.VIDEO1_OFFLINE_DRAFT != 'true' && success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel) }}
         run: |
           python - <<'PY'
           import json,os,subprocess
@@ -260,7 +278,7 @@ jobs:
           subprocess.run(['python','-u','production_policy.py','documentary_v2.py'],check=True,env=os.environ.copy())
           PY
       - name: Verify every generated illustration and review record
-        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel) }}
+        if: ${{ env.VIDEO1_OFFLINE_DRAFT != 'true' && success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel) }}
         run: python -u production_policy.py manual_pipeline.py images hl
       - name: Assess animation and duration before Drive handoff
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (env.ENTERTAINMENT_MODE == 'true')) }}
@@ -271,11 +289,11 @@ jobs:
             python entertainment_quality_gate.py
           fi
       - name: Final rendered video and editorial release gate
-        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel) }}
+        if: ${{ env.VIDEO1_OFFLINE_DRAFT != 'true' && success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel) }}
         timeout-minutes: 35
         run: python -u production_policy.py manual_pipeline.py review hl
       - name: Attach selected-language preview only
-        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel) }}
+        if: ${{ env.VIDEO1_OFFLINE_DRAFT != 'true' && success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel) }}
         uses: actions/upload-artifact@v4
         with:
           name: HL-preview
@@ -296,7 +314,7 @@ jobs:
           python migration_private_test.py hl output/documentary_hi.mp4
 
       - name: Save approved output and conditionally publish to verified channel
-        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test) }}
+        if: ${{ env.VIDEO1_OFFLINE_DRAFT != 'true' && success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test) }}
         timeout-minutes: 40
         run: python -u manual_pipeline.py deliver hl
 
