@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   hl:
-    if: ${{ github.event.head_commit.message == 'Finish Video 1 using saved context-approved images only' }}
+    if: ${{ github.event.head_commit.message == 'Resume Video 1 with alternate Gemini key and minimal review' }}
     uses: ./.github/workflows/hl.yml
     with:
       verify_channel: false

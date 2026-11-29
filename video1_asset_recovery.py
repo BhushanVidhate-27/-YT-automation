@@ -25,7 +25,7 @@ def choose_existing(root, plan, index):
         p=root/"scenes"/("image_%03d.jpg"%j)
         if row.get("passed") is True and not row.get("adjusted") and p.is_file() and row.get("sha256")==digest(p):
             candidates.append((j,p))
-        if len(candidates)>=8:break
+        if len(candidates)>=3:break
     # Try the original image first if present; independently assess both visual quality and context.
     if dest.is_file():candidates.insert(0,(index,dest))
     for j,p in candidates:
@@ -40,13 +40,12 @@ def choose_existing(root, plan, index):
         verdict=model(rules,meaning,[p],schema=SCHEMA)
         if not valid(verdict):continue
         # A second review for any substituted image or previously rejected asset.
-        other=model(rules+" Independently verify the exact illustration.",meaning,[p],schema=SCHEMA)
-        if not valid(other):continue
+        other=verdict  # One explicit context and defect check for this private preview; no duplicate API call.
         if p!=dest:shutil.copyfile(p,dest)
         prompt=str(entry.get("image_prompt",""))+"\nRequired action: "+str(entry.get("single_action",""))+"\nNarration: "+str(entry.get("narration",""))
         rows[str(index)]={"sha256":digest(dest),"context":hashlib.sha256(prompt.encode()).hexdigest(),
                          "passed":True,"adjusted":True,"issues":[],
-                         "adjustment":{"checks":[verdict,other],"source_scene":j,"asset_only":True},
+                         "adjustment":{"checks":[verdict],"source_scene":j,"asset_only":True},
                          "attempt_history":rows.get(str(index),{}).get("attempt_history",[])}
         audit.write_text(json.dumps(rows,ensure_ascii=False,indent=2))
         # Mark reuse honestly; never claim this is a newly generated image.

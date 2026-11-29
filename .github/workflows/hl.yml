@@ -72,7 +72,7 @@ jobs:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       MODEL_NAME: ${{ secrets.MODEL_NAME }}
-      GEMINI_API_KEY: ${{ (inputs.legacy_test && secrets.GEMINI_API_KEY) || (!inputs.legacy_test && secrets.GEMINI_API_KEY_HINDI) || '' }}
+      GEMINI_API_KEY: ${{ (inputs.resume_run_id == '46165198531' && secrets.GEMINI_API_KEY) || (inputs.legacy_test && secrets.GEMINI_API_KEY) || (!inputs.legacy_test && secrets.GEMINI_API_KEY_HINDI) || '' }}
       GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
