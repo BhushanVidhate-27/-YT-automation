@@ -235,7 +235,7 @@ def improve_packaging(root,lang,short,title,narrative,evidence,description,thumb
     require(candidates,"Missing approved scene illustrations")
     indices=sorted(set(round(i*(len(candidates)-1)/5) for i in range(6)))
     frames=[candidates[i] for i in indices]
-    raw=model("You are a YouTube packaging editor for witty, original animated human-history explainers. Select the most expressive and immediately readable actual frame for a mobile thumbnail. Produce a truthful curiosity-first title, a natural localized description with hook and 1-2 sentence synopsis, 3-5 relevant hashtags and 4-10 specific search tags. Thumbnail text must be 1-4 short words, not a title duplicate, in the target language, no sensational claims or sexual bait. Do not copy competitor titles or content; no new factual claims. JSON {title:string,description:string,hashtags:[string],tags:[string],thumbnail_text:string,frame_index:integer}. Frame indices zero-based.",json.dumps({"language":lang,"short":short,"prior_title":title,"narration":narrative[:24000],"sources":evidence[:14000],"frame_count":len(frames)},ensure_ascii=False),frames)
+    raw=model("You are a YouTube packaging editor for witty, original animated human-history explainers. Select the most expressive and immediately readable actual frame for a mobile thumbnail. Produce a truthful curiosity-first title with the main subject early, and a unique natural localized description whose opening 1-2 sentences immediately explain what viewers will learn. Use one or two specific search terms naturally, 3-5 relevant hashtags and 4-10 specific search tags. Match the video promise to its actual payoff; avoid generic templates, keyword stuffing, sensational exaggeration, and repetitive titles. Do not invent sources or quotes. Thumbnail text must be 1-4 short words, not a title duplicate, in the target language, no sensational claims or sexual bait. Do not copy competitor titles or content; no new factual claims. JSON {title:string,description:string,hashtags:[string],tags:[string],thumbnail_text:string,frame_index:integer}. Frame indices zero-based.",json.dumps({"language":lang,"short":short,"prior_title":title,"narration":narrative[:24000],"sources":evidence[:14000],"frame_count":len(frames)},ensure_ascii=False),frames)
     item=validate_packaging(raw,lang,short,len(frames))
     editorial_thumbnail(frames[item["frame_index"]],thumb,item["thumbnail_text"],lang,portrait=short)
     extra=""
@@ -318,7 +318,7 @@ def review(code):
         for start in range(0,len(frames),4):
             verdict=model("Inspect chronological frames sampled from a rendered educational video. Reject obvious black/blank, corrupt, unrelated or unsafe imagery, unreadable/clipped caption overlays, or watermarks. JSON {pass:boolean,issues:array}.",f"Language {lang}; title {title}; timeline batch {start//4+1}. Check visual quality, not facts.",frames[start:start+4])
             require(verdict.get("pass") is True and verdict.get("issues")==[],"Final frame review failed: "+str(verdict.get("issues"))[:400])
-    verdict=model("Review the actual thumbnail for readable composition, topic relevance, unwanted watermark and misleading visual claims. JSON {pass:boolean,issues:array}.",title,[thumb])
+    verdict=model("Review the actual thumbnail and title-description combination. Require readable mobile-scale text, clear focal subject, accurate promise grounded in this video, no misleading imagery, explicit sexual material, graphic violence, hateful imagery, unrelated celebrity likeness or visible watermarks. Do not reject harmless aesthetic variation. JSON {pass:boolean,issues:array}.",json.dumps({"title":title,"description":description,"narration":narrative[:14000]},ensure_ascii=False),[thumb])
     require(verdict.get("pass") is True and verdict.get("issues")==[],"Thumbnail review failed")
     # Keep references and metadata inside the uploader byte budget (Hindi is multibyte).
     suffix="\n\nSources:\n"+"\n".join(sources)
@@ -338,7 +338,7 @@ def deliver(code):
         require(digest(p)==report[key],"Reviewed output changed")
     from drive_handoff import drive_client,create_folder,upload_file,list_children,download_json
     from youtube_uploader import youtube_client,existing_uploads,upload_private
-    from shorts_upload import wait_processed
+    from packaging_delivery import archive_and_load, apply_thumbnail_after_processing
     service=drive_client()
     episode=run
     if not short:
@@ -372,6 +372,8 @@ def deliver(code):
         if not short:episode_checkpoint.finish()
         return
     visibility="public" if public else "private"
+    # Save a separate immutable metadata/thumbnail bundle, then use the exact verified Drive copy.
+    package, approved_thumb, package_folder=archive_and_load(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],root,code,episode,report,thumb)
     yt=youtube_client()
     expected=os.environ["EXPECTED_YOUTUBE_CHANNEL_ID"]
     channels=yt.channels().list(part="id",mine=True).execute().get("items",[])
@@ -385,25 +387,14 @@ def deliver(code):
         require(not list_children(service,folder,intent.name),"Prior upload intent without confirmed video; reconcile in Studio before retrying")
         write(intent,{"marker":marker,"video_sha256":report["video_sha256"]})
         upload_file(service,folder,intent)
-        video_id=upload_private(yt,path,report["title"],report["description"]+"\n\n"+marker,metadata={"containsSyntheticMedia":True,"tags":report.get("tags",[])},privacy=visibility)
+        video_id=upload_private(yt,path,package["title"],package["description"]+"\n\n"+marker,metadata={"containsSyntheticMedia":True,"tags":package["tags"]},privacy=visibility)
     item=yt.videos().list(part="snippet,status",id=video_id).execute().get("items",[])
     require(len(item)==1 and item[0]["snippet"]["channelId"]==expected and item[0]["status"]["privacyStatus"]==visibility,"YouTube did not confirm expected public channel/visibility")
-    if not short:
-        from googleapiclient.http import MediaFileUpload
-        yt.thumbnails().set(videoId=video_id,media_body=MediaFileUpload(str(thumb),mimetype="image/jpeg")).execute()
-    if public:
-        wait_processed(yt,video_id)
-    else:
-        import time
-        for attempt in range(40):
-            state=yt.videos().list(part="status",id=video_id).execute()["items"][0]["status"]
-            require(state.get("privacyStatus")=="private","Test upload is not private")
-            if state.get("uploadStatus")=="processed":
-                break
-            require(state.get("uploadStatus") not in ("failed","rejected","deleted"),"Private test processing failed")
-            time.sleep(15)
-        else:
-            raise RuntimeError("Private test processing not confirmed")
+    require(item[0]["snippet"].get("title")==package["title"] and item[0]["snippet"].get("description")==package["description"]+"\n\n"+marker,"Uploaded metadata differs from approved Drive package")
+    thumbnail_response=apply_thumbnail_after_processing(yt,video_id,visibility,approved_thumb)
+    thumbnail_receipt=root/"thumbnail_delivery.json"
+    write(thumbnail_receipt,{"video_id":video_id,"thumbnail_sha256":package["thumbnail_sha256"],"thumbnail_set":True,"response":thumbnail_response})
+    upload_file(service,package_folder,thumbnail_receipt)
     result=root/"manual_published.json"
     write(result,{"id":video_id,"privacy":visibility,"url":"https://www.youtube.com/watch?v="+video_id})
     upload_file(service,folder,result)

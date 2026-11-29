@@ -202,7 +202,8 @@ def editorial_thumbnail(source,destination,label,lang="en",portrait=False):
     label=clean(label,70)
     if not 1<=len(label.split())<=4:raise ValueError("Thumbnail label must be one to four words")
     with Image.open(source) as im:
-        base=ImageOps.fit(im.convert("RGB"),size,method=Image.Resampling.LANCZOS).convert("RGBA")
+        from visual_prompting import frame_landscape
+        base=frame_landscape(im,size).convert("RGBA")
     w,h=size
     layer=Image.new("RGBA",size,(0,0,0,0))
     d=ImageDraw.Draw(layer)
