@@ -1,0 +1,31 @@
+name: Daily English and Hindi Shorts
+on:
+  schedule:
+    - cron: '30 0 * * *' # 06:00 IST
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: daily-language-shorts
+  cancel-in-progress: false
+jobs:
+  es:
+    uses: ./.github/workflows/es.yml
+    with:
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: false
+      publish_public: true
+    secrets: inherit
+  hs:
+    uses: ./.github/workflows/hs.yml
+    with:
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: true
+      publish_public: false
+    secrets: inherit
