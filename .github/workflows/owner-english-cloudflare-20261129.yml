@@ -1,0 +1,21 @@
+name: English Cloudflare priority recovery (private)
+on:
+  push:
+    branches: ['migration/hs-hl-es-el']
+    paths: ['.github/workflows/owner-english-cloudflare-20261129.yml']
+permissions:
+  contents: read
+  packages: read
+  actions: read
+jobs:
+  el:
+    if: ${{ github.event.head_commit.message == 'Resume English documentary using separate Cloudflare credentials' }}
+    uses: ./.github/workflows/el.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: true
+      publish_public: false
+      resume_run_id: '46165198531'
+    secrets: inherit
