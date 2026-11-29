@@ -15,3 +15,20 @@ class ProductionPolicyTests(unittest.TestCase):
         self.assertEqual(failure_state(RuntimeError("unexpected")),"failed")
 
 if __name__=="__main__": unittest.main()
+
+class ExecutionTests(unittest.TestCase):
+    def test_typed_hold_blocks_delivery(self):
+        import os,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from production_policy import execute
+        with tempfile.TemporaryDirectory() as root:
+            env=Path(root)/"env"
+            with patch.dict(os.environ,{"GITHUB_ENV":str(env)},clear=True),patch("production_policy.runpy.run_path",side_effect=RetryLater("queued")):
+                self.assertEqual(execute("kaggle_image.py",[]),"deferred")
+            self.assertEqual(env.read_text(),"PRODUCTION_HOLD=deferred\n")
+    def test_unexpected_error_stays_failed(self):
+        from unittest.mock import patch
+        from production_policy import execute
+        with patch("production_policy.runpy.run_path",side_effect=ValueError("bug")):
+            with self.assertRaises(ValueError):execute("documentary_v2.py",[])

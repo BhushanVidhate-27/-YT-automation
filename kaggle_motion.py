@@ -131,7 +131,13 @@ def generate(images, plan, scenes, destination, *, portrait=False):
             except subprocess.CalledProcessError as exc:
                 details = (exc.stderr or "") + (exc.stdout or "")
                 if not re.search(r"\b404\b|not found|does not exist", details, re.I):
-                    raise
+                    # Kaggle sometimes reports a missing private slug as kernels.get denied.
+                    # Only a successful owned-notebook listing can establish absence.
+                    if not re.search(r"kernels\.get|permission.*denied",details,re.I):
+                        raise
+                    listing=run("list","--mine","--search",slug)
+                    if slug in listing.lower():
+                        raise
                 run("push", "-p", str(work), "--accelerator", "NvidiaTeslaT4", "--timeout", str(limit))
             print("Kaggle notebook: https://www.kaggle.com/code/" + kernel, flush=True)
             last_status = None

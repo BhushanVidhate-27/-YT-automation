@@ -36,7 +36,7 @@ def _status(kernel, config):
     detail=(result.stdout+" "+result.stderr).lower()
     if result.returncode:
         if re.search(r"\b404\b|not found|does not exist",detail):return "missing"
-        if re.search(r"\b(401|403)\b",detail):raise RuntimeError("Kaggle credentials or notebook access denied")
+        if re.search(r"\b(401|403)\b",detail) and "kernels.get" not in detail:raise RuntimeError("Kaggle credentials or notebook access denied")
         print("Kaggle status diagnostic:",_sanitize(detail),flush=True)
         slug=kernel.split("/",1)[1]
         listing=_cli(["list","--mine","--search",slug],config)
@@ -62,6 +62,8 @@ def batch(jobs,model,orientation,scope, *, smoke=False):
         raise RuntimeError("Kaggle image credentials missing")
     if not jobs or len(jobs)>120:raise ValueError("Invalid image batch size")
     if any(not re.fullmatch(r"[a-z0-9-]+",j["id"]) for j in jobs):raise ValueError("Invalid image job id")
+    if len({j["id"] for j in jobs})!=len(jobs):raise ValueError("Duplicate image job id")
+    if orientation not in ("portrait","landscape"):raise ValueError("Invalid image orientation")
     if model!="klein" and any(j.get("refs") for j in jobs):raise ValueError("Text-only image model cannot preserve reference conditioning")
     width,height=(576,1024) if orientation=="portrait" else (1024,576)
     # Stable name for each immutable request. A retry never pushes a duplicate queued job.
@@ -107,10 +109,12 @@ def batch(jobs,model,orientation,scope, *, smoke=False):
         report=download/"image-results.json"
         if not report.is_file():raise RuntimeError("Kaggle output manifest missing")
         rows=json.loads(report.read_text())
-        if {row["id"] for row in rows}!={j["id"] for j in jobs}:raise RuntimeError("Kaggle output set incomplete")
+        if not isinstance(rows,list) or len(rows)!=len(jobs) or {row["id"] for row in rows}!={j["id"] for j in jobs}:raise RuntimeError("Kaggle output set incomplete")
         outputs={}
         for j in jobs:
             path=download/(j["id"]+".png")
+            with Image.open(path) as verified:
+                verified.verify()
             with Image.open(path) as image:
                 if image.size!=(width,height):raise RuntimeError("Kaggle image dimensions incorrect")
                 im=image.convert("RGB");buf=io.BytesIO();im.save(buf,format="PNG")

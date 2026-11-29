@@ -774,7 +774,8 @@ def main():
         print("Visual",i+1,"/",len(plan),flush=True)
     if pending:
         episode_checkpoint.flush(force=True)
-        raise ValueError("Unresolved material visual defects; preserved progress for scenes: "+str(pending))
+        from production_policy import ReviewRequired
+        raise ReviewRequired("Unresolved material visual defects; preserved progress for scenes: "+str(pending))
     (OUT/"pending_visuals.json").write_text(json.dumps({"indices":[]}))
     episode_checkpoint.flush(force=True)
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))

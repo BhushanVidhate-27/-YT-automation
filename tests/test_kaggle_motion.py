@@ -40,6 +40,8 @@ class KaggleMotionTests(unittest.TestCase):
 
             def cli(command, **kwargs):
                 commands.append(command[2])
+                if command[2] == "status" and len(commands)==1:
+                    raise subprocess.CalledProcessError(1,command,stderr="404 not found")
                 if command[2] == "push":
                     work = Path(command[4])
                     metadata = json.loads((work / "kernel-metadata.json").read_text())
@@ -58,7 +60,7 @@ class KaggleMotionTests(unittest.TestCase):
                                                 [0], output)
                 self.assertEqual(list(result), [0])
                 self.assertEqual(result[0].relative_to(output).name, "motion-0.mp4")
-            self.assertEqual(commands, ["push", "status", "output"])
+            self.assertEqual(commands, ["status", "push", "status", "output"])
 
     def test_missing_credentials_skips_provider(self):
         with patch.dict(os.environ, clear=True), patch("kaggle_motion.subprocess.run") as cli:

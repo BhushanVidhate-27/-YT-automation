@@ -174,54 +174,54 @@ jobs:
         timeout-minutes: 5
         run: python -u shorts_stages.py init
       - name: Discover reference videos via YouTube Data API
-        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel) }}
         run: |
-          if [ ! -s short_output/manual_reference.json ]; then python -u manual_pipeline.py discover hs; fi
+          if [ ! -s short_output/manual_reference.json ]; then python -u production_policy.py manual_pipeline.py discover hs; fi
       - name: Select unused source-backed episode
-        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true') }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true')) }}
         timeout-minutes: 20
         run: python -u shorts_stages.py catalog
       - name: Reserve episode and lock both scripts in Drive
-        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 5
         run: python -u shorts_stages.py reserve
       - name: Hindi narration first
-        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 12
         run: python -u shorts_stages.py voice-hi
       - name: English narration
-        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 12
         run: python -u shorts_stages.py voice-en
       - name: Keyframe generation
-        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 100
-        run: python -u shorts_stages.py keyframes
+        run: python -u production_policy.py shorts_stages.py keyframes
       - name: Verify every approved illustration and locked scene hash
-        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
-        run: python -u manual_pipeline.py images hs
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel) }}
+        run: python -u production_policy.py manual_pipeline.py images hs
       - name: Animate illustrated stills with FFmpeg camera keyframes (no Kaggle wait)
-        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 35
         run: python -u shorts_stages.py kaggle
       - name: Edit and captions
-        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 20
         run: python -u shorts_stages.py edit
       - name: Automated technical quality checks
-        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 8
         run: python -u shorts_stages.py quality
       - name: Thumbnails
-        if: ${{ !inputs.verify_channel && (steps.state.outputs.ready != 'true') }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 6
         run: python -u shorts_stages.py thumbnails
       - name: Final rendered video and editorial release gate
-        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel) }}
         timeout-minutes: 35
-        run: python -u manual_pipeline.py review hs
+        run: python -u production_policy.py manual_pipeline.py review hs
       - name: Attach selected-language preview only
-        if: ${{ !inputs.verify_channel }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel) }}
         uses: actions/upload-artifact@v4
         with:
           name: HS-preview
@@ -238,17 +238,17 @@ jobs:
           retention-days: 7
 
       - name: Save selected preview to isolated Drive folder and verify private upload
-        if: ${{ inputs.legacy_test && !inputs.verify_channel }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.legacy_test && !inputs.verify_channel) }}
         run: |
           python migration_private_test.py hs short_output/short_hi.mp4
 
       - name: Save approved output and conditionally publish to verified channel
-        if: ${{ inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test }}
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test) }}
         timeout-minutes: 40
         run: python -u manual_pipeline.py deliver hs
 
       - name: Preserve Shorts assets after interruption
-        if: ${{ failure() && inputs.full_pipeline && !inputs.verify_channel }}
+        if: ${{ !cancelled() && ((failure() || env.PRODUCTION_HOLD != '') && inputs.full_pipeline && !inputs.verify_channel) }}
         uses: actions/cache/save@v4
         with:
           path: short_output

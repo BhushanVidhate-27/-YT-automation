@@ -35,8 +35,10 @@ jobs:
       - run: python -m py_compile kaggle_image.py kaggle_image_worker.py
       - run: python -m unittest test_production_policy -v
       - name: Submit or collect private GPU benchmark (no queue wait)
-        run: python -u kaggle_image.py ${{ matrix.model }}
+        id: benchmark
+        run: python -u production_policy.py kaggle_image.py ${{ matrix.model }}
       - uses: actions/upload-artifact@v4
+        if: ${{ steps.benchmark.outputs.state != 'deferred' && steps.benchmark.outputs.state != 'review_required' }}
         with:
           name: kaggle-image-${{ matrix.model }}
           path: kaggle-image-smoke/
