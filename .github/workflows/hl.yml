@@ -109,6 +109,7 @@ jobs:
       LICENSED_MUSIC_FILE: ${{ vars.LICENSED_MUSIC_FILE || '' }}
       MUSIC_LICENSE_CONFIRMED: ${{ vars.MUSIC_LICENSE_CONFIRMED || 'false' }}
       ALLOW_ADJUSTED_IMAGES: 'true' # up to 10%, context and hard-defect checks mandatory
+      VIDEO1_ASSET_ONLY: ${{ inputs.resume_run_id == '46165198531' && 'true' || 'false' }}
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
       MAX_PROCEDURAL_FRACTION: '0.0'
       PUBLISH: 'false'

@@ -693,7 +693,28 @@ def main():
     if os.getenv("MANUAL_FULL_PIPELINE")=="true" and os.getenv("MIGRATION_LANGUAGE")=="hi" and episode_checkpoint.episode_id()=="46165198531":
         blocked.setdefault("16",{"reason":"Prior provider safety refusal; manual review required","scene":16})
         blocked_file.write_text(json.dumps(blocked))
+    import video1_asset_recovery as asset_recovery
     for i,entry in enumerate(plan):
+        if asset_recovery.enabled():
+            from manual_pipeline import review_long_image
+            path=WORK/("image_%03d.jpg"%i)
+            accepted=False
+            if path.is_file() and str(i) not in blocked:
+                try:accepted=review_long_image(path,entry,i,OUT,len(plan))
+                except ic.ReviewPending:pass
+            if not accepted:
+                # Previously refused prompts are not resubmitted to any provider.
+                # Reuse only an independently reviewed existing depiction.
+                path=asset_recovery.choose_existing(OUT,plan,i)
+            if path is None:
+                pending.append(i)
+                images.append(None)
+                print("ASSET_ONLY unresolved scene",i,flush=True)
+            else:
+                images.append(path)
+                generated_scenes.add(i)
+            episode_checkpoint.flush()
+            continue
         try:
             if str(i) in blocked:
                 raise ic.PromptBlocked("Previously refused scene requires manual review")

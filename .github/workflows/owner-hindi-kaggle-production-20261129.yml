@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   hl:
-    if: ${{ github.event.head_commit.message == 'Allow bounded context-verified visual adjustments and resume Hindi Video 1' }}
+    if: ${{ github.event.head_commit.message == 'Finish Video 1 using saved context-approved images only' }}
     uses: ./.github/workflows/hl.yml
     with:
       verify_channel: false
