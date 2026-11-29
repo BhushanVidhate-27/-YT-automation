@@ -91,14 +91,17 @@ def discover(code):
     service=drive_client()
     used=set()
     used_topics=set()
+    used_topic_ids=set()
     for folder in list_children(service, os.environ["GOOGLE_DRIVE_FOLDER_ID"]):
-        if folder.get("name","").startswith("manual-"+code+"-"):
+        if folder.get("name","").startswith(("manual-"+code+"-","manual-"+("hs" if lang=="hi" else "es")+"-","manual-"+("hl" if lang=="hi" else "el")+"-")):
             for item in list_children(service, folder["id"], "manual_delivery.json"):
                 saved=download_json(service,item["id"])
                 if saved.get("run_id")!=os.environ["GITHUB_RUN_ID"]:
                     used.update(saved.get("reference_ids",[]))
                     if saved.get("topic"):
                         used_topics.add(saved["topic"])
+                    if saved.get("topic_bank_id"):
+                        used_topic_ids.add(saved["topic_bank_id"])
     candidates=sorted([x for x in candidates if x["video_id"] not in used],key=lambda x:x["views"],reverse=True)
     require(candidates,"No unused reference candidates")
     write(root/"manual_reference.json", {"candidates":candidates[:5],"mode":"metadata discovery only; no transcript, video or image copying"})
@@ -108,12 +111,20 @@ def discover(code):
     from documentary_v2 import llm
     import requests
     source=candidates[0]
-    research=plan_original_topic(source, ask=llm)
-    # Periodically explore an original under-covered everyday-life question.
+    # Bank is the primary topic source; competitor metadata is pacing/context only.
+    # Reserve the topic before research, including across a later day's retry.
     from house_style import choose_topic
-    bank=choose_topic(lang,used_topics,os.environ["GITHUB_RUN_ID"])
-    if bank:
-        research={"topic":bank["topic"],"research_questions":[],"original_angle":"Original human-history question. Research focus: "+bank["research_focus"]+"; use documented evidence and uncertainty.","topic_bank_id":bank["id"]}
+    import episode_checkpoint
+    selection_path=root/"topic_selection.json"
+    if selection_path.is_file():
+        bank=read(selection_path)
+        require(bank.get("id") not in used_topic_ids,"Selected topic was already delivered; reconcile checkpoint")
+    else:
+        bank=choose_topic(lang,used_topics,episode_checkpoint.episode_id(),used_topic_ids)
+        require(bank,"Original topic bank exhausted for this language; add more researched topics")
+        write(selection_path,bank)
+        episode_checkpoint.flush(force=True)
+    research={"topic":bank["topic"],"research_questions":[],"original_angle":"Original human-history question. Research focus: "+bank["research_focus"]+"; use documented evidence and uncertainty.","topic_bank_id":bank["id"]}
     # MediaWiki TextExtracts returns full extracts for only one page per query.
     # Resolve short search terms, then request each page separately.
     api="https://en.wikipedia.org/w/api.php"
@@ -145,6 +156,10 @@ def discover(code):
         relevant=verdict.get("relevant_indices",[])
         if isinstance(relevant,list):
             selected=[notes[i] for i in dict.fromkeys(i for i in relevant if type(i) is int and 0<=i<len(notes))]
+    if len(selected)<2 and research.get("topic_bank_id"):
+        # Never silently change a reserved topic or claim unsupported facts.
+        from kaggle_image import deferred
+        deferred("Reserved topic needs two relevant research sources; preserve selection and retry")
     if len(selected)<2:
         # Independently sourced, checked-in editorial briefs. Do not pretend a
         # different topic came from the live reference or invent missing sources.
@@ -327,7 +342,10 @@ def deliver(code):
     require(len(prior)<=1,"Duplicate delivery records")
     manifest={"run_id":episode,"code":code,"video_sha256":report["video_sha256"],"reference_ids":report["reference_ids"],"public_requested":public,"private_test_requested":os.getenv("MANUAL_PRIVATE_TEST")=="true"}
     if not short:
-        manifest["topic"]=read(root/"discovery.json")["research"]["topic"]
+        research=read(root/"discovery.json")["research"]
+        manifest["topic"]=research["topic"]
+        if research.get("topic_bank_id"):
+            manifest["topic_bank_id"]=research["topic_bank_id"]
     else:
         manifest["topic"]=read(root/"short_brief.json")["topic"]
     if prior:

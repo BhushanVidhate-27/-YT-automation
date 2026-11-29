@@ -6,15 +6,25 @@ from pathlib import Path
 
 NARRATION = "Write like a witty friend explaining ancient everyday life, not a lecturer. Start with a concrete relatable problem, surprise, or awkward situation immediately; use short spoken sentences and clear cause/effect. Use one earned visual joke, playful modern analogy or callback every 20–30 seconds in long-form, and 2–3 natural comedy beats in a Short. Keep Hindi natural conversational Devanagari and preserve meaning. Humor must never introduce invented historical facts, insult real groups, use sexualized bait, or overstate uncertain evidence. Distinguish hypothetical jokes from evidence. No copied competitor dialogue, hooks, characters or scene sequence. Avoid filler, repetitive catchphrases and forced jokes."
 
-def choose_topic(lang,used_topics,run_id):
-    # 1 in 3 runs use the editorial bank; live discovery remains the other lane.
-    # Stable run identity and used-topic filtering avoid unintended restarts.
-    seed=int(hashlib.sha256((str(run_id)+":"+lang).encode()).hexdigest()[:8],16)
-    if seed%3:return None
+def normalized_topic(topic):
+    return " ".join(re.findall(r"\w+",str(topic).casefold()))
+
+def choose_topic(lang,used_topics,run_id,used_ids=()):
+    """Disjoint language assignments; all 50 questions become eligible.
+    Return None when the assigned bank is exhausted, never recycle an entry."""
+    if lang not in ("hi","en"):raise ValueError("Unknown topic language")
     topics=json.loads(Path(__file__).with_name("original_history_topics.json").read_text())
-    used={" ".join(re.findall(r"\w+",str(x).casefold())) for x in used_topics}
-    available=[x for x in topics if x["lane"]=="off-trend" and " ".join(re.findall(r"\w+",x["topic"].casefold())) not in used]
-    return available[seed%len(available)] if available else None
+    used={normalized_topic(x) for x in used_topics}
+    reserved=set(used_ids)
+    parity=1 if lang=="hi" else 0
+    available=[x for x in topics
+               if int(x["id"].rsplit("-",1)[-1])%2==parity
+               and x["id"] not in reserved
+               and normalized_topic(x["topic"]) not in used]
+    if not available:return None
+    # Stable rotation spreads different topic categories without repeating IDs.
+    seed=int(hashlib.sha256((str(run_id)+":"+lang).encode()).hexdigest()[:8],16)
+    return available[seed%len(available)]
 
 def validate_packaging(raw,lang,short,count):
     if not isinstance(raw,dict):raise ValueError("Invalid editorial metadata")
