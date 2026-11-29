@@ -15,7 +15,7 @@ def enabled():
     return os.getenv("MANUAL_FULL_PIPELINE")=="true" and os.getenv("LEGACY_TEST")!="true" and os.getenv("MIGRATION_LANGUAGE") in ("hi","en")
 
 def allowed(name):
-    return bool(re.fullmatch(r"(?:topic_selection\.json|discovery\.json|manual_reference\.json|kaggle_image_batch\.json|manual_image_review\.json|audience_strategy\.json|section_\d+\.json|script\.json|script_audit\.json|character_bible[^/]*\.(?:json|sha256)|visual_plan[^/]*\.(?:json|sha256)|hindi_scenes[^/]*\.(?:json|sha256)|scenes/(?:image_\d+\.(?:jpg|source\.json)|audio_[^/]+\.(?:wav|mp3|json)|clip_(?:en|hi)_\d+\.mp4(?:\.cache\.json)?))",name))
+    return bool(re.fullmatch(r"(?:pending_visuals\.json|topic_selection\.json|discovery\.json|manual_reference\.json|kaggle_image_batch\.json|manual_image_review\.json|audience_strategy\.json|section_\d+\.json|script\.json|script_audit\.json|character_bible[^/]*\.(?:json|sha256)|visual_plan[^/]*\.(?:json|sha256)|hindi_scenes[^/]*\.(?:json|sha256)|scenes/(?:image_\d+\.(?:jpg|source\.json)|audio_[^/]+\.(?:wav|mp3|json)|clip_(?:en|hi)_\d+\.mp4(?:\.cache\.json)?))",name))
 
 def sha(p):
     with Path(p).open("rb") as f:

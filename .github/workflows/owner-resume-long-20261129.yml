@@ -10,7 +10,7 @@ permissions:
   actions: read
 jobs:
   hl:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Resume both unfinished documentaries with feedback-aware prompts and preserved assets' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Recover both documentaries with material visual QA and nonblocking scene retries' }}
     uses: ./.github/workflows/hl.yml
     with:
       verify_channel: false
@@ -21,7 +21,7 @@ jobs:
       resume_run_id: '46165198531'
     secrets: inherit
   el:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Resume both unfinished documentaries with feedback-aware prompts and preserved assets' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Recover both documentaries with material visual QA and nonblocking scene retries' }}
     uses: ./.github/workflows/el.yml
     with:
       verify_channel: false

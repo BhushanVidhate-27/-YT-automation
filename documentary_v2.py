@@ -409,7 +409,7 @@ def clip(src,i,seconds,language="en",edit=None):
     width,height=cfg["width"],cfg["height"]
     dest=WORK/("clip_%s_%03d.mp4"%(language,i))
     clip_stamp=dest.with_suffix(".mp4.cache.json")
-    key=hashlib.sha256(json.dumps([episode_checkpoint.sha(src),seconds,language,edit,cfg],sort_keys=True).encode()).hexdigest()
+    key=hashlib.sha256(json.dumps([episode_checkpoint.sha(src),seconds,language,edit,cfg,"contain-v1"],sort_keys=True).encode()).hexdigest()
     if dest.exists() and dest.stat().st_size>1000 and clip_stamp.exists():
         try:
             if json.loads(clip_stamp.read_text()).get("key")==key:return dest
@@ -418,15 +418,7 @@ def clip(src,i,seconds,language="en",edit=None):
     edit=edit or {"camera":"push_in","overlay_type":"none","overlay_text":""}
     decorated=WORK/("overlay_%s_%03d.png"%(language,i))
     with Image.open(src) as im:
-        im=im.convert("RGB");w,h=im.size
-        aspect=width/height
-        if w/h>aspect:
-            nw=int(h*aspect);im=im.crop(((w-nw)//2,0,(w+nw)//2,h))
-        else:
-            nh=int(w/aspect);im=im.crop((0,(h-nh)//2,w,(h+nh)//2))
-        # Supersample before camera zoom to reduce integer-pixel jitter.
-        im.resize((width*2,height*2),
-                  Image.Resampling.LANCZOS).save(prepared,quality=91)
+        visual_prompting.frame_landscape(im,(width*2,height*2)).save(prepared,quality=91)
     frames=max(1,round(seconds*fps))
     vf=editor.camera_filter(edit.get("camera","push_in"),frames,
                            fps=fps,size=(width,height))+(
@@ -672,6 +664,7 @@ def main():
     _IMAGE_PLAN=plan
     generated_scenes=set()
     images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
+    pending=[]
     for i,entry in enumerate(plan):
         try:
             if fallback_mode:
@@ -682,22 +675,17 @@ def main():
                     from manual_pipeline import review_long_image
                     audit=OUT/"manual_image_review.json"
                     prior=json.loads(audit.read_text()).get(str(i),{}) if audit.exists() else {}
-                    # Reuse approved images and repair known failures before spending another image call.
-                    path=WORK/("image_%03d.jpg"%i)
-                    known_failed=(_has_image(original_prompt,i) and prior.get("passed") is False
-                                  and prior.get("sha256")==hashlib.sha256(path.read_bytes()).hexdigest())
-                    if not known_failed:
-                        path=image(original_prompt,i,topic,entry["narration"])
-                    for attempt in range(3):
-                        if not known_failed and review_long_image(path, entry, i, OUT):
-                            break
-                        known_failed=False
+                    path=image(original_prompt,i,topic,entry["narration"])
+                    accepted=review_long_image(path,entry,i,OUT)
+                    for attempt in range(2):
+                        if accepted:break
                         failure=json.loads(audit.read_text()).get(str(i),{})
                         episode_checkpoint.flush(force=True)
-                        if attempt==2:
-                            raise ValueError("Individual illustration failed review after 3 attempts: "+str(i))
-                        repaired=visual_prompting.repair_prompt(entry,failure.get("issues",[]),llm)
-                        # Keep actual generation prompt hash separate from the logical scene key.
+                        feedback=list(failure.get("issues",[]))
+                        for record in failure.get("attempt_history",[])[-3:]:
+                            for issue in record.get("issues",[]):
+                                if issue not in feedback:feedback.append(issue)
+                        repaired=visual_prompting.repair_prompt(entry,feedback,llm)
                         path.unlink(missing_ok=True)
                         path.with_suffix(".source.json").unlink(missing_ok=True)
                         path=image(repaired,i,topic,entry["narration"])
@@ -705,8 +693,16 @@ def main():
                         source=json.loads(meta.read_text())
                         source["generation_fingerprint"]=source.get("fingerprint")
                         source["fingerprint"]=_image_fingerprint(original_prompt)
-                        source["prompt_revision"]="feedback-v1"
+                        source["prompt_revision"]="feedback-v2"
                         meta.write_text(json.dumps(source))
+                        accepted=review_long_image(path,entry,i,OUT)
+                    if not accepted:
+                        pending.append(i)
+                        (OUT/"pending_visuals.json").write_text(json.dumps({"indices":pending}))
+                        episode_checkpoint.flush(force=True)
+                        images.append(None)
+                        print("Deferred failed illustration",i,"; continuing independent scenes",flush=True)
+                        continue
                 else:
                     path=image(original_prompt,i,topic,entry["narration"])
         except ImageQuotaExhausted:
@@ -733,6 +729,10 @@ def main():
         images.append(path)
         episode_checkpoint.flush()
         print("Visual",i+1,"/",len(plan),flush=True)
+    if pending:
+        episode_checkpoint.flush(force=True)
+        raise ValueError("Unresolved material visual defects; preserved progress for scenes: "+str(pending))
+    (OUT/"pending_visuals.json").write_text(json.dumps({"indices":[]}))
     episode_checkpoint.flush(force=True)
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     for pic in images:

@@ -186,12 +186,14 @@ def review_long_image(path, entry, index, root):
     previous=rows.get(str(index),{})
     if previous.get("sha256")==sha and previous.get("context")==context and previous.get("passed") is True:
         return True
-    verdict=model("Review ONE illustration for relevance, visible subject/action, obvious artifacts, unwanted text/watermarks, and safety. Reject material problems including missing essential props or historical contradictions. Accept visually equivalent staging, minor decorative differences and ordinary stylization when the narrated meaning is clear. For every rejection give a specific visible defect and concrete correction, not generic aesthetic preference. Return JSON {pass:boolean,issues:array}; issues contains only blocking defects, and is empty on pass.",prompt,[path])
+    from visual_prompting import review_material_image
+    meaning="Subject: "+str(entry.get("subject",""))+"\nRequired action: "+str(entry.get("single_action",""))+"\nNarration: "+str(entry.get("narration",""))
+    verdict=review_material_image(model,meaning,path)
     passed=verdict.get("pass") is True and isinstance(verdict.get("issues"),list) and not verdict["issues"]
     issues=verdict.get("issues",[])
     if not isinstance(issues,list):issues=["Invalid reviewer response; require a valid review"]
     history=list(previous.get("attempt_history",[]))[-9:]
-    history.append({"sha256":sha,"passed":passed,"issues":issues})
+    history.append({"sha256":sha,"passed":passed,"issues":issues,"first_review":verdict.get("first_review")})
     rows[str(index)]={"sha256":sha,"context":context,"passed":passed,"issues":issues,"attempt_history":history}
     if not passed:print("Blocking visual defects",index,json.dumps(issues,ensure_ascii=False)[:1200],flush=True)
     write(audit,rows)
