@@ -8,7 +8,7 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 import time
-from uuid import uuid4
+import hashlib
 
 from PIL import Image
 
@@ -64,7 +64,9 @@ def generate(images, plan, scenes, destination, *, portrait=False):
             prompt = ("" if portrait else standards.STYLE_BLOCK + " ") + plan[scene]["single_action"]
             jobs.append((scene, base64.b64encode(buffer.getvalue()).decode("ascii"), prompt))
 
-        slug = "documentary-motion-" + uuid4().hex[:16]
+        worker = Path(__file__).with_name("kaggle_motion_worker.py").read_text(encoding="utf-8")
+        identity = hashlib.sha256(json.dumps([jobs, portrait, hashlib.sha256(worker.encode()).hexdigest()], sort_keys=True).encode()).hexdigest()[:20]
+        slug = "documentary-motion-" + identity
         kernel = f"{owner}/{slug}"
         download_dir = destination / slug
         worker = Path(__file__).with_name("kaggle_motion_worker.py").read_text(encoding="utf-8")
@@ -123,8 +125,14 @@ def generate(images, plan, scenes, destination, *, portrait=False):
                 print("Notebook log retrieval timed out or is unsupported", flush=True)
 
         try:
-            # Push only once, since an ambiguous network error may already have queued the job.
-            run("push", "-p", str(work), "--accelerator", "NvidiaTeslaT4", "--timeout", str(limit))
+            # Look up the stable request before pushing. Never duplicate an ambiguous submission.
+            try:
+                run("status", kernel)
+            except subprocess.CalledProcessError as exc:
+                details = (exc.stderr or "") + (exc.stdout or "")
+                if not re.search(r"\b404\b|not found|does not exist", details, re.I):
+                    raise
+                run("push", "-p", str(work), "--accelerator", "NvidiaTeslaT4", "--timeout", str(limit))
             print("Kaggle notebook: https://www.kaggle.com/code/" + kernel, flush=True)
             last_status = None
             while True:

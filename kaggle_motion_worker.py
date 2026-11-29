@@ -28,10 +28,10 @@ def generate(jobs, portrait=False):
         with tempfile.TemporaryDirectory(prefix="ltx-env-") as directory:
             envdir = Path(directory) / "venv"
             print("Worker: creating isolated venv with system CUDA packages", flush=True)
-            venv.EnvBuilder(system_site_packages=True, with_pip=True).create(envdir)
+            venv.EnvBuilder(system_site_packages=True, with_pip=False).create(envdir)
             python = str(envdir / "bin" / "python")
             print("Worker: installing pinned dependencies", flush=True)
-            command = [python, "-m", "pip", "install", "--disable-pip-version-check",
+            command = [sys.executable, "-m", "pip", "--python", python, "install", "--disable-pip-version-check",
                        "--retries", "2", "--timeout", "30", "--only-binary=:all:",
                        "diffusers==0.35.2", "transformers>=4.48,<5", "accelerate>=1.2,<2",
                        "sentencepiece>=0.2.1", "imageio-ffmpeg"]

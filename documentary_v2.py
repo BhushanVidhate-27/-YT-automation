@@ -258,6 +258,14 @@ def _cloud_image(prompt,i,topic="",narration="",fallback=False):
             for secret in (account,token):
                 if secret:details=details.replace(secret,"[redacted]")
             print("Cloudflare image HTTP",r.status_code,details,flush=True)
+        if r.status_code>=400:
+            from production_policy import provider_action
+            action=provider_action(r.status_code)
+            if action=="review_required":
+                raise ic.ReviewPending("Provider rejected image request; inspect scene and request contract (HTTP %s)" % r.status_code)
+            if action=="credentials_required":
+                episode_checkpoint.flush(force=True)
+                raise RuntimeError("Cloudflare credentials or access denied (HTTP %s)" % r.status_code)
         r.raise_for_status()
         break
     try:
@@ -737,6 +745,9 @@ def main():
             images.append(None)
             print("Deferred scene without further generation",i,str(exc),flush=True)
             continue
+        except kaggle_image.RetryLater:
+            episode_checkpoint.flush(force=True)
+            raise
         except ImageQuotaExhausted:
             if os.getenv("EXPLAINER_MODE","false").lower()=="true":
                 raise RuntimeError("Explainer image quota exhausted; preserve checkpoint, do not replace sentence art with unrelated media")

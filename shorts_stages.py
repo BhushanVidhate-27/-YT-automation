@@ -201,7 +201,8 @@ def checkpoint(stage,fn):
         fn()
         records[key]={"run_id":identity(),"status":"complete","seconds":round(time.monotonic()-start,2),"files":{str(p):file_hash(p) for p in outputs(key)}}
     except BaseException as exc:
-        records[key]={"run_id":identity(),"status":"failed","seconds":round(time.monotonic()-start,2),"error":type(exc).__name__}
+        from production_policy import failure_state
+        records[key]={"run_id":identity(),"status":failure_state(exc),"seconds":round(time.monotonic()-start,2),"error":type(exc).__name__}
         raise
     finally:
         tmp=path.with_suffix(".tmp")
