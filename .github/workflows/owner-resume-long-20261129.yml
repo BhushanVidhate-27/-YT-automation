@@ -1,0 +1,33 @@
+name: Resume unfinished documentaries (private)
+on:
+  push:
+    branches: ['migration/hs-hl-es-el']
+    paths: ['.github/workflows/owner-resume-long-20261129.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+  actions: read
+jobs:
+  hl:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Resume both unfinished documentaries from November 28 checkpoints' }}
+    uses: ./.github/workflows/hl.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: true
+      publish_public: false
+      resume_run_id: '46165198531'
+    secrets: inherit
+  el:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Resume both unfinished documentaries from November 28 checkpoints' }}
+    uses: ./.github/workflows/el.yml
+    with:
+      verify_channel: false
+      legacy_test: false
+      full_pipeline: true
+      test_private: true
+      publish_public: false
+      resume_run_id: '46165198531'
+    secrets: inherit
