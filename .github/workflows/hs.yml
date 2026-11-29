@@ -86,8 +86,8 @@ jobs:
       YOUTUBE_CLIENT_ID: ${{ (inputs.legacy_test && secrets.YOUTUBE_CLIENT_ID) || (!inputs.legacy_test && secrets.YT_CLIENT_ID_HINDI) || '' }}
       YOUTUBE_CLIENT_SECRET: ${{ (inputs.legacy_test && secrets.YOUTUBE_CLIENT_SECRET) || (!inputs.legacy_test && secrets.YT_CLIENT_SECRET_HINDI) || '' }}
       YOUTUBE_REFRESH_TOKEN: ${{ (inputs.legacy_test && secrets.YOUTUBE_REFRESH_TOKEN) || (!inputs.legacy_test && secrets.YT_REFRESH_TOKEN_HINDI) || '' }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
       KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
       GOOGLE_CLIENT_ID: ${{ (inputs.legacy_test && secrets.GOOGLE_CLIENT_ID) || (!inputs.legacy_test && secrets.GOOGLE_CLIENT_ID_HINDI) || '' }}
       GOOGLE_CLIENT_SECRET: ${{ (inputs.legacy_test && secrets.GOOGLE_CLIENT_SECRET) || (!inputs.legacy_test && secrets.GOOGLE_CLIENT_SECRET_HINDI) || '' }}
