@@ -2,6 +2,10 @@ name: YouTube evening settlement
 on:
   schedule:
     - cron: '30 13 * * *' # 7 PM IST
+  workflow_run:
+    workflows: ['Kaggle image backup smoke (status recovery)']
+    types: [completed]
+    branches: ['migration/hs-hl-es-el']
   workflow_dispatch:
     inputs:
       dry_run:
@@ -19,6 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   recover:
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.id == 46173195238 && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -26,7 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
-          DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && 'false' || 'true') }}
+          DRY_RUN: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_run') && 'false' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && 'false' || 'true') }}
         run: |
           python -u - <<'PY'
           import datetime as dt
@@ -36,7 +41,7 @@ jobs:
           dry=os.environ["DRY_RUN"]=="true"
           now=dt.datetime.now(dt.timezone.utc)
           codes=("hs","es","hl","el")
-          seeds={46173195232:"hl",46173195238:"kaggle"}
+          seeds={46220709337:"long-recovery",46173195238:"kaggle"}
           today=now.astimezone(dt.timezone(dt.timedelta(hours=5,minutes=30))).date()
           event=os.environ["EVENT_NAME"]
           allowed={c+".yml":c for c in codes}|{"test-"+c+".yml":c for c in codes}|{"full-pipeline.yml":"combined","kaggle-image-check.yml":"kaggle"}
@@ -56,7 +61,7 @@ jobs:
                   if dt.datetime.fromisoformat(run["created_at"].replace("Z","+00:00")).astimezone(dt.timezone(dt.timedelta(hours=5,minutes=30))).date()==today:return "daily"
                   return None
               if run["id"] in seeds:return seeds[run["id"]]
-              if event=="schedule":return None
+              if event in ("schedule","workflow_run"):return None
               if run["event"]=="workflow_dispatch" or (run["event"]=="schedule" and name=="full-pipeline.yml"):
                   return allowed.get(name)
               return None
@@ -81,7 +86,7 @@ jobs:
               return prefix if prefix in codes else scope(run)
           
           def eligible(run,job):
-              if job.get("conclusion")!="failure" or job.get("status")!="completed" or not job.get("completed_at") or age(job["completed_at"])<3600:return False
+              if job.get("conclusion")!="failure" or job.get("status")!="completed" or not job.get("completed_at") or age(job["completed_at"])<(0 if event=="workflow_run" else 3600):return False
               steps=job.get("steps",[])
               failed=[s["name"] for s in steps if s.get("conclusion")=="failure"]
               if len(failed)!=1:return False
@@ -109,14 +114,16 @@ jobs:
           latest={}
           # During the migration, the two explicitly requested private test seeds may settle.
           # Once today's scheduled production exists, only that run is eligible.
+          def groups(run):
+              return codes if scope(run) in ("combined","daily") else ("hl","el") if scope(run)=="long-recovery" else (scope(run),)
           daily=[r for r in runs if scope(r)=="daily"]
           if event=="schedule" and daily:runs=daily[:1]
           for run in runs:
-              for c in codes if scope(run) in ("combined","daily") else (scope(run),):
+              for c in groups(run):
                   latest.setdefault(c,run["id"])
           for run in runs:
               rid=run["id"]
-              group=codes if scope(run) in ("combined","daily") else (scope(run),)
+              group=groups(run)
               if any(latest.get(c)!=rid for c in group):continue
               if run["status"]!="completed" or run["conclusion"]!="failure":continue
               if run["run_attempt"]>=(2 if scope(run)=="daily" else 6):
@@ -130,7 +137,7 @@ jobs:
                   order={c:i for i,c in enumerate(codes)}
                   if any(code_for(run,j) not in order for j in failed) or any(k.get("conclusion")=="success" and code_for(run,k) in order and order[code_for(run,k)]>order[code_for(run,j)] for j in failed for k in jobs):
                       print(f"Run {rid}: isolated recovery required (downstream success)");continue
-              if scope(run)=="daily":
+              if scope(run) in ("daily","long-recovery","kaggle"):
                   # Independent jobs have no downstream dependencies; do not retry blocked quality or auth jobs.
                   eligible_jobs=[j for j in failed if eligible(run,j)]
                   if not eligible_jobs:
@@ -142,7 +149,9 @@ jobs:
                       print(f"{'DRY RUN: would retry' if dry else 'Retrying'} {rid}, {len(eligible_jobs)} unfinished video(s)")
                       if not dry:api(f"actions/runs/{rid}/rerun-failed-jobs",method="POST")
                   else:
-                      print(f"Run {rid}: mixed failures; manual isolated retry required to avoid rerunning a permanent failure")
+                      job=eligible_jobs[0]
+                      print(f"{'DRY RUN: would retry' if dry else 'Retrying'} eligible isolated job {job['id']} in {rid}; permanent failures excluded")
+                      if not dry:api(f"actions/jobs/{job['id']}/rerun",method="POST")
                   continue
               if not all(eligible(run,j) for j in failed):
                   print(f"Run {rid}: waiting or non-retriable");continue
