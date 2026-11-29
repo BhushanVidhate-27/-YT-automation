@@ -54,6 +54,7 @@ def master_profile(topic, ask, out_dir):
 
 
 def plan_visuals(topic, scenes, character, ask, out_dir):
+    from visual_prompting import DIRECTOR_RULES
     """Ask Mercury for actual cinematography prompts in small batches."""
     dest = Path(out_dir) / "visual_plan.json"
     stamp=Path(out_dir)/"visual_plan.inputs.sha256"
@@ -125,6 +126,7 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
             prompt += " For this explainer use sparse original ink line illustrations, pale uncluttered backgrounds, a simple expressive recurring human figure, limited color accents and one clear visual idea per narrated sentence. Prefer causal diagrams and object closeups over scenic cinematic portraits. Keep adjacent illustrations visually connected."
         if explainer:
             prompt = ("Storyboard an original educational ink explainer. " + standards.director_rules() + " " + standards.active_style_block() + " Recurring character and object bible: " + character["visual_description"] + ". Topic: " + topic + ". For every index depict exactly the current narration, using preceding and following sentences only for continuity. Choose a concrete subject and visible action; retain recurring designs and spatial relationships. No text inside art. Return JSON with scenes: each has index, subject, single_action, prompt, visual_kind, shot_size, lighting. All input indices must be present. Input: " + json.dumps(numbered,ensure_ascii=False))
+        prompt += " " + DIRECTOR_RULES
         by_index={}
         for attempt in range(4):
             missing=set(range(start,start+len(batch)))-set(by_index)

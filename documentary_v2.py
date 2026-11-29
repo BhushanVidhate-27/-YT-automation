@@ -16,6 +16,7 @@ import episode_checkpoint
 import kaggle_image
 import editorial_profiles as profiles
 import youtube_packaging as youtube_package
+import visual_prompting
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -216,7 +217,7 @@ def _cloud_image(prompt,i,topic="",narration="",fallback=False):
     for attempt in range(3):
         try:
             r=requests.post(url,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},
-                            json={"prompt":prompt[:1900],"steps":6},timeout=110)
+                            json={"prompt":visual_prompting.provider_prompt(prompt,style_block),"steps":6},timeout=110)
         except (requests.Timeout,requests.ConnectionError):
             if attempt==2:raise
             time.sleep(3*(2**attempt));continue
@@ -676,23 +677,38 @@ def main():
             if fallback_mode:
                 path=None
             else:
-                path=image(entry["image_prompt"],i,topic,entry["narration"])
+                original_prompt=entry["image_prompt"]
                 if os.getenv("MANUAL_FULL_PIPELINE") == "true":
                     from manual_pipeline import review_long_image
+                    audit=OUT/"manual_image_review.json"
+                    prior=json.loads(audit.read_text()).get(str(i),{}) if audit.exists() else {}
+                    # Reuse approved images and repair known failures before spending another image call.
+                    path=WORK/("image_%03d.jpg"%i)
+                    known_failed=(_has_image(original_prompt,i) and prior.get("passed") is False
+                                  and prior.get("sha256")==hashlib.sha256(path.read_bytes()).hexdigest())
+                    if not known_failed:
+                        path=image(original_prompt,i,topic,entry["narration"])
                     for attempt in range(3):
-                        if review_long_image(path, entry, i, OUT):
+                        if not known_failed and review_long_image(path, entry, i, OUT):
                             break
-                        if attempt == 2:
-                            raise ValueError("Individual illustration failed review after 3 attempts: " + str(i))
+                        known_failed=False
+                        failure=json.loads(audit.read_text()).get(str(i),{})
+                        episode_checkpoint.flush(force=True)
+                        if attempt==2:
+                            raise ValueError("Individual illustration failed review after 3 attempts: "+str(i))
+                        repaired=visual_prompting.repair_prompt(entry,failure.get("issues",[]),llm)
+                        # Keep actual generation prompt hash separate from the logical scene key.
                         path.unlink(missing_ok=True)
                         path.with_suffix(".source.json").unlink(missing_ok=True)
-                        path=image(entry["image_prompt"]+" Correct rejected visual: depict the required subject and action clearly; no labels, logos, or unrelated objects.",i,topic,entry["narration"])
+                        path=image(repaired,i,topic,entry["narration"])
                         meta=path.with_suffix(".source.json")
-                        original_prompt=entry["image_prompt"]
-                        if standards.active_style_block() not in original_prompt:original_prompt=standards.active_style_block()+" "+original_prompt
                         source=json.loads(meta.read_text())
-                        source["fingerprint"]=hashlib.sha256((original_prompt+"\\0"+os.getenv("IMAGE_PROVIDER","cloudflare").lower()).encode()).hexdigest()
+                        source["generation_fingerprint"]=source.get("fingerprint")
+                        source["fingerprint"]=_image_fingerprint(original_prompt)
+                        source["prompt_revision"]="feedback-v1"
                         meta.write_text(json.dumps(source))
+                else:
+                    path=image(original_prompt,i,topic,entry["narration"])
         except ImageQuotaExhausted:
             if os.getenv("EXPLAINER_MODE","false").lower()=="true":
                 raise RuntimeError("Explainer image quota exhausted; preserve checkpoint, do not replace sentence art with unrelated media")
