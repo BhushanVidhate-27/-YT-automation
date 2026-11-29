@@ -41,7 +41,8 @@ jobs:
           dry=os.environ["DRY_RUN"]=="true"
           now=dt.datetime.now(dt.timezone.utc)
           codes=("hs","es","hl","el")
-          seeds={46220709337:"long-recovery",46173195238:"kaggle"}
+          seeds={46223077335:"hl",46173195238:"kaggle"}
+          blocked_runs={46220709337,46165198531,46163786315,46161437971}
           today=now.astimezone(dt.timezone(dt.timedelta(hours=5,minutes=30))).date()
           event=os.environ["EVENT_NAME"]
           allowed={c+".yml":c for c in codes}|{"test-"+c+".yml":c for c in codes}|{"full-pipeline.yml":"combined","kaggle-image-check.yml":"kaggle"}
@@ -56,6 +57,7 @@ jobs:
               return (now-dt.datetime.fromisoformat(value.replace("Z","+00:00"))).total_seconds()
           
           def scope(run):
+              if run["id"] in blocked_runs:return None
               name=run["path"].split("@",1)[0].rsplit("/",1)[-1]
               if name=="daily-four-production.yml" and run["event"]=="schedule" and run["head_branch"]=="main":
                   if dt.datetime.fromisoformat(run["created_at"].replace("Z","+00:00")).astimezone(dt.timezone(dt.timedelta(hours=5,minutes=30))).date()==today:return "daily"
@@ -94,6 +96,9 @@ jobs:
               if re.search(r"upload|publish|deliver|checkpoint|artifact|credential|channel|validate code|whitelist",name,re.I):return False
               good={s["name"] for s in steps if s.get("conclusion")=="success"}
               code=code_for(run,job)
+              # Current shared Cloudflare account is reserved for Hindi. English
+              # production recovery is paused until dedicated credentials are provisioned.
+              if code in ("es","el"):return False
               if code=="kaggle":
                   if name!="Submit or collect private GPU benchmark (no queue wait)":return False
               elif code in ("hl","el"):
