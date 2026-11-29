@@ -122,6 +122,25 @@ jobs:
       TRIAL_UPLOAD: 'false'
     steps:
       - uses: actions/checkout@v4
+      - name: Select newest Hindi Cloudflare credential pair
+        if: ${{ !inputs.verify_channel && !inputs.legacy_test }}
+        env:
+          HINDI_NEW_CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
+          HINDI_NEW_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
+        run: |
+          python - <<'PY'
+          import os
+          account = os.getenv('HINDI_NEW_CF_ACCOUNT', '')
+          token = os.getenv('HINDI_NEW_CF_TOKEN', '')
+          if not account or not token:
+              raise SystemExit('Newest Hindi Cloudflare credential pair is incomplete: check both _2 secrets')
+          if any(ch in account + token for ch in '\r\n'):
+              raise SystemExit('Invalid newline in Hindi Cloudflare credential pair')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
+              f.write('CLOUDFLARE_ACCOUNT_ID=' + account + '\n')
+              f.write('CLOUDFLARE_API_TOKEN=' + token + '\n')
+          print('Selected newest Hindi Cloudflare credentials (values not logged)')
+          PY
       - name: Validate manual production mode
         run: |
           python - <<'PY'

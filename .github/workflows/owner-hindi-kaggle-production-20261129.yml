@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   hl:
-    if: ${{ github.event.head_commit.message == 'Resume Hindi production with automatic Kaggle fallback' }}
+    if: ${{ github.event.head_commit.message == 'Resume Hindi production with newest Cloudflare credentials' }}
     uses: ./.github/workflows/hl.yml
     with:
       verify_channel: false
@@ -17,5 +17,5 @@ jobs:
       full_pipeline: true
       test_private: true
       publish_public: false
-      resume_run_id: '46165198531'
+      resume_run_id: '46252127576'
     secrets: inherit
