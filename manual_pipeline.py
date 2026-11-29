@@ -174,7 +174,8 @@ def discover(code):
     write(root/"discovery.json",{"source":source,"research":research,"editorial_status":"AUTOMATED_REVIEW_REQUIRED"})
     print("Reference video and research notes saved:",research["source_mode"],flush=True)
 
-def review_long_image(path, entry, index, root):
+def review_long_image(path, entry, index, root, total=None):
+    import adjusted_image_review as adjustment
     from production_standards import validate_source_image
     validate_source_image(path)
     root=Path(root)
@@ -185,12 +186,24 @@ def review_long_image(path, entry, index, root):
     context=hashlib.sha256(prompt.encode()).hexdigest()
     previous=rows.get(str(index),{})
     if previous.get("sha256")==sha and previous.get("context")==context and previous.get("passed") is True:
-        return True
+        if previous.get("adjusted") is not True:
+            return True
+        if (adjustment.enabled() and total is not None and adjustment.used(rows)<=adjustment.budget(total)
+                and isinstance(previous.get("adjustment"),dict)
+                and previous["adjustment"].get("checks")
+                and all(adjustment.valid(item) for item in previous["adjustment"]["checks"])):
+            return True
     from image_contracts import review_contract,ReviewPending
     meaning="Subject: "+str(entry.get("subject",""))+"\nRequired action: "+str(entry.get("single_action",""))+"\nNarration: "+str(entry.get("narration",""))
     try:
         verdict=review_contract(model,meaning,path)
     except ReviewPending as exc:
+        evidence=adjustment.review(model,meaning,path,getattr(exc,"reviews",None),rows,index,total or 0)
+        if evidence is not None:
+            rows[str(index)]={"sha256":sha,"context":context,"passed":True,"adjusted":True,"issues":[],"adjustment":evidence,"attempt_history":previous.get("attempt_history",[])}
+            write(audit,rows)
+            print("Individual image",index,"ADJUSTED",adjustment.used(rows),"/",adjustment.budget(total),flush=True)
+            return True
         rows[str(index)]={"sha256":sha,"context":context,"passed":False,"review_pending":True,"issues":[str(exc)],"attempt_history":previous.get("attempt_history",[])}
         write(audit,rows)
         raise
@@ -229,7 +242,12 @@ def images(code):
         require(len(audit)==len(plan),"Missing individual image reviews")
         for i,entry in enumerate(plan):
             path=root/"scenes"/("image_%03d.jpg"%i)
-            require(review_long_image(path,entry,i,root),"Image review failed")
+            require(review_long_image(path,entry,i,root,len(plan)),"Image review failed")
+        import adjusted_image_review as adjustment
+        audit=read(root/"manual_image_review.json")
+        count=adjustment.used(audit)
+        require(count==0 or (adjustment.enabled() and count<=adjustment.budget(len(plan))),"Adjusted illustration budget exceeded")
+        print("Adjusted illustrations:",count,"/",adjustment.budget(len(plan)),flush=True)
     print("Every individual illustration verified",flush=True)
 
 def improve_packaging(root,lang,short,title,narrative,evidence,description,thumb):

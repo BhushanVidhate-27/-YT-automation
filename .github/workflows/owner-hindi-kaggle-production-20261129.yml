@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   hl:
-    if: ${{ github.event.head_commit.message == 'Resume original Hindi episode 46165198531 with new Cloudflare account' }}
+    if: ${{ github.event.head_commit.message == 'Allow bounded context-verified visual adjustments and resume Hindi Video 1' }}
     uses: ./.github/workflows/hl.yml
     with:
       verify_channel: false

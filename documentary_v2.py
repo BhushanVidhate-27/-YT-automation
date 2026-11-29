@@ -706,7 +706,7 @@ def main():
                     audit=OUT/"manual_image_review.json"
                     prior=json.loads(audit.read_text()).get(str(i),{}) if audit.exists() else {}
                     path=image(original_prompt,i,topic,entry["narration"])
-                    accepted=review_long_image(path,entry,i,OUT)
+                    accepted=review_long_image(path,entry,i,OUT,len(plan))
                     for attempt in range(2):
                         if accepted:break
                         failure=json.loads(audit.read_text()).get(str(i),{})
@@ -725,7 +725,7 @@ def main():
                         source["fingerprint"]=_image_fingerprint(original_prompt)
                         source["prompt_revision"]="feedback-v2"
                         meta.write_text(json.dumps(source))
-                        accepted=review_long_image(path,entry,i,OUT)
+                        accepted=review_long_image(path,entry,i,OUT,len(plan))
                     if not accepted:
                         pending.append(i)
                         (OUT/"pending_visuals.json").write_text(json.dumps({"indices":pending}))

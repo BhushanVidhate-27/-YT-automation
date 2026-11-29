@@ -112,4 +112,6 @@ def review_contract(ask,meaning,path):
             return {"pass":False,"issues":[x["observation"]+" Correction: "+x["correction"] for x in other_defects if x["category"] in confirmed],"first_review":first,"contract":second}
     if decision=="uncertain" and other=="pass":
         return {"pass":True,"issues":[],"first_review":first,"contract":second}
-    raise ReviewPending("Reviewers disagree or evidence is uncertain; preserve image without regeneration")
+    error=ReviewPending("Reviewers disagree or evidence is uncertain; preserve image without regeneration")
+    error.reviews=(first,second)
+    raise error

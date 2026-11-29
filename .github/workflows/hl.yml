@@ -108,6 +108,7 @@ jobs:
       ENGLISH_VOICE: 'af_heart'
       LICENSED_MUSIC_FILE: ${{ vars.LICENSED_MUSIC_FILE || '' }}
       MUSIC_LICENSE_CONFIRMED: ${{ vars.MUSIC_LICENSE_CONFIRMED || 'false' }}
+      ALLOW_ADJUSTED_IMAGES: 'true' # up to 10%, context and hard-defect checks mandatory
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
       MAX_PROCEDURAL_FRACTION: '0.0'
       PUBLISH: 'false'
@@ -215,6 +216,9 @@ jobs:
           restore-keys: |
             episode-script-v3-hl-${{ github.run_id }}-
             ${{ inputs.resume_run_id != '' && format('episode-script-v3-hl-{0}-', inputs.resume_run_id) || format('episode-script-v3-hl-{0}-', github.run_id) }}
+      - name: Verify adjusted image policy offline
+        if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
+        run: python -m unittest discover -s tests -p test_adjusted_image_review.py -v
       - name: Restore persistent episode checkpoint before discovery
         if: ${{ inputs.full_pipeline && !inputs.verify_channel }}
         run: python -u episode_checkpoint.py
