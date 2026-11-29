@@ -26,6 +26,6 @@ jobs:
       verify_channel: false
       full_pipeline: true
       legacy_test: false
-      test_private: true
-      publish_public: false
+      test_private: false
+      publish_public: true
     secrets: inherit
