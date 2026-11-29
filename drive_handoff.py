@@ -84,6 +84,9 @@ def upload_file(service, folder_id, source, name=None):
         raise RuntimeError("Existing Drive artifact has different size or duplicates: "+name)
     mime = ("video/mp4" if path.suffix == ".mp4"
             else "image/jpeg" if path.suffix == ".jpg"
+            else "image/png" if path.suffix == ".png"
+            else "image/webp" if path.suffix == ".webp"
+            else "application/octet-stream" if path.suffix == ".bin"
             else "text/plain" if path.suffix == ".srt" else "application/json")
     response = service.files().create(
         body={"name":name,"parents":[folder_id]},

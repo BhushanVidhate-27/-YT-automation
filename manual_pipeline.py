@@ -197,6 +197,9 @@ def review_long_image(path, entry, index, root):
     rows[str(index)]={"sha256":sha,"context":context,"passed":passed,"issues":issues,"attempt_history":history}
     if not passed:print("Blocking visual defects",index,json.dumps(issues,ensure_ascii=False)[:1200],flush=True)
     write(audit,rows)
+    if not passed:
+        import rejected_materials
+        rejected_materials.save_long(path,entry,index,issues)
     print("Individual image", index, "PASS" if passed else "FAIL",flush=True)
     return passed
 

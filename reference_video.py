@@ -545,6 +545,8 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                 continue
             except ValueError as exc:
                 print("Recovered scene needs repair",n,str(exc),flush=True)
+                import rejected_materials
+                rejected_materials.save_short(raw,shot,n,exc)
         prompt=(
             "SCENE TO DRAW (highest priority): "+shot["image_prompt"]+
             "\nNarration meaning: "+shot["narration"]+
@@ -595,6 +597,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                               "provider_error":str(exc)[:900]})
                 write_json(out/"scene_qc_attempts.json",audit)
                 raise
+            final_bytes=None
             try:
                 check_image(raw)
                 # Review the exact final cropped/encoded scene, not an image whose
@@ -611,6 +614,8 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
             except ValueError as exc:
                 last_error=exc
                 rejected=raw
+                import rejected_materials
+                rejected_materials.save_short(final_bytes if final_bytes is not None else raw,shot,n,exc,request)
                 audit.append({"scene_id":n,"attempt":attempt+1,"passed":False,"reason":str(exc)[:900]})
                 print("Scene QC retry",n,attempt+1,str(exc),flush=True)
                 write_json(out/"scene_qc_attempts.json",audit)

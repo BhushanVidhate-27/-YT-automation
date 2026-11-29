@@ -258,7 +258,7 @@ def _cloud_image(prompt,i,topic="",narration="",fallback=False):
         im.convert("RGB").save(dest,quality=91)
     provenance.write_text(json.dumps({
         "kind":"generated_illustration","provider":"cloudflare",
-        "fingerprint":fingerprint}),encoding="utf-8")
+        "fingerprint":fingerprint,"generation_prompt":visual_prompting.provider_prompt(prompt,style_block)}),encoding="utf-8")
     return dest
 
 
