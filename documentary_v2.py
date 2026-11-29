@@ -17,6 +17,7 @@ import kaggle_image
 import editorial_profiles as profiles
 import youtube_packaging as youtube_package
 import visual_prompting
+import image_contracts as ic
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -214,13 +215,26 @@ def _cloud_image(prompt,i,topic="",narration="",fallback=False):
             print("ComfyUI unavailable; falling back to Cloudflare:",type(error).__name__,flush=True)
     account=os.environ["CLOUDFLARE_ACCOUNT_ID"];token=os.environ["CLOUDFLARE_API_TOKEN"]
     url="https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    payload=ic.schnell_payload(visual_prompting.provider_prompt(prompt,style_block),int(os.getenv("FLUX_SCHNELL_STEPS","6")))
     for attempt in range(3):
         try:
-            r=requests.post(url,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},
-                            json={"prompt":visual_prompting.provider_prompt(prompt,style_block),"steps":6},timeout=110)
+            ticket=ic.reserve_request(OUT,i,payload) if os.getenv("MANUAL_FULL_PIPELINE")=="true" else None
+        except ic.RequestBudgetReached as exc:
+            episode_checkpoint.flush(force=True)
+            raise ImageQuotaExhausted(str(exc)) from exc
+        try:
+            r=requests.post(url,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},json=payload,timeout=110)
         except (requests.Timeout,requests.ConnectionError):
+            if ticket:
+                ic.record_result(ticket,"unknown_transport_outcome")
+                episode_checkpoint.flush(force=True)
+                kaggle_image.deferred("Image transport outcome unknown; avoid immediate duplicate request")
             if attempt==2:raise
             time.sleep(3*(2**attempt));continue
+        if ic.safety_refused(r):
+            if ticket:ic.record_result(ticket,"provider_safety_refusal")
+            raise ic.PromptBlocked("Cloudflare rejected this prompt for safety; manual scene review required")
+        if ticket and r.status_code>=400:ic.record_result(ticket,"HTTP_"+str(r.status_code))
         if enh.is_quota_response(r):
             try:
                 rows=r.json().get("errors",[])
@@ -246,19 +260,18 @@ def _cloud_image(prompt,i,topic="",narration="",fallback=False):
             print("Cloudflare image HTTP",r.status_code,details,flush=True)
         r.raise_for_status()
         break
-    if r.headers.get("content-type","").startswith("image/"): binary=r.content
-    else:
-        obj=r.json()
-        if obj.get("success") is False:raise RuntimeError("Cloudflare API error")
-        encoded=obj.get("result",{}).get("image") or obj.get("image")
-        if not encoded:raise RuntimeError("Cloudflare did not return an image")
-        binary=base64.b64decode(encoded)
+    try:
+        binary,size=ic.decode_image(r)
+    except (ValueError,OSError) as exc:
+        if ticket:ic.record_result(ticket,"invalid_output")
+        episode_checkpoint.flush(force=True)
+        raise ic.ReviewPending("Invalid generated image output; inspect provider response") from exc
+    if ticket:ic.record_result(ticket,"success",size)
     with Image.open(io.BytesIO(binary)) as im:
-        if min(im.size)<256:raise ValueError("Image too small")
         im.convert("RGB").save(dest,quality=91)
     provenance.write_text(json.dumps({
         "kind":"generated_illustration","provider":"cloudflare",
-        "fingerprint":fingerprint,"generation_prompt":visual_prompting.provider_prompt(prompt,style_block)}),encoding="utf-8")
+        "fingerprint":fingerprint,"generation_prompt":payload["prompt"],"steps":payload["steps"],"source_size":list(size)}),encoding="utf-8")
     return dest
 
 
@@ -665,8 +678,12 @@ def main():
     generated_scenes=set()
     images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
     pending=[]
+    blocked_file=OUT/"blocked_image_prompts.json"
+    blocked=json.loads(blocked_file.read_text()) if blocked_file.exists() else {}
     for i,entry in enumerate(plan):
         try:
+            if str(i) in blocked:
+                raise ic.PromptBlocked("Previously refused scene requires manual review")
             if fallback_mode:
                 path=None
             else:
@@ -705,6 +722,16 @@ def main():
                         continue
                 else:
                     path=image(original_prompt,i,topic,entry["narration"])
+        except (ic.PromptBlocked,ic.ReviewPending) as exc:
+            if isinstance(exc,ic.PromptBlocked):
+                blocked[str(i)]={"reason":str(exc),"scene":i,"prompt_sha256":_image_fingerprint(entry["image_prompt"])}
+                blocked_file.write_text(json.dumps(blocked))
+            pending.append(i)
+            (OUT/"pending_visuals.json").write_text(json.dumps({"indices":pending}))
+            episode_checkpoint.flush(force=True)
+            images.append(None)
+            print("Deferred scene without further generation",i,str(exc),flush=True)
+            continue
         except ImageQuotaExhausted:
             if os.getenv("EXPLAINER_MODE","false").lower()=="true":
                 raise RuntimeError("Explainer image quota exhausted; preserve checkpoint, do not replace sentence art with unrelated media")

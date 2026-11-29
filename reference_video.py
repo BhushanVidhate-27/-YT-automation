@@ -315,6 +315,9 @@ def cloudflare_reference_image(prompt, reference_bytes, orientation):
                     headers={"Authorization":"Bearer "+token},files=parts,
                     data={"prompt":prompt[:6000],"width":str(width),"height":str(height)},
                     timeout=(15,150))
+    from image_contracts import safety_refused,decode_image
+    if safety_refused(r):
+        raise ImageGenerationNotConfigured("Cloudflare reference-image prompt safety refusal; manual review required")
     if r.status_code>=400:
         # Preserve provider diagnostics without logging credentials or request bodies.
         codes=[]
@@ -332,13 +335,8 @@ def cloudflare_reference_image(prompt, reference_bytes, orientation):
         detail=re.sub(r"https?://\S+","[url]",detail)
         raise ImageGenerationNotConfigured("Cloudflare reference-image API HTTP "+str(r.status_code)+
             ("; "+detail if detail else "; provider returned no structured error"))
-    if r.headers.get("content-type","").startswith("image/"):
-        raw=r.content
-    else:
-        data=r.json()
-        value=data.get("result",{}).get("image")
-        if not value:raise ValueError("Cloudflare did not return reference-conditioned image")
-        raw=base64.b64decode(value)
+    raw,size=decode_image(r,min_edge=450)
+    print("Reference image dimensions",size,flush=True)
     with Image.open(io.BytesIO(raw)) as im:
         buf=io.BytesIO();im.convert("RGB").save(buf,format="PNG");return buf.getvalue()
 

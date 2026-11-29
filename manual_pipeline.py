@@ -24,11 +24,11 @@ def require(value, message):
     if not value:
         raise RuntimeError(message)
 
-def model(system, prompt, images=()):
+def model(system, prompt, images=(), *, schema=None):
     from gemini_fallback import generate_json
     from reference_video import compact_image
     refs = [compact_image(Path(p).read_bytes(), max_edge=768) for p in images]
-    return generate_json(system, prompt, max_output_tokens=3000, reference_images=refs)
+    return generate_json(system, prompt, max_output_tokens=3000, reference_images=refs, **({"response_schema":schema} if schema is not None else {}))
 
 def settings(code):
     require(code in CODES, "Invalid workflow code")
@@ -186,14 +186,19 @@ def review_long_image(path, entry, index, root):
     previous=rows.get(str(index),{})
     if previous.get("sha256")==sha and previous.get("context")==context and previous.get("passed") is True:
         return True
-    from visual_prompting import review_material_image
+    from image_contracts import review_contract,ReviewPending
     meaning="Subject: "+str(entry.get("subject",""))+"\nRequired action: "+str(entry.get("single_action",""))+"\nNarration: "+str(entry.get("narration",""))
-    verdict=review_material_image(model,meaning,path)
+    try:
+        verdict=review_contract(model,meaning,path)
+    except ReviewPending as exc:
+        rows[str(index)]={"sha256":sha,"context":context,"passed":False,"review_pending":True,"issues":[str(exc)],"attempt_history":previous.get("attempt_history",[])}
+        write(audit,rows)
+        raise
     passed=verdict.get("pass") is True and isinstance(verdict.get("issues"),list) and not verdict["issues"]
     issues=verdict.get("issues",[])
     if not isinstance(issues,list):issues=["Invalid reviewer response; require a valid review"]
     history=list(previous.get("attempt_history",[]))[-9:]
-    history.append({"sha256":sha,"passed":passed,"issues":issues,"first_review":verdict.get("first_review")})
+    history.append({"sha256":sha,"passed":passed,"issues":issues,"first_review":verdict.get("first_review"),"contract":verdict.get("contract")})
     rows[str(index)]={"sha256":sha,"context":context,"passed":passed,"issues":issues,"attempt_history":history}
     if not passed:print("Blocking visual defects",index,json.dumps(issues,ensure_ascii=False)[:1200],flush=True)
     write(audit,rows)
