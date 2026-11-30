@@ -1,0 +1,32 @@
+name: Shorts production recovery checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/es.yml'
+      - '.github/workflows/hs.yml'
+      - '.github/workflows/shorts-recovery-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5511d5e31d5ef7117fd48a59fdcaca15315d3d13
+      - name: Verify Shorts recovery without external APIs
+        run: |
+          python -m py_compile reference_video.py kaggle_image.py kaggle_image_worker.py manual_pipeline.py
+          python -m unittest discover -s tests -p 'test_reference_video.py' -v
+          python -m unittest discover -s tests -p 'test_shorts_gpu_recovery.py' -v
+          python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+          python -m unittest discover -s tests -p 'test_shorts_*.py'
