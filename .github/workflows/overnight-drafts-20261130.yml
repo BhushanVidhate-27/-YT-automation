@@ -1,0 +1,100 @@
+name: Overnight bilingual draft wave
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/overnight-drafts-20261130.yml','ops/overnight-draft-wave.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: overnight-draft-20261130
+  cancel-in-progress: false
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        code: [es, hs]
+    env:
+      MANUAL_FULL_PIPELINE: 'true'
+      MANUAL_PUBLIC_RELEASE: 'false'
+      MANUAL_PRIVATE_TEST: 'false'
+      SHORTS_PUBLIC_UPLOAD: 'false'
+      KAGGLE_IMAGE_BACKUP: 'false'
+      ENABLE_PAID_IMAGE_API: 'false'
+      LEGACY_TEST: 'false'
+      IMAGE_FIRST_MODE: 'true'
+      CARTOON_MODE: 'true'
+      PDF_TOPIC_MODE: 'true'
+      SHORTS_CATALOG_REQUIRED: 'true'
+      ALLOW_DEFAULT_SHORTS_THUMBNAIL: 'true'
+      REFERENCE_IMAGE_PROVIDER: cloudflare
+      REFERENCE_DRIVE_FOLDER_ID: '16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf'
+      REFERENCE_ASSETS_READY: 'true'
+      PYTHONUNBUFFERED: '1'
+      MIGRATION_LANGUAGE: ${{ matrix.code == 'es' && 'en' || 'hi' }}
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
+      GEMINI_API_KEY: ${{ matrix.code == 'es' && secrets.GEMINI_API_KEY_ENGLISH || secrets.GEMINI_API_KEY_HINDI }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+      SHORTS_VOICE_PROVIDER: google
+      SHORTS_VOICE_PROVIDER_EN: legacy
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_VOICE: Charon
+      GOOGLE_TTS_VOICE_HI: Kore
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+      CLOUDFLARE_ACCOUNT_ID: ${{ matrix.code == 'es' && secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH || secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+      CLOUDFLARE_API_TOKEN: ${{ matrix.code == 'es' && secrets.CLOUDFLARE_API_TOKEN_ENGLISH || secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
+      CF_ANALYTICS_TOKEN: ${{ matrix.code == 'es' && secrets.CLOUDFLARE_ANALYTICS_TOKEN_ENGLISH || secrets.CLOUDFLARE_ANALYTICS_TOKEN_BACKUP }}
+      GOOGLE_CLIENT_ID: ${{ matrix.code == 'es' && secrets.GOOGLE_CLIENT_ID_ENGLISH || secrets.GOOGLE_CLIENT_ID_HINDI }}
+      GOOGLE_CLIENT_SECRET: ${{ matrix.code == 'es' && secrets.GOOGLE_CLIENT_SECRET_ENGLISH || secrets.GOOGLE_CLIENT_SECRET_HINDI }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ matrix.code == 'es' && secrets.GOOGLE_DRIVE_REFRESH_TOKEN_ENGLISH || secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ matrix.code == 'es' && vars.GOOGLE_DRIVE_FOLDER_ID_ENGLISH || vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
+      YOUTUBE_CLIENT_ID: ${{ matrix.code == 'es' && secrets.YT_CLIENT_ID_ENGLISH || secrets.YT_CLIENT_ID_HINDI }}
+      YOUTUBE_CLIENT_SECRET: ${{ matrix.code == 'es' && secrets.YT_CLIENT_SECRET_ENGLISH || secrets.YT_CLIENT_SECRET_HINDI }}
+      YOUTUBE_REFRESH_TOKEN: ${{ matrix.code == 'es' && secrets.YT_REFRESH_TOKEN_ENGLISH || secrets.YT_REFRESH_TOKEN_HINDI }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: control
+      - uses: actions/checkout@v4
+        with:
+          ref: 5511d5e31d5ef7117fd48a59fdcaca15315d3d13
+          path: production
+      - name: Verify draft runner and quota without generating
+        working-directory: production
+        run: |
+          cp ../control/ops/overnight-{quota,drafts}-20261130.py .
+          python -m py_compile overnight-*.py
+          python -c "import runpy; runpy.run_path('overnight-drafts-20261130.py')['allowance']()"
+      - name: Restore same-wave assets
+        uses: actions/cache/restore@v4
+        with:
+          path: production/short_output
+          key: overnight-draft-${{ matrix.code }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: overnight-draft-${{ matrix.code }}-${{ github.run_id }}-
+      - name: Verify offline production tests
+        working-directory: production
+        run: |
+          python -m unittest discover -s tests -p 'test_reference_video.py'
+          python -m unittest discover -s tests -p 'test_shorts_gpu_recovery.py'
+          python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py'
+      - name: Generate and save draft only
+        working-directory: production
+        run: python -u overnight-drafts-20261130.py ${{ matrix.code }}
+      - name: Preserve same-wave assets
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: production/short_output
+          key: overnight-draft-${{ matrix.code }}-${{ github.run_id }}-${{ github.run_attempt }}
