@@ -182,11 +182,14 @@ class ImageFirstReferenceTests(unittest.TestCase):
                             "style_lock_sha256":lock["style_lock_sha256"]} for i,row in enumerate(scenes)]}
             rv.write_json(out/"scene_prompts.json",plan)
             (out/"character_anchor.png").write_bytes(png)
+            # A transient provider interruption leaves a retryable scene, not a
+            # permanently quarantined one. Never contact Drive in offline tests.
             with patch.object(rv,"assert_image_authorized"), \
                  patch.object(rv,"load_references",return_value=refs), \
-                 patch.object(rv,"create_image",return_value=png) as generate, \
-                 patch.object(rv,"consistency_review",side_effect=[None]+[ValueError("Wrong limbs")]*(6 if os.getenv("MANUAL_FULL_PIPELINE")=="true" else 4)):
-                with self.assertRaisesRegex(ValueError,"Scene 1 failed"):
+                 patch.object(rv,"create_image",side_effect=[png,png,RuntimeError("provider interrupted")]), \
+                 patch.object(rv,"consistency_review",side_effect=[None,ValueError("Wrong limbs")]), \
+                 patch("rejected_materials.save_short"):
+                with self.assertRaisesRegex(RuntimeError,"provider interrupted"):
                     rv.render_still_assets(scenes,out,locked_style=lock)
             saved=(out/"scene_000.jpg").read_bytes()
             self.assertFalse((out/"scene_001.jpg").exists())
@@ -205,6 +208,48 @@ class ImageFirstReferenceTests(unittest.TestCase):
             (out/"scene_000.jpg").write_bytes(b"tampered")
             with self.assertRaisesRegex(ValueError,"checksum"):
                 rv.verify_scene_assets(out)
+
+    def test_quarantined_scene_stays_blocked_without_spending_more(self):
+        refs=bundle()
+        png=picture_bytes()
+        scenes=[{"narration":"The ancient person sits beside a fire."},
+                {"narration":"Then the person carries a burning branch."}]
+        with tempfile.TemporaryDirectory() as folder:
+            out=Path(folder)
+            with patch.object(rv,"generate_json",return_value=DNA):
+                lock=rv.build_visual_lock(refs,out)
+            plan={"style_lock_sha256":lock["style_lock_sha256"],
+                  "reference_lock_sha256":lock["reference_lock_sha256"],
+                  "orientation":"portrait",
+                  "shots":[{"scene_id":i,"image_prompt":"An ancient stick figure beside a fire with thin limbs.",
+                            "narration":row["narration"],"composition":"Wide","emotion":"Curious",
+                            "style_lock_sha256":lock["style_lock_sha256"]} for i,row in enumerate(scenes)]}
+            rv.write_json(out/"scene_prompts.json",plan)
+            (out/"character_anchor.png").write_bytes(png)
+            from production_policy import ReviewRequired
+            with patch.object(rv,"assert_image_authorized"), \
+                 patch.object(rv,"load_references",return_value=refs), \
+                 patch.object(rv,"create_image",return_value=png) as generate, \
+                 patch.object(rv,"consistency_review",side_effect=[None]+[ValueError("Wrong limbs")]*3), \
+                 patch("rejected_materials.save_short") as archive:
+                with self.assertRaisesRegex(ReviewRequired,"Scene 1 failed"):
+                    rv.render_still_assets(scenes,out,locked_style=lock)
+                self.assertEqual(generate.call_count,4)
+                self.assertEqual(archive.call_count,3)
+            self.assertTrue((out/"scene_000.jpg").is_file())
+            self.assertFalse((out/"scene_001.jpg").exists())
+            self.assertFalse((out/"scene_image_manifest.json").exists())
+            cache=json.loads((out/"scene_cache.json").read_text())
+            self.assertEqual(cache["attempts"]["1"],3)
+            self.assertIn("1",cache["blocked"])
+            with patch.object(rv,"assert_image_authorized"), \
+                 patch.object(rv,"load_references",return_value=refs), \
+                 patch.object(rv,"create_image") as generate, \
+                 patch.object(rv,"consistency_review") as review:
+                with self.assertRaises(ReviewRequired):
+                    rv.render_still_assets(scenes,out,locked_style=lock)
+                generate.assert_not_called()
+                review.assert_not_called()
 
     def test_reference_changes_are_detected_before_publication(self):
         refs=bundle()
