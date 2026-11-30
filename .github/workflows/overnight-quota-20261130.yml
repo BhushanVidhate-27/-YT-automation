@@ -18,6 +18,8 @@ jobs:
       - name: Read account-wide neuron totals without inference
         env:
           CF_ACCOUNT_EN: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+          CF_ANALYTICS_EN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN_ENGLISH }}
+          CF_ANALYTICS_HI: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN_BACKUP }}
           CF_TOKEN_EN: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
           CF_ACCOUNT_HI: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
           CF_TOKEN_HI: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
