@@ -1,0 +1,24 @@
+name: Overnight quota preflight (read only)
+on:
+  push:
+    branches: [main]
+    paths: ['ops/overnight-quota-20261130.py', '.github/workflows/overnight-quota-20261130.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: overnight-quota-20261130
+  cancel-in-progress: false
+jobs:
+  quota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read account-wide neuron totals without inference
+        env:
+          CF_ACCOUNT_EN: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+          CF_TOKEN_EN: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
+          CF_ACCOUNT_HI: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+          CF_TOKEN_HI: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
+        run: python3 ops/overnight-quota-20261130.py
