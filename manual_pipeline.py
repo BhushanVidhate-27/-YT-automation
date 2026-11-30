@@ -375,9 +375,11 @@ def check_short_resume(code):
     require(re.fullmatch(r"[A-Za-z0-9_-]{11}",video_id),"Invalid published receipt")
     rows=youtube_client().videos().list(part="snippet,status",id=video_id).execute().get("items",[])
     require(len(rows)==1 and rows[0]["snippet"]["channelId"]==os.environ["EXPECTED_YOUTUBE_CHANNEL_ID"] and rows[0]["status"]["privacyStatus"]=="public","Original upload receipt cannot be verified")
-    from production_policy import record
     print("Original public upload verified: https://www.youtube.com/watch?v="+video_id,flush=True)
-    record("already_published")
+    with open(os.environ["GITHUB_ENV"],"a") as handle:
+        handle.write("PRODUCTION_HOLD=already_published\n")
+    with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as handle:
+        handle.write("Original public upload verified; no duplicate: https://www.youtube.com/watch?v="+video_id+"\n")
 
 def deliver(code):
     lang, short, root=settings(code)
