@@ -1,0 +1,1 @@
+2026-11-30: owner-requested fresh English and Hindi Shorts run after recovery test repair. Production checkout 56524cee50b7a955460273803e2f79ecd1716e70

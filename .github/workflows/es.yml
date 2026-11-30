@@ -97,7 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e89eb922f698408dd8eb43450c2b5e5654a2a0e3
+          ref: 56524cee50b7a955460273803e2f79ecd1716e70
       - name: Validate manual production mode
         run: |
           python - <<'PY'

@@ -3,6 +3,10 @@ on:
   schedule:
     - cron: '30 0 * * *' # 06:00 IST
   workflow_dispatch:
+  # Explicit owner-requested production runs only; ordinary pushes never generate.
+  push:
+    branches: [main]
+    paths: ['ops/run-language-shorts.txt']
 permissions:
   contents: read
   packages: read
