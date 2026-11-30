@@ -354,6 +354,31 @@ def review(code):
     write(root/"manual_release_review.json",{"containsSyntheticMedia":disclosure_required,"passed":True,"code":code,"run_id":os.environ["GITHUB_RUN_ID"],"video_sha256":digest(path),"caption_sha256":digest(caption),"thumbnail_sha256":digest(thumb),"image_review_sha256":digest(root/"manual_image_review.json"),"seconds":duration,"title":title,"description":description,"tags":tags,"reference_ids":source_ids,"checks":["each scene image","source-note editorial screen","full video decode","black and silence scan","sampled final frames","thumbnail"],"limitations":"Automated editorial and sampled visual review, not independent human fact/rights review or full perceptual audio review."})
     print("All configured release checks passed",flush=True)
 
+def check_short_resume(code):
+    """Do not spend or upload again when an original public episode is confirmed."""
+    lang, short, root=settings(code)
+    require(short,"Only Shorts recovery is supported")
+    resume=os.getenv("SHORTS_RESUME_RUN_ID","")
+    if not resume:return
+    require(re.fullmatch(r"[0-9]+",resume),"Invalid original Shorts run ID")
+    from drive_handoff import drive_client,list_children,download_json
+    from youtube_uploader import youtube_client
+    service=drive_client()
+    folders=list_children(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"manual-"+code+"-"+resume)
+    require(len(folders)<=1,"Duplicate original delivery folders")
+    if not folders:return
+    receipts=list_children(service,folders[0]["id"],"manual_published.json")
+    require(len(receipts)<=1,"Duplicate publication receipts")
+    if not receipts:return
+    receipt=download_json(service,receipts[0]["id"])
+    video_id=receipt.get("id","")
+    require(re.fullmatch(r"[A-Za-z0-9_-]{11}",video_id),"Invalid published receipt")
+    rows=youtube_client().videos().list(part="snippet,status",id=video_id).execute().get("items",[])
+    require(len(rows)==1 and rows[0]["snippet"]["channelId"]==os.environ["EXPECTED_YOUTUBE_CHANNEL_ID"] and rows[0]["status"]["privacyStatus"]=="public","Original upload receipt cannot be verified")
+    from production_policy import record
+    print("Original public upload verified: https://www.youtube.com/watch?v="+video_id,flush=True)
+    record("already_published")
+
 def deliver(code):
     lang, short, root=settings(code)
     report=read(root/"manual_release_review.json")
@@ -369,6 +394,9 @@ def deliver(code):
     from packaging_delivery import archive_and_load, apply_thumbnail_after_processing
     service=drive_client()
     episode=run
+    if short:
+        from shorts_bilingual import run_identity
+        episode=run_identity()
     if not short:
         import episode_checkpoint
         episode=episode_checkpoint.episode_id()
@@ -433,4 +461,4 @@ def deliver(code):
 
 if __name__=="__main__":
     stage,code=sys.argv[1:]
-    {"discover":discover,"images":images,"review":review,"deliver":deliver}[stage](code)
+    {"discover":discover,"images":images,"review":review,"deliver":deliver,"check-short-resume":check_short_resume}[stage](code)
