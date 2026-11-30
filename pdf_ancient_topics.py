@@ -59,4 +59,15 @@ JSON keys: title_en,title_hi,visual_bible,beats. Each beat: en,hi,visual,action.
 Visual 40-160 characters; action 25-130 characters; visual_bible 40-500 characters.
 Use historically appropriate stick-figure scenes, same original protagonist,
 earthy palette, expressive face, clear action. No written text inside images.
+Before drafting, silently compare three distinct visual hooks for the assigned
+topic, then choose the clearest truthful opening that reads without audio.
+Plan the final answer first and make every intermediate beat advance toward it.
+Show concrete causes, discoveries and consequences rather than a list of facts.
+Do not repeat the hook, delay the answer artificially, or pad the ending.
+Write native English and conversational Hindi independently, not literal
+translations; match both to the same visible event in each beat.
+Use one readable focal subject per portrait scene; preserve character identity,
+prop continuity and spatial orientation. Plan anticipation, action and reaction
+where feasible; do not substitute arbitrary zooms for story events.
+Keep dramatization visibly hypothetical and avoid adding facts beyond the notes.
 Return JSON only."""
