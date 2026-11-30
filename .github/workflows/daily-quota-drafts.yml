@@ -1,0 +1,120 @@
+name: Daily parallel quota drafts
+on:
+  push:
+    branches: [main]
+    paths: ['ops/daily-quota-wave.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: daily-quota-drafts
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify independent accounts and destinations
+        env:
+          CF_ACCOUNT_EN: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+          CF_ACCOUNT_HI: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+          DRIVE_ROOT_EN: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_ENGLISH }}
+          DRIVE_ROOT_HI: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
+        run: python3 ops/daily-quota-drafts.py distinct
+  draft:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - code: es
+            suffix: ENGLISH
+            cf_suffix: ENGLISH
+          - code: hs
+            suffix: HINDI
+            cf_suffix: BACKUP
+    env:
+      MANUAL_FULL_PIPELINE: 'true'
+      MANUAL_PUBLIC_RELEASE: 'false'
+      MANUAL_PRIVATE_TEST: 'false'
+      SHORTS_PUBLIC_UPLOAD: 'false'
+      KAGGLE_IMAGE_BACKUP: 'false'
+      ENABLE_PAID_IMAGE_API: 'false'
+      LEGACY_TEST: 'false'
+      IMAGE_FIRST_MODE: 'true'
+      CARTOON_MODE: 'true'
+      PDF_TOPIC_MODE: 'true'
+      SHORTS_CATALOG_REQUIRED: 'true'
+      ALLOW_DEFAULT_SHORTS_THUMBNAIL: 'true'
+      REFERENCE_IMAGE_PROVIDER: cloudflare
+      REFERENCE_DRIVE_FOLDER_ID: '16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf'
+      REFERENCE_ASSETS_READY: 'true'
+      PYTHONUNBUFFERED: '1'
+      MIGRATION_LANGUAGE: ${{ matrix.code == 'es' && 'en' || 'hi' }}
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
+      MODEL_API_KEY: '' # Do not use router fallback in free-quota drafts
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
+      GEMINI_API_KEY: ${{ secrets[format('GEMINI_API_KEY_{0}', matrix.suffix)] }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+      SHORTS_VOICE_PROVIDER: legacy
+      SHORTS_VOICE_PROVIDER_EN: legacy
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_VOICE: Charon
+      GOOGLE_TTS_VOICE_HI: Kore
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets[format('CLOUDFLARE_ACCOUNT_ID_{0}', matrix.cf_suffix)] }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets[format('CLOUDFLARE_API_TOKEN_{0}', matrix.cf_suffix)] }}
+      CF_ANALYTICS_TOKEN: ${{ secrets[format('CLOUDFLARE_ANALYTICS_TOKEN_{0}', matrix.cf_suffix)] }}
+      GOOGLE_CLIENT_ID: ${{ secrets[format('GOOGLE_CLIENT_ID_{0}', matrix.suffix)] }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets[format('GOOGLE_CLIENT_SECRET_{0}', matrix.suffix)] }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets[format('GOOGLE_DRIVE_REFRESH_TOKEN_{0}', matrix.suffix)] }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars[format('GOOGLE_DRIVE_FOLDER_ID_{0}', matrix.suffix)] }}
+      YOUTUBE_CLIENT_ID: ${{ secrets[format('YT_CLIENT_ID_{0}', matrix.suffix)] }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets[format('YT_CLIENT_SECRET_{0}', matrix.suffix)] }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets[format('YT_REFRESH_TOKEN_{0}', matrix.suffix)] }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: control
+      - uses: actions/checkout@v4
+        with:
+          ref: 5511d5e31d5ef7117fd48a59fdcaca15315d3d13
+          path: production
+      - name: Verify draft runner and quota without generating
+        working-directory: production
+        run: |
+          cp ../control/ops/overnight-quota-20261130.py ../control/ops/overnight-drafts-20261130.py ../control/ops/daily-quota-drafts.py .
+          cp ../control/ops/daily-quota-wave.json daily-wave.json
+          python -m py_compile overnight-*.py daily-quota-drafts.py
+          python -m unittest discover -s ../control/ops -p 'test_daily_quota_drafts.py'
+      - name: Restore same-wave assets
+        uses: actions/cache/restore@v4
+        with:
+          path: production/short_output
+          key: daily-quota-draft-${{ matrix.code }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: overnight-draft-${{ matrix.code }}-${{ github.run_id }}-
+      - name: Verify offline production tests
+        working-directory: production
+        run: |
+          python -m unittest discover -s tests -p 'test_reference_video.py'
+          python -m unittest discover -s tests -p 'test_shorts_gpu_recovery.py'
+          python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py'
+      - name: Generate and save draft only
+        working-directory: production
+        run: python -u daily-quota-drafts.py ${{ matrix.code }}
+      - name: Preserve same-wave assets
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: production/short_output
+          key: overnight-draft-${{ matrix.code }}-${{ github.run_id }}-${{ github.run_attempt }}
