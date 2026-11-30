@@ -62,6 +62,7 @@ jobs:
       MIGRATION_LANGUAGE: 'en'
       PYTHONUNBUFFERED: '1'
       SHORTS_PUBLIC_UPLOAD: 'false'
+      SHORTS_GPU_RECOVERY_DIR: short_output/kaggle_pending
       ALLOW_DEFAULT_SHORTS_THUMBNAIL: 'true'
       SHORTS_CATALOG_REQUIRED: 'true'
       CARTOON_MODE: 'true'
@@ -97,7 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 56524cee50b7a955460273803e2f79ecd1716e70
+          ref: 5511d5e31d5ef7117fd48a59fdcaca15315d3d13
       - name: Validate manual production mode
         run: |
           python - <<'PY'
