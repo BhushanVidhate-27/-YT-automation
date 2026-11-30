@@ -186,11 +186,13 @@ class ImageFirstReferenceTests(unittest.TestCase):
             # permanently quarantined one. Never contact Drive in offline tests.
             with patch.object(rv,"assert_image_authorized"), \
                  patch.object(rv,"load_references",return_value=refs), \
-                 patch.object(rv,"create_image",side_effect=[png,png,RuntimeError("provider interrupted")]), \
+                 patch.object(rv,"create_image",side_effect=[png,png,RuntimeError("provider interrupted")]) as interrupted, \
                  patch.object(rv,"consistency_review",side_effect=[None,ValueError("Wrong limbs")]), \
                  patch("rejected_materials.save_short"):
                 with self.assertRaisesRegex(RuntimeError,"provider interrupted"):
                     rv.render_still_assets(scenes,out,locked_style=lock)
+            pending=json.loads((out/"scene_cache.json").read_text())["pending_requests"]["1"]
+            self.assertEqual(pending["attempt"],1)
             saved=(out/"scene_000.jpg").read_bytes()
             self.assertFalse((out/"scene_001.jpg").exists())
             with patch.object(rv,"assert_image_authorized"), \
@@ -201,6 +203,8 @@ class ImageFirstReferenceTests(unittest.TestCase):
                 files=rv.render_still_assets(scenes,out,locked_style=lock)
                 self.assertEqual(generate.call_count,1)
                 self.assertEqual(review.call_count,1)
+                self.assertEqual(generate.call_args,interrupted.call_args)
+            self.assertFalse(json.loads((out/"scene_cache.json").read_text())["pending_requests"])
             self.assertEqual(len(files),2)
             self.assertEqual((out/"scene_000.jpg").read_bytes(),saved)
             self.assertEqual((out/"character_anchor.png").read_bytes(),png)

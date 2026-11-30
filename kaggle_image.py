@@ -129,12 +129,33 @@ def ensure_smoke(model):
         smoke(model)
         _smoke_ok.add(model)
 
+def _reference_job(prompt,refs):
+    return {"id":"reference","prompt":prompt[:6000],
+            "refs":[base64.b64encode(raw).decode("ascii") for mime,raw in refs],"seed":42}
+
+def _reference_marker(prompt,refs,orientation):
+    directory=os.getenv("SHORTS_GPU_RECOVERY_DIR","")
+    if not directory:return None
+    identity=hashlib.sha256(json.dumps([orientation,_reference_job(prompt,refs)],sort_keys=True).encode()).hexdigest()
+    return Path(directory)/(identity+".pending")
+
+def reference_pending(prompt,refs,orientation):
+    marker=_reference_marker(prompt,refs,orientation)
+    return marker is not None and marker.is_file()
+
 def reference_image(prompt,refs,orientation):
+    marker=_reference_marker(prompt,refs,orientation)
+    if marker is not None:
+        marker.parent.mkdir(parents=True,exist_ok=True)
+        marker.touch()
     ensure_smoke("klein")
-    # Same exact prompt and actual reference bytes identify the GPU request.
-    encoded=[base64.b64encode(raw).decode("ascii") for mime,raw in refs]
-    job={"id":"reference","prompt":prompt[:6000],"refs":encoded,"seed":42}
-    images,_=batch([job],"klein",orientation,"short-reference-v1")
+    # Use the fixed environment namespace directly for Shorts requests. Legacy
+    # ensurepip notebooks are terminal; v2 has already passed the GPU smoke test.
+    # Keep old scope for callers outside the Shorts recovery contract.
+    scope="short-reference-v1-image-env-v2" if marker is not None else "short-reference-v1"
+    images,_=batch([_reference_job(prompt,refs)],"klein",orientation,scope)
+    # Leave the marker until the episode's cached assets are retired: if the
+    # runner stops after download, the exact result can be fetched again.
     return images["reference"]
 
 def smoke(model):

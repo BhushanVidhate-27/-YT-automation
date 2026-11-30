@@ -364,6 +364,9 @@ def create_image(prompt, reference_bytes, *, orientation="portrait", transport=N
     """Generate PNG with actual reference images; no text-only link substitutions."""
     assert_image_authorized()
     if os.getenv("REFERENCE_IMAGE_PROVIDER","gemini")=="cloudflare":
+        import kaggle_image
+        if kaggle_image.enabled() and kaggle_image.reference_pending(prompt,reference_bytes,orientation):
+            return kaggle_image.reference_image(prompt,reference_bytes,orientation)
         try:
             return cloudflare_reference_image(prompt,reference_bytes,orientation)
         except ImageGenerationNotConfigured as exc:
@@ -524,6 +527,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
     audit=json.loads(audit_path.read_text()) if recover and audit_path.is_file() else []
     cache.setdefault("blocked",{})
     cache.setdefault("attempts",{})
+    cache.setdefault("pending_requests",{})
     def persist():
         tmp=cache_path.with_suffix(".tmp")
         write_json(tmp,cache)
@@ -531,6 +535,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
     def quarantine(n,reason):
         pending[n]=str(reason)[:900]
         cache["blocked"][str(n)]=pending[n]
+        cache["pending_requests"].pop(str(n),None)
         persist()
         write_json(audit_path,audit)
         print("Scene held for review",n,flush=True)
@@ -538,6 +543,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
     def accept(n,path):
         cache["accepted"][str(n)]=hashlib.sha256(path.read_bytes()).hexdigest()
         cache["blocked"].pop(str(n),None)
+        cache["pending_requests"].pop(str(n),None)
         persist()
         outputs.append(str(path))
     for shot in plan["shots"]:
@@ -613,6 +619,19 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                              "Fix these defects: "+str(last_error)[:700]+"\n"+prompt)
             if attempt>=4:
                 request=("Use a clear full-body composition, sufficient space around arms and legs, and one unambiguous narrative action. Preserve character identity. Fix the specific rejected action: "+str(last_error)[:600]+"\n"+request)
+            # Persist the exact in-flight request BEFORE calling either provider.
+            # A resumed GPU job must use the identical prompt and reference bytes,
+            # even when a previous rejected image only existed in runner memory.
+            inflight=cache["pending_requests"].get(str(n))
+            if inflight is not None:
+                if inflight.get("attempt")!=attempt:
+                    raise ValueError("In-flight scene request attempt mismatch")
+                request=inflight["prompt"]
+                refs=[(mime,base64.b64decode(data,validate=True)) for mime,data in inflight["refs"]]
+            else:
+                cache["pending_requests"][str(n)]={"attempt":attempt,"prompt":request,
+                    "refs":[[mime,base64.b64encode(raw).decode("ascii")] for mime,raw in refs]}
+                persist()
             try:
                 raw=create_image(request,refs,orientation=orientation)
             except (PromptBlocked,ReviewPending) as exc:
@@ -641,6 +660,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
             except ValueError as exc:
                 last_error=exc
                 cache["attempts"][str(n)]=attempt+1
+                cache["pending_requests"].pop(str(n),None)
                 persist()
                 rejected=raw
                 import rejected_materials
