@@ -27,3 +27,17 @@ class DailyQuotaTests(unittest.TestCase):
         self.assertTrue(w.plan(8000,now,cutoff)["start"])
         self.assertEqual(w.plan(0,now,cutoff)["calls"],18)
         self.assertFalse(w.plan(6000,now,cutoff+dt.timedelta(hours=8))["start"])
+
+    def test_provider_error_does_not_confuse_capacity_with_quota(self):
+        self.assertEqual(w.provider_error(RuntimeError("Cloudflare reference-image API HTTP 429; 3036")), "exhausted")
+        self.assertEqual(w.provider_error(RuntimeError("Cloudflare reference-image API HTTP 429; 3040")), "temporary")
+        self.assertEqual(w.provider_error(RuntimeError("Cloudflare reference-image API HTTP 429")), "temporary")
+        self.assertEqual(w.provider_error(RuntimeError("Cloudflare reference-image API HTTP 403")), "other")
+    def test_analytics_optional(self):
+        from unittest.mock import Mock
+        quota=Mock()
+        quota.usage.side_effect=ValueError("analytics access denied")
+        self.assertIsNone(w.optional_usage(quota,"account","token"))
+        quota.usage.side_effect=None
+        quota.usage.return_value=1234
+        self.assertEqual(w.optional_usage(quota,"account","token"),1234)
