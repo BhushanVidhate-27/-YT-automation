@@ -1,6 +1,8 @@
 """Daily free-quota draft wave. No publication, no paid fallback."""
 import datetime as dt
 import importlib.util
+import hashlib
+import time
 import json
 import math
 import os
@@ -51,9 +53,27 @@ def verify_distinct():
     x,y=(os.getenv("DRIVE_ROOT_"+s,"") for s in ("EN","HI"))
     if not all(re.fullmatch(r"[0-9a-fA-F]{32}",v) for v in (a,b)):
         raise RuntimeError("Missing Cloudflare account ID")
-    if a.lower()==b.lower():raise RuntimeError("Shared Cloudflare account: parallel spending blocked")
+    extra=os.getenv("CF_ACCOUNT_EXTRA","").lower()
+    ids=[a.lower(),b.lower()]+([extra] if extra else [])
+    if any(not re.fullmatch(r"[0-9a-f]{32}",v) for v in ids) or len(set(ids))!=len(ids):
+        raise RuntimeError("Invalid or shared Cloudflare account: parallel spending blocked")
     if not x or not y or x==y:raise RuntimeError("Missing or shared Drive root: parallel planning blocked")
     print("Two distinct Cloudflare account IDs and Drive roots verified",flush=True)
+
+def provider_error(exc):
+    message=str(exc).lower()
+    if "cloudflare" in message and re.search(r"\b3036\b|daily free allocation|daily neuron (?:limit|quota)",message):
+        return "exhausted"
+    if "cloudflare" in message and re.search(r"http 429\b|\b3040\b",message):
+        return "temporary"
+    return "other"
+
+def optional_usage(quota,account,token):
+    try:
+        return quota.usage(account,token)
+    except (ValueError,OSError,TimeoutError,KeyError,TypeError):
+        print("Cloudflare analytics unavailable; balance unknown; using owner-confirmed free tier and bounded requests",flush=True)
+        return None
 
 def main(code):
     if code not in ("es","hs"):raise RuntimeError("Invalid language")
@@ -67,13 +87,15 @@ def main(code):
     from drive_handoff import drive_client,create_folder,list_children,download_json,upload_file,update_manifest
     service=drive_client()
     root=os.environ["GOOGLE_DRIVE_FOLDER_ID"]
-    account=os.environ["CLOUDFLARE_ACCOUNT_ID"]
-    token=os.getenv("CF_ANALYTICS_TOKEN") or os.environ["CLOUDFLARE_API_TOKEN"]
-    def measured():
-        return quota.usage(account,token)
-    used=measured() # before any generation
+    if os.getenv("CF_OWNER_CONFIRMED_FREE_ONLY")!="true":
+        raise RuntimeError("Free-tier account confirmation required")
+    primary=(os.environ["CLOUDFLARE_ACCOUNT_ID"],os.environ["CLOUDFLARE_API_TOKEN"],os.getenv("CF_ANALYTICS_TOKEN"))
+    extra=(os.getenv("CF_EXTRA_ACCOUNT_ID"),os.getenv("CF_EXTRA_API_TOKEN"),os.getenv("CF_EXTRA_ANALYTICS_TOKEN"))
+    pool=[primary]
+    if code=="hs" and extra[0] and extra[1] and extra[0].lower()!=primary[0].lower():
+        pool.append(extra)
     ledger_dir=create_folder(service,root,"Daily quota ledger")
-    name=marker["utc_day"]+".json"
+    name=marker["utc_day"]+"-v2.json"
     entries=list_children(service,ledger_dir,name)
     if len(entries)>1:raise RuntimeError("Duplicate quota ledger")
     local=Path(name)
@@ -81,20 +103,28 @@ def main(code):
         ledger_id=entries[0]["id"]
         ledger=download_json(service,ledger_id)
     else:
-        ledger={"utc_day":marker["utc_day"],"baseline":used,"attempted_neurons":0,"slots":{}}
+        ledger={"utc_day":marker["utc_day"],"accounts":{},"slots":{}}
         local.write_text(json.dumps(ledger))
         ledger_id=upload_file(service,ledger_dir,local)["drive_id"]
-    if ledger.get("utc_day")!=marker["utc_day"] or type(ledger.get("baseline")) is not int or type(ledger.get("attempted_neurons")) is not int or min(ledger["baseline"],ledger["attempted_neurons"])<0 or not isinstance(ledger.get("slots"),dict):
+    if ledger.get("utc_day")!=marker["utc_day"] or not isinstance(ledger.get("accounts"),dict) or not isinstance(ledger.get("slots"),dict):
         raise RuntimeError("Invalid persistent quota ledger")
-    def effective():
-        return max(measured(),ledger["baseline"]+ledger["attempted_neurons"])
     def persist():
         update_manifest(service,ledger_id,ledger)
         if download_json(service,ledger_id)!=ledger:raise RuntimeError("Quota ledger write not verified")
-    budget=plan(effective(),clock(),cutoff)
-    print("DAILY_QUOTA "+json.dumps(budget),flush=True)
-    if not budget["start"]:
-        print("NO_DRAFT: insufficient verified allowance or not yet in dynamic production window",flush=True)
+    def account_key(account):
+        return hashlib.sha256(account.lower().encode()).hexdigest()
+    for account,token,analytics in pool:
+        record=ledger["accounts"].setdefault(account_key(account),{"attempted_neurons":0,"exhausted":False})
+        if type(record.get("attempted_neurons")) is not int or record["attempted_neurons"]<0 or type(record.get("exhausted")) is not bool:
+            raise RuntimeError("Invalid account ledger")
+        if not record["exhausted"]:
+            measured=optional_usage(quota,account,analytics or token)
+            if measured is not None:
+                print("Verified account remaining neurons:",max(0,LIMIT-measured),flush=True)
+                if measured>=LIMIT:record["exhausted"]=True
+    persist()
+    if all(ledger["accounts"][account_key(a)]["exhausted"] for a,_,_ in pool):
+        print("NO_DRAFT: all assigned accounts exhausted",flush=True)
         return
     key=marker["slot"]
     if key in ledger["slots"]:
@@ -103,23 +133,47 @@ def main(code):
     ledger["slots"][key]={"run_id":os.environ["GITHUB_RUN_ID"],"state":"claimed","calls":0}
     persist()
     def allowance():
-        return budget["calls"]
+        return MAX_CALLS
     def guard(limit):
         import reference_video as rv
         original=rv.cloudflare_reference_image
         def bounded(prompt,refs,orientation):
-            base.before_cutoff(240)
             record=ledger["slots"][key]
-            if orientation!="portrait" or len(refs)>4 or record["calls"]>=limit or effective()+PER_CALL+RESERVE>LIMIT:
-                raise RuntimeError("Safe quota limit reached; no more image requests")
-            # Persist attempted maximum cost before contacting the provider; ambiguous
-            # timeouts count as spent rather than being automatically retried.
-            record["calls"]+=1
-            ledger["attempted_neurons"]+=PER_CALL
-            persist()
-            base.before_cutoff(240)
-            print("Daily bounded image request",record["calls"],"of",limit,flush=True)
-            return original(prompt,refs,orientation)
+            if orientation!="portrait" or len(refs)>4:
+                raise RuntimeError("Unsafe image request shape")
+            for account,token,_ in pool:
+                state=ledger["accounts"][account_key(account)]
+                if state["exhausted"]:continue
+                for attempt in range(2):
+                    base.before_cutoff(240)
+                    if record["calls"]>=limit:
+                        raise RuntimeError("Per-episode image request cap reached")
+                    record["calls"]+=1
+                    state["attempted_neurons"]+=PER_CALL
+                    persist()
+                    base.before_cutoff(240)
+                    os.environ["CLOUDFLARE_ACCOUNT_ID"]=account
+                    os.environ["CLOUDFLARE_API_TOKEN"]=token
+                    try:
+                        return original(prompt,refs,orientation)
+                    except Exception as exc:
+                        kind=provider_error(exc)
+                        if kind=="exhausted":
+                            state["exhausted"]=True
+                            persist()
+                            print("Provider confirmed daily free quota exhausted; trying next assigned account",flush=True)
+                            break
+                        if kind=="temporary":
+                            if attempt==0:
+                                base.before_cutoff(270)
+                                time.sleep(20)
+                                continue
+                            print("Temporary capacity limit; trying another account if available",flush=True)
+                            break
+                        raise
+            if all(ledger["accounts"][account_key(a)]["exhausted"] for a,_,_ in pool):
+                raise RuntimeError("All assigned Cloudflare accounts exhausted")
+            raise RuntimeError("Cloudflare temporarily unavailable; retry in a later wave")
         rv.cloudflare_reference_image=bounded
     base.allowance=allowance
     base.install_guard=guard
