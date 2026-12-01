@@ -20,6 +20,7 @@ jobs:
         env:
           CF_ACCOUNT_EN: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
           CF_ACCOUNT_HI: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+          CF_ACCOUNT_EXTRA: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DRIVE_ROOT_EN: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_ENGLISH }}
           DRIVE_ROOT_HI: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
         run: python3 ops/daily-quota-drafts.py distinct
@@ -75,6 +76,10 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets[format('CLOUDFLARE_ACCOUNT_ID_{0}', matrix.cf_suffix)] }}
       CLOUDFLARE_API_TOKEN: ${{ secrets[format('CLOUDFLARE_API_TOKEN_{0}', matrix.cf_suffix)] }}
       CF_ANALYTICS_TOKEN: ${{ secrets[format('CLOUDFLARE_ANALYTICS_TOKEN_{0}', matrix.cf_suffix)] }}
+      CF_OWNER_CONFIRMED_FREE_ONLY: 'true' # Owner-confirmed free-tier account pool; never upgrade billing
+      CF_EXTRA_ACCOUNT_ID: ${{ matrix.code == 'hs' && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
+      CF_EXTRA_API_TOKEN: ${{ matrix.code == 'hs' && secrets.CLOUDFLARE_API_TOKEN || '' }}
+      CF_EXTRA_ANALYTICS_TOKEN: ${{ matrix.code == 'hs' && secrets.CLOUDFLARE_ANALYTICS_TOKEN || '' }}
       GOOGLE_CLIENT_ID: ${{ secrets[format('GOOGLE_CLIENT_ID_{0}', matrix.suffix)] }}
       GOOGLE_CLIENT_SECRET: ${{ secrets[format('GOOGLE_CLIENT_SECRET_{0}', matrix.suffix)] }}
       GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets[format('GOOGLE_DRIVE_REFRESH_TOKEN_{0}', matrix.suffix)] }}
