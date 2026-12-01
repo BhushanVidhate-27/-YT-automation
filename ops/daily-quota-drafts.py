@@ -62,9 +62,41 @@ def provider_error(exc):
     message=str(exc).lower()
     if "cloudflare" in message and re.search(r"\b3036\b|daily free allocation|daily neuron (?:limit|quota)",message):
         return "exhausted"
-    if "cloudflare" in message and re.search(r"http 429\b|\b3040\b",message):
+    if "cloudflare" in message and re.search(r"http (?:408|429|5[0-9]{2})\b|\b3040\b",message):
+        return "temporary"
+    if type(exc).__name__ in ("ConnectTimeout","ReadTimeout","ConnectionError","Timeout","TimeoutError"):
         return "temporary"
     return "other"
+
+def request_with_fallback(pool,state_for,invoke,before_attempt,persist,backoff):
+    """Retry the identical in-flight scene; never reset the render or approval cache."""
+    for account,token in pool:
+        state=state_for(account)
+        if state["exhausted"]:continue
+        for attempt in range(2):
+            before_attempt()
+            state["attempts"]=state.get("attempts",0)+1
+            persist()
+            try:
+                return invoke(account,token)
+            except Exception as exc:
+                kind=provider_error(exc)
+                if kind=="exhausted":
+                    state["exhausted"]=True
+                    persist()
+                    print("Provider confirmed daily free quota exhausted; trying next assigned account",flush=True)
+                    break
+                if kind=="temporary":
+                    if attempt==0:
+                        backoff()
+                        continue
+                    print("Temporary capacity limit; deferring same scene if unavailable",flush=True)
+                    break
+                raise
+    if all(state_for(a)["exhausted"] for a,_ in pool):
+        raise DraftDeferred("All assigned Cloudflare accounts exhausted")
+    raise DraftDeferred("Cloudflare temporarily unavailable; retry in a later wave")
+
 
 def account_pool():
     pairs=[(os.environ["CLOUDFLARE_ACCOUNT_ID"],os.environ["CLOUDFLARE_API_TOKEN"]),
@@ -81,6 +113,13 @@ def main(code):
     slot,cutoff=window(marker,now)
     base=load("base_draft","overnight-drafts-20261130.py")
     base.CUTOFF=cutoff
+    original_cutoff=base.before_cutoff
+    def bounded_cutoff(seconds=0):
+        try:original_cutoff(seconds)
+        except RuntimeError as exc:raise DraftDeferred("Time window ended; resume saved episode") from exc
+    base.before_cutoff=bounded_cutoff
+    for flag in ("MANUAL_PUBLIC_RELEASE","MANUAL_PRIVATE_TEST","SHORTS_PUBLIC_UPLOAD","KAGGLE_IMAGE_BACKUP","ENABLE_PAID_IMAGE_API"):
+        if os.getenv(flag)!="false":raise RuntimeError("Unsafe draft environment")
     from drive_handoff import drive_client,create_folder,list_children,download_json,upload_file,update_manifest
     service=drive_client()
     root=os.environ["GOOGLE_DRIVE_FOLDER_ID"]
@@ -156,39 +195,22 @@ def main(code):
             if orientation!="portrait" or len(refs)>4:
                 raise RuntimeError("Unsafe image request shape")
             recovery.save("before_image_request")
-            for account,token in pool:
-                state=ledger["accounts"][account_key(account)]
-                if state["exhausted"]:continue
-                for attempt in range(2):
-                    base.before_cutoff(240)
-                    if record["calls"]>=limit:
-                        raise DraftDeferred("Per-wave image request cap reached")
-                    record["calls"]+=1
-                    state["attempts"]=state.get("attempts",0)+1
-                    persist()
-                    base.before_cutoff(240)
-                    os.environ["CLOUDFLARE_ACCOUNT_ID"]=account
-                    os.environ["CLOUDFLARE_API_TOKEN"]=token
-                    try:
-                        return original(prompt,refs,orientation)
-                    except Exception as exc:
-                        kind=provider_error(exc)
-                        if kind=="exhausted":
-                            state["exhausted"]=True
-                            persist()
-                            print("Provider confirmed daily free quota exhausted; trying next assigned account",flush=True)
-                            break
-                        if kind=="temporary":
-                            if attempt==0:
-                                base.before_cutoff(270)
-                                time.sleep(20)
-                                continue
-                            print("Temporary capacity limit; trying another account if available",flush=True)
-                            break
-                        raise
-            if all(ledger["accounts"][account_key(a)]["exhausted"] for a,_ in pool):
-                raise DraftDeferred("All assigned Cloudflare accounts exhausted")
-            raise DraftDeferred("Cloudflare temporarily unavailable; retry in a later wave")
+            def state_for(account):
+                return ledger["accounts"][account_key(account)]
+            def before_attempt():
+                base.before_cutoff(240)
+                if record["calls"]>=limit:
+                    raise DraftDeferred("Per-wave image request cap reached")
+                record["calls"]+=1
+            def invoke(account,token):
+                base.before_cutoff(240)
+                os.environ["CLOUDFLARE_ACCOUNT_ID"]=account
+                os.environ["CLOUDFLARE_API_TOKEN"]=token
+                return original(prompt,refs,orientation)
+            def backoff():
+                base.before_cutoff(270)
+                time.sleep(20)
+            return request_with_fallback(pool,state_for,invoke,before_attempt,persist,backoff)
         rv.cloudflare_reference_image=bounded
     base.allowance=allowance
     base.install_guard=guard
@@ -234,9 +256,15 @@ def main(code):
         state=failure_state(exc)
         # Never retry a content/safety review hold automatically. Preserve it
         # for inspection while allowing later waves to start a new topic.
-        status="review_required" if state=="review_required" else "active"
+        error_type=type(exc).__name__
+        # Repeated deterministic failures are quarantined rather than wasting
+        # all future hourly waves. Deferred provider/cutoff failures remain resumable.
+        prior=recovery.record.get("failure")
+        repeats=(prior.get("count",0)+1 if isinstance(prior,dict) and prior.get("type")==error_type else 1)
+        failure=None if isinstance(exc,DraftDeferred) else {"type":error_type,"count":repeats}
+        status="review_required" if state=="review_required" or (failure and repeats>=3) else "active"
         paused_day=marker["utc_day"] if all_exhausted() and isinstance(exc,DraftDeferred) else None
-        recovery.save(type(exc).__name__,status,paused_day)
+        recovery.save(error_type,status,paused_day,failure=failure)
         ledger["slots"][key]["state"]="held" if status=="review_required" else "unfinished"
         if isinstance(exc,DraftDeferred):
             print("DRAFT_DEFERRED: "+str(exc),flush=True)

@@ -19,7 +19,7 @@ def digest(path):
 
 def safe_path(root,name):
     p=PurePosixPath(name)
-    if not name or p.is_absolute() or ".." in p.parts or "\\" in name or str(p)!=name:
+    if not name or not p.parts or p.is_absolute() or ".." in p.parts or "\\" in name or str(p)!=name:
         raise ValueError("Unsafe checkpoint path")
     target=root.joinpath(*p.parts)
     if target.is_symlink() or any(x.is_symlink() for x in target.parents if x!=root.parent):
@@ -118,7 +118,7 @@ class Checkpoint:
             tmp.replace(path)
         print("RECOVERY_RESTORED="+str(len(self.record["files"]))+" episode="+self.episode,flush=True)
 
-    def save(self,reason,status="active",paused_day=None):
+    def save(self,reason,status="active",paused_day=None,*,failure=None):
         from drive_handoff import upload_file,download_media
         old=self.record["files"]
         files={}
@@ -145,7 +145,7 @@ class Checkpoint:
                     download_media(self.service,item["drive_id"],check)
                     if check.stat().st_size!=size or digest(check)!=sha:raise RuntimeError("Checkpoint upload checksum mismatch")
                 files[name]={"sha256":sha,"size":size,"drive_id":item["drive_id"]}
-        record={"version":1,"code":self.code,"episode":self.episode,"status":status,"files":files,"reason":reason,"last_run":self.run_id,"paused_day":paused_day}
+        record={"version":1,"code":self.code,"episode":self.episode,"status":status,"files":files,"reason":reason,"last_run":self.run_id,"paused_day":paused_day,"failure":failure if failure is not None else self.record.get("failure")}
         validate_manifest(record,self.code,self.episode)
         self.write(self.folder,"CHECKPOINT.json",record)
         self.record=record

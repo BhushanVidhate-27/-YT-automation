@@ -52,3 +52,32 @@ class DailyQuotaTests(unittest.TestCase):
         self.assertIn("DRAFT_WAVE_MARKER",workflow)
         self.assertNotIn("ops/daily-quota-wave.json",workflow)
         self.assertNotIn("CF_ANALYTICS_TOKEN",workflow)
+
+    def test_failover_uses_same_request_and_preserves_completed_scene(self):
+        pool=[("a","token-a"),("b","token-b")]
+        states={a:{"exhausted":False,"attempts":0} for a,_ in pool}
+        approved=["scene_0"]
+        calls=[]
+        request=("scene_1",b"reference")
+        def invoke(account,token):
+            calls.append((account,request))
+            if account=="a":raise RuntimeError("Cloudflare reference-image API HTTP 429; 3036")
+            return b"new-scene"
+        result=w.request_with_fallback(pool,states.__getitem__,invoke,lambda:None,lambda:None,lambda:None)
+        self.assertEqual(result,b"new-scene")
+        self.assertEqual(calls,[("a",request),("b",request)])
+        self.assertEqual(approved,["scene_0"])
+        self.assertTrue(states["a"]["exhausted"])
+        self.assertFalse(states["b"]["exhausted"])
+    def test_both_exhausted_defers_and_temporary_does_not_mark_exhausted(self):
+        pool=[("a","token-a"),("b","token-b")]
+        states={a:{"exhausted":False,"attempts":0} for a,_ in pool}
+        def exhausted(a,t):raise RuntimeError("Cloudflare reference-image API HTTP 429; 3036")
+        with self.assertRaises(w.DraftDeferred):
+            w.request_with_fallback(pool,states.__getitem__,exhausted,lambda:None,lambda:None,lambda:None)
+        self.assertTrue(all(x["exhausted"] for x in states.values()))
+        states={a:{"exhausted":False,"attempts":0} for a,_ in pool}
+        def temporary(a,t):raise RuntimeError("Cloudflare reference-image API HTTP 503")
+        with self.assertRaises(w.DraftDeferred):
+            w.request_with_fallback(pool,states.__getitem__,temporary,lambda:None,lambda:None,lambda:None)
+        self.assertTrue(all(not x["exhausted"] and x["attempts"]==2 for x in states.values()))
