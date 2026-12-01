@@ -1,0 +1,68 @@
+name: Cloudflare analytics account check (read only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/cloudflare-analytics-check.yml']
+permissions:
+  contents: read
+jobs:
+  analytics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check all four account mappings without inference
+        env:
+          ACCOUNT_1: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ANALYTICS_1: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          GENERATION_1: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+          ANALYTICS_2: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN_ENGLISH }}
+          GENERATION_2: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
+          ACCOUNT_3: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+          ANALYTICS_3: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN_BACKUP }}
+          GENERATION_3: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
+          ACCOUNT_4: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
+          ANALYTICS_4: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN_2 }}
+          GENERATION_4: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
+        run: |
+          python3 - <<'PY'
+          import datetime as dt, importlib.util, os, re, urllib.error, json
+          spec=importlib.util.spec_from_file_location("quota","ops/overnight-quota-20261130.py")
+          q=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(q)
+          q.DAY=dt.datetime.now(dt.timezone.utc).date().isoformat()
+          seen=set()
+          failures=0
+          for i,label in enumerate(("ORIGINAL","ENGLISH","BACKUP","2"),1):
+              account=os.getenv("ACCOUNT_"+str(i),"")
+              token=os.getenv("ANALYTICS_"+str(i),"")
+              gen=bool(os.getenv("GENERATION_"+str(i),""))
+              print(label+": generation secret present="+str(gen),flush=True)
+              if not re.fullmatch(r"[a-fA-F0-9]{32}",account) or not token:
+                  print(label+": MISSING_ACCOUNT_OR_ANALYTICS_SECRET",flush=True)
+                  failures+=1
+                  continue
+              if account.lower() in seen:
+                  print(label+": DUPLICATE_ACCOUNT_ID",flush=True)
+                  failures+=1
+                  continue
+              seen.add(account.lower())
+              try:
+                  used=q.usage(account,token)
+                  print(json.dumps({"account_label":label,"utc_day":q.DAY,"reported_neurons":used,"estimated_remaining":max(0,q.LIMIT-used)}),flush=True)
+              except urllib.error.HTTPError as e:
+                  print(label+": ANALYTICS_HTTP_"+str(e.code),flush=True)
+                  failures+=1
+              except ValueError as e:
+                  allowed={"analytics access denied; Account Analytics Read permission required","analytics schema rejected; inspect query schema","analytics API returned an unclassified error","account analytics unavailable","no usable complete daily usage record","wrong UTC day","invalid neuron count"}
+                  reason=str(e) if str(e) in allowed else type(e).__name__
+                  print(label+": "+reason,flush=True)
+                  failures+=1
+              except Exception as e:
+                  print(label+": "+type(e).__name__,flush=True)
+                  failures+=1
+          print("Distinct account IDs confirmed: "+str(len(seen)),flush=True)
+          if failures:raise SystemExit(1)
+          PY
