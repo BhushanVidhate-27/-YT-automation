@@ -304,7 +304,8 @@ def main(code):
             from pdf_ancient_topics import premises
             brief,scripts=ss.checked_plan()
             source=next((p for v in ("v1","v2") for p in premises(v) if p["id"]==brief["catalog_id"]),{})
-            preflight_claims(code,brief,scripts,source,mp.model)
+            base.before_cutoff(180)
+            preflight_claims(code,brief,scripts,source,lambda system,prompt: mp.model(system,prompt,schema={"type":"OBJECT","properties":{"pass":{"type":"BOOLEAN"},"issues":{"type":"ARRAY","items":{"type":"STRING"}}},"required":["pass","issues"]}))
     def checkpoint_review(value):
         from production_policy import ReviewRequired
         try:
