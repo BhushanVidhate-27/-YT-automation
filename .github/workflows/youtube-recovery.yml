@@ -48,7 +48,7 @@ jobs:
           allowed={c+".yml":c for c in codes}|{"test-"+c+".yml":c for c in codes}|{"full-pipeline.yml":"combined","kaggle-image-check.yml":"kaggle"}
           
           def api(path,method="GET",raw=False):
-              p=subprocess.run(["gh","api","--method",method,"-H","X-GitHub-Api-Version: 2022-11-28",f"repos/{repo}/{path}"],capture_output=True,text=True,timeout=45)
+              p=subprocess.run(["gh","api",*(["--allow-escape-sequences"] if raw else []),"--method",method,"-H","X-GitHub-Api-Version: 2022-11-28",f"repos/{repo}/{path}"],capture_output=True,text=True,timeout=45)
               if p.returncode:raise RuntimeError("GitHub API failed: "+path+"; "+p.stderr[:500])
               if raw:return p.stdout
               return json.loads(p.stdout) if p.stdout.strip() else None
@@ -59,10 +59,10 @@ jobs:
           def scope(run):
               if run["id"] in blocked_runs:return None
               name=run["path"].split("@",1)[0].rsplit("/",1)[-1]
-              if name=="daily-four-production.yml" and run["event"]=="schedule" and run["head_branch"]=="main":
+              if name=="daily-language-shorts.yml" and run["event"] in ("schedule","push","workflow_dispatch") and run["head_branch"]=="main":
                   if dt.datetime.fromisoformat(run["created_at"].replace("Z","+00:00")).astimezone(dt.timezone(dt.timedelta(hours=5,minutes=30))).date()==today:return "daily"
                   return None
-              if run["id"] in seeds:return seeds[run["id"]]
+              # Long-form and historical migration jobs remain paused.
               if event in ("schedule","workflow_run"):return None
               if run["event"]=="workflow_dispatch" or (run["event"]=="schedule" and name=="full-pipeline.yml"):
                   return allowed.get(name)
@@ -96,9 +96,7 @@ jobs:
               if re.search(r"upload|publish|deliver|checkpoint|artifact|credential|channel|validate code|whitelist",name,re.I):return False
               good={s["name"] for s in steps if s.get("conclusion")=="success"}
               code=code_for(run,job)
-              # Current shared Cloudflare account is reserved for Hindi. English
-              # production recovery is paused until dedicated credentials are provisioned.
-              if code in ("es","el"):return False
+              if code in ("hl","el"):return False
               if code=="kaggle":
                   if name!="Submit or collect private GPU benchmark (no queue wait)":return False
               elif code in ("hl","el"):
@@ -106,7 +104,11 @@ jobs:
               elif code in ("hs","es"):
                   if not {"Restore same-episode Shorts assets","Preserve Shorts assets after interruption"}<=good:return False
               else:return False
-              return transient(terminal(api(f"actions/jobs/{job['id']}/logs",raw=True)))
+              try:
+                  return transient(terminal(api(f"actions/jobs/{job['id']}/logs",raw=True)))
+              except (RuntimeError,subprocess.TimeoutExpired):
+                  print(f"Job {job['id']}: log unavailable; no unsafe retry")
+                  return False
           
           assert transient("RetryLater: Kaggle GPU batch submitted")
           assert transient("ProviderUnavailable: Google Gemini API HTTP 429")
@@ -120,7 +122,7 @@ jobs:
           # During the migration, the two explicitly requested private test seeds may settle.
           # Once today's scheduled production exists, only that run is eligible.
           def groups(run):
-              return codes if scope(run) in ("combined","daily") else ("hl","el") if scope(run)=="long-recovery" else (scope(run),)
+              return ("hs","es") if scope(run)=="daily" else codes if scope(run)=="combined" else ("hl","el") if scope(run)=="long-recovery" else (scope(run),)
           daily=[r for r in runs if scope(r)=="daily"]
           if event=="schedule" and daily:runs=daily[:1]
           for run in runs:
