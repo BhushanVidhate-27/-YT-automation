@@ -141,3 +141,8 @@ class DailyQuotaTests(unittest.TestCase):
             w.preflight_claims("es",brief,scripts,source,lambda *a:{"pass":True,"issues":[]})
             with self.assertRaises(ReviewRequired):
                 w.preflight_claims("es",brief,scripts,{},lambda *a:{"pass":True,"issues":[]})
+
+    def test_preflight_uses_structured_response_and_cutoff(self):
+        source=Path(w.__file__).read_text()
+        self.assertIn('schema={"type":"OBJECT","properties":{"pass":{"type":"BOOLEAN"}',source)
+        self.assertIn('base.before_cutoff(180)\n            preflight_claims',source)
