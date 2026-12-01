@@ -107,15 +107,10 @@ jobs:
       - name: Verify draft runner offline
         working-directory: production
         run: |
-          cp ../control/ops/overnight-drafts-20261130.py ../control/ops/daily-quota-drafts.py .
-          python -m py_compile overnight-*.py daily-quota-drafts.py
+          cp ../control/ops/overnight-drafts-20261130.py ../control/ops/daily-quota-drafts.py ../control/ops/draft_checkpoint.py .
+          python -m py_compile overnight-*.py daily-quota-drafts.py draft_checkpoint.py
           python -m unittest discover -s ../control/ops -p 'test_daily_quota_drafts.py'
-      - name: Restore same-wave assets
-        uses: actions/cache/restore@v4
-        with:
-          path: production/short_output
-          key: daily-quota-draft-${{ matrix.code }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: overnight-draft-${{ matrix.code }}-${{ github.run_id }}-
+          python -m unittest discover -s ../control/ops -p 'test_draft_checkpoint.py'
       - name: Verify offline production tests
         working-directory: production
         run: |
@@ -125,9 +120,11 @@ jobs:
       - name: Generate and save draft only
         working-directory: production
         run: python -u daily-quota-drafts.py ${{ matrix.code }}
-      - name: Preserve same-wave assets
+      - name: Preserve local emergency recovery artifact
         if: ${{ !cancelled() }}
-        uses: actions/cache/save@v4
+        uses: actions/upload-artifact@v4
         with:
-          path: production/short_output
-          key: overnight-draft-${{ matrix.code }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: unfinished-${{ matrix.code }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: production/short_output/
+          if-no-files-found: ignore
+          retention-days: 14

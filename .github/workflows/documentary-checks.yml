@@ -77,6 +77,7 @@ jobs:
         run: |
           python -m py_compile ops/daily-quota-drafts.py ops/overnight-quota-20261130.py ops/overnight-drafts-20261130.py
           python -m unittest discover -s ops -p 'test_daily_quota_drafts.py' -v
+          python -m unittest discover -s ops -p 'test_draft_checkpoint.py' -v
           python - <<'PY'
           import pathlib, re, textwrap
           for name in ("daily-language-shorts.yml","youtube-recovery.yml"):

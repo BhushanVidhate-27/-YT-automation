@@ -12,6 +12,9 @@ from pathlib import Path
 UTC=dt.timezone.utc
 MAX_CALLS=18
 
+class DraftDeferred(RuntimeError):
+    pass
+
 def load(name,filename):
     spec=importlib.util.spec_from_file_location(name,Path(__file__).with_name(filename))
     module=importlib.util.module_from_spec(spec)
@@ -107,15 +110,42 @@ def main(code):
         record=ledger["accounts"].setdefault(account_key(account),{"exhausted":False,"attempts":0})
         if type(record.get("exhausted")) is not bool:raise RuntimeError("Invalid exhaustion record")
     persist()
-    if all(ledger["accounts"][account_key(a)]["exhausted"] for a,_ in pool):
-        print("NO_DRAFT: all assigned accounts exhausted",flush=True)
-        return
+    from draft_checkpoint import Checkpoint,review_ready
+    actual_run=os.environ["GITHUB_RUN_ID"]
+    all_exhausted=lambda:all(ledger["accounts"][account_key(a)]["exhausted"] for a,_ in pool)
+    # No new episode when both providers have exhausted their allowance.
+    # A saved reviewed video may still be delivered without new inference.
+    if all_exhausted():
+        parent=create_folder(service,root,"Unfinished")
+        pointers=list_children(service,parent,"ACTIVE-"+code.upper()+".json")
+        if len(pointers)>1:raise RuntimeError("Duplicate active pointer")
+        if not pointers:
+            print("NO_DRAFT: all assigned accounts exhausted",flush=True)
+            return
+        pointer=download_json(service,pointers[0]["id"])
+        rows=list_children(service,pointer["folder"],"CHECKPOINT.json")
+        if len(rows)!=1:raise RuntimeError("Invalid active checkpoint")
+        saved=download_json(service,rows[0]["id"])
+        if saved.get("status")!="active" or saved.get("paused_day")==marker["utc_day"]:
+            print("NO_DRAFT: all assigned accounts exhausted; unfinished assets retained",flush=True)
+            return
     key=marker["slot"]
     if key in ledger["slots"]:
         print("NO_DRAFT: wave already claimed; no duplicate spend",flush=True)
         return
     ledger["slots"][key]={"run_id":os.environ["GITHUB_RUN_ID"],"state":"claimed","calls":0}
     persist()
+    recovery=Checkpoint(service,root,code,actual_run)
+    recovery.restore()
+    # Stable logical episode ID keeps Drive plan, rejected-image archive and
+    # stage hashes consistent across real GitHub run IDs (recorded separately).
+    os.environ["GITHUB_RUN_ID"]=recovery.episode
+    os.environ.pop("SHORTS_RESUME_RUN_ID",None)
+    if recovery.resumed:
+        plans=list_children(service,root,"bilingual_short_"+recovery.episode)
+        if len(plans)>1:raise RuntimeError("Duplicate episode folder")
+        if plans and list_children(service,plans[0]["id"],"SHORTS_PLAN.json"):
+            os.environ["SHORTS_RESUME_RUN_ID"]=recovery.episode
     def allowance():
         return MAX_CALLS
     def guard(limit):
@@ -125,13 +155,14 @@ def main(code):
             record=ledger["slots"][key]
             if orientation!="portrait" or len(refs)>4:
                 raise RuntimeError("Unsafe image request shape")
+            recovery.save("before_image_request")
             for account,token in pool:
                 state=ledger["accounts"][account_key(account)]
                 if state["exhausted"]:continue
                 for attempt in range(2):
                     base.before_cutoff(240)
                     if record["calls"]>=limit:
-                        raise RuntimeError("Per-episode image request cap reached")
+                        raise DraftDeferred("Per-wave image request cap reached")
                     record["calls"]+=1
                     state["attempts"]=state.get("attempts",0)+1
                     persist()
@@ -156,8 +187,8 @@ def main(code):
                             break
                         raise
             if all(ledger["accounts"][account_key(a)]["exhausted"] for a,_ in pool):
-                raise RuntimeError("All assigned Cloudflare accounts exhausted")
-            raise RuntimeError("Cloudflare temporarily unavailable; retry in a later wave")
+                raise DraftDeferred("All assigned Cloudflare accounts exhausted")
+            raise DraftDeferred("Cloudflare temporarily unavailable; retry in a later wave")
         rv.cloudflare_reference_image=bounded
     base.allowance=allowance
     base.install_guard=guard
@@ -172,14 +203,47 @@ def main(code):
                 return brief,scripts
         raise RuntimeError("Approved PDF topics exhausted; no repeated topic")
     fiction.select=select
+    import shorts_stages as ss
+    import manual_pipeline as mp
+    original_stage=ss.main
+    original_review=mp.review
+    def checkpoint_stage(stage):
+        original_stage(stage)
+        if stage=="reserve" and not (recovery.out/"SHORTS_PLAN.json").is_file():
+            folders=list_children(service,root,"bilingual_short_"+recovery.episode)
+            if len(folders)!=1:raise RuntimeError("Original plan folder missing")
+            rows=list_children(service,folders[0]["id"],"SHORTS_PLAN.json")
+            if len(rows)!=1:raise RuntimeError("Original plan missing")
+            (recovery.out/"SHORTS_PLAN.json").write_text(json.dumps(download_json(service,rows[0]["id"]),ensure_ascii=False))
+        recovery.save("stage_"+stage)
+    def checkpoint_review(value):
+        original_review(value)
+        recovery.save("review_passed")
+    ss.main=checkpoint_stage
+    mp.review=checkpoint_review
     try:
         sys.argv=[sys.argv[0],code]
-        base.main()
+        if review_ready(recovery.out,code,recovery.episode):
+            base.save_draft(code)
+        else:
+            base.main()
+        recovery.save("verified_drive_draft","complete")
         ledger["slots"][key]["state"]="draft_verified"
-    except BaseException:
-        ledger["slots"][key]["state"]="held"
+    except BaseException as exc:
+        from production_policy import failure_state
+        state=failure_state(exc)
+        # Never retry a content/safety review hold automatically. Preserve it
+        # for inspection while allowing later waves to start a new topic.
+        status="review_required" if state=="review_required" else "active"
+        paused_day=marker["utc_day"] if all_exhausted() and isinstance(exc,DraftDeferred) else None
+        recovery.save(type(exc).__name__,status,paused_day)
+        ledger["slots"][key]["state"]="held" if status=="review_required" else "unfinished"
+        if isinstance(exc,DraftDeferred):
+            print("DRAFT_DEFERRED: "+str(exc),flush=True)
+            return
         raise
     finally:
+        os.environ["GITHUB_RUN_ID"]=actual_run
         persist()
 
 if __name__=="__main__":
