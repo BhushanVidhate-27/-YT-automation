@@ -124,3 +124,20 @@ class DailyQuotaTests(unittest.TestCase):
         workflow=(Path(w.__file__).parent.parent/".github/workflows/daily-quota-drafts.yml").read_text()
         self.assertIn("paths: ['ops/nightly-recovery-request.json']",workflow)
         self.assertIn("requested != json.loads(sys.argv[1])",workflow)
+
+    def test_preflight_rejects_unsupported_narration(self):
+        import sys
+        from types import SimpleNamespace
+        class ReviewRequired(ValueError):pass
+        brief={"catalog_id":"ref"}
+        scripts={"en":{"title":"An ancient street","beats":[{"narration":"Ancient people used elevators."}]}}
+        source={"id":"ref","text":"Ancient apartments had stairs."}
+        with patch.dict(sys.modules,{"production_policy":SimpleNamespace(ReviewRequired=ReviewRequired)}):
+            with self.assertRaises(ReviewRequired):
+                w.preflight_claims("es",brief,scripts,source,lambda *a:{"pass":False,"issues":["unsupported"]})
+            with self.assertRaises(ReviewRequired):
+                w.preflight_claims("es",brief,scripts,source,lambda *a:{"pass":True,"issues":["unsupported"]})
+            scripts["en"]["beats"][0]["narration"]="Ancient apartments had stairs."
+            w.preflight_claims("es",brief,scripts,source,lambda *a:{"pass":True,"issues":[]})
+            with self.assertRaises(ReviewRequired):
+                w.preflight_claims("es",brief,scripts,{},lambda *a:{"pass":True,"issues":[]})
