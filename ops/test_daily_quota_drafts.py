@@ -81,3 +81,41 @@ class DailyQuotaTests(unittest.TestCase):
         with self.assertRaises(w.DraftDeferred):
             w.request_with_fallback(pool,states.__getitem__,temporary,lambda:None,lambda:None,lambda:None)
         self.assertTrue(all(not x["exhausted"] and x["attempts"]==2 for x in states.values()))
+
+
+    def test_reference_bank_partition_preserves_legacy_plans(self):
+        import sys
+        from types import SimpleNamespace
+        old=lambda variant: iter([{"id":"legacy-"+variant,"text":"unchanged"}])
+        catalog=SimpleNamespace(premises=old,RULES="Original rules")
+        with patch.dict(sys.modules,{"pdf_ancient_topics":catalog}):
+            self.assertEqual(w.install_history_reference_bank(Path(__file__).with_name("history_reference_bank.json")),100)
+            a=list(catalog.premises("v1"))
+            b=list(catalog.premises("v2"))
+            self.assertEqual(a[0],{"id":"legacy-v1","text":"unchanged"})
+            self.assertEqual(b[0],{"id":"legacy-v2","text":"unchanged"})
+            self.assertEqual(len(a),51)
+            self.assertEqual(len(b),51)
+            self.assertFalse({r["id"] for r in a}&{r["id"] for r in b})
+            self.assertEqual(len({r["topic"] for r in a[1:]+b[1:]}),100)
+            self.assertIn("hypothetical",catalog.RULES)
+            self.assertTrue(all(r["source_urls"] for r in a[1:]+b[1:]))
+            self.assertEqual(list(catalog.premises("v1")),a)
+    def test_reference_bank_rejects_duplicate_or_missing_rows(self):
+        import json
+        import sys
+        import tempfile
+        from types import SimpleNamespace
+        catalog=SimpleNamespace(premises=lambda variant: iter([]),RULES="")
+        bank=json.loads(Path(__file__).with_name("history_reference_bank.json").read_text())
+        bank["entries"][1]=dict(bank["entries"][0])
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)/"invalid.json"
+            p.write_text(json.dumps(bank))
+            with patch.dict(sys.modules,{"pdf_ancient_topics":catalog}):
+                with self.assertRaises(RuntimeError):
+                    w.install_history_reference_bank(p)
+    def test_reference_bank_present_in_nightly_runtime(self):
+        runner=Path(w.__file__).read_text()
+        self.assertIn('install_history_reference_bank(Path(__file__).resolve().parent.parent / "control" / "ops" / "history_reference_bank.json")',runner)
+        self.assertLess(runner.index('install_history_reference_bank(Path(__file__)'),runner.index('fiction.select=select'))
