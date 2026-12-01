@@ -106,6 +106,48 @@ def account_pool():
     return pairs
 
 
+def install_history_reference_bank(path):
+    """Expand the approved catalog without invalidating existing reservations."""
+    import pdf_ancient_topics as catalog
+    data=json.loads(Path(path).read_text(encoding="utf-8"))
+    rows=data["entries"]
+    if data.get("version")!=1 or len(rows)!=100:
+        raise RuntimeError("Invalid reference bank version/count")
+    if len({r["id"] for r in rows})!=100 or len({r["title"].casefold() for r in rows})!=100:
+        raise RuntimeError("Duplicate reference bank ID/title")
+    allowed={"ancient_lifestyle","mystery","historical_pov","imagination","ancient_innovations"}
+    for i,row in enumerate(rows,1):
+        if (row["id"]!=f"history-ref-{i:03d}" or row["category"] not in allowed
+                or not 8<=len(row["title"])<=85 or len(row["script"].split())<25
+                or not row["source_urls"] or any(not u.startswith("https://") for u in row["source_urls"])):
+            raise RuntimeError("Invalid history reference row")
+    original=catalog.premises
+    def expanded(variant):
+        if variant not in ("v1","v2"):raise ValueError("Invalid Shorts variant")
+        # Keep original sources and their digests/IDs intact for resumed plans.
+        yield from original(variant)
+        # Alternating IDs preserve the disjoint channel partitions.
+        for i,row in enumerate(rows,1):
+            if (i%2==1)!=(variant=="v1"):continue
+            note=("Original reference narration; not a primary historical source. "
+                  "Use the linked research starting points; do not introduce unverified claims. "
+                  "Where the script says imagine, fictional or POV, explicitly frame the scene as hypothetical. "
+                  "Never claim invented dialogue, time travel or a modern object was historically real. "
+                  "Category: "+row["category"]+". Reference narration: "+row["script"])
+            yield {"id":row["id"],"topic":row["title"],"title":row["title"],
+                   "text":note,"source_urls":row["source_urls"],
+                   "pdf_topic_number":100+i,"genre":"pdf-ancient-history"}
+    catalog.premises=expanded
+    catalog.RULES += ("\nFor titles beginning with a reference-bank ID or matching its assigned reference narration, "
+                      "the reference is an original editorial starting point, not independently verified proof. "
+                      "Use an explicit Imagine/POV/fiction marker for hypothetical scenes. "
+                      "For imagination and historical POV entries only, clearly fictional modern-object comparisons "
+                      "are allowed; all historical claims must stay within the supplied factual context. "
+                      "Adapt the reference into eight fresh beats and distinct natural Hindi/English titles. "
+                      "No copied competitor narration, footage or images. Omit uncertain unsupported details.")
+    return len(rows)
+
+
 def main(code):
     if code not in ("es","hs"):raise RuntimeError("Invalid language")
     marker=json.loads(os.environ["DRAFT_WAVE_MARKER"])
@@ -216,6 +258,7 @@ def main(code):
     base.install_guard=guard
     # Separate languages use their own durable per-channel history. Prefer disjoint
     # source partitions, then unused topics from the other approved partition.
+    install_history_reference_bank(Path(__file__).resolve().parent.parent / "control" / "ops" / "history_reference_bank.json")
     import cartoon_fiction as fiction
     def select(reserved,topics):
         first,second=("v1","v2") if code=="es" else ("v2","v1")
@@ -223,7 +266,7 @@ def main(code):
             if any(p["id"] not in reserved and fiction.normalized(p["topic"]) not in topics for p in fiction.premises(variant)):
                 brief,scripts,_=fiction.plan(variant,reserved,topics)
                 return brief,scripts
-        raise RuntimeError("Approved PDF topics exhausted; no repeated topic")
+        raise RuntimeError("Approved history catalog exhausted; no repeated topic")
     fiction.select=select
     import shorts_stages as ss
     import manual_pipeline as mp
