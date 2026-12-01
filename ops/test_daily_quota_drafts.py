@@ -40,3 +40,15 @@ class DailyQuotaTests(unittest.TestCase):
         w.window({"utc_day":"2026-12-01","slot":"2026-12-01T14:30:00Z"},slot)
         with self.assertRaises(RuntimeError):
             w.window({"utc_day":"2026-12-01","slot":"2026-12-01T13:30:00Z"},slot)
+    def test_native_schedule_slot(self):
+        utc=w.UTC
+        self.assertEqual(w.current_marker(dt.datetime(2026,12,1,14,37,tzinfo=utc)),{"utc_day":"2026-12-01","slot":"2026-12-01T14:30:00Z"})
+        self.assertEqual(w.current_marker(dt.datetime(2026,12,1,22,45,tzinfo=utc))["slot"],"2026-12-01T22:30:00Z")
+        for hour,minute in ((13,59),(14,29),(22,51),(23,30),(0,30)):
+            with self.assertRaises(RuntimeError):w.current_marker(dt.datetime(2026,12,1,hour,minute,tzinfo=utc))
+    def test_native_trigger_is_self_contained(self):
+        workflow=(Path(w.__file__).parent.parent/".github/workflows/daily-quota-drafts.yml").read_text()
+        self.assertIn("30 14-22 * * *",workflow)
+        self.assertIn("DRAFT_WAVE_MARKER",workflow)
+        self.assertNotIn("ops/daily-quota-wave.json",workflow)
+        self.assertNotIn("CF_ANALYTICS_TOKEN",workflow)

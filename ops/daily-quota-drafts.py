@@ -32,6 +32,16 @@ def window(marker,now):
         raise RuntimeError("Stale wave or insufficient time before 05:00 IST")
     return slot,cutoff
 
+def current_marker(now):
+    """Derive one wave for both jobs from the UTC clock; no external trigger."""
+    slot=now.astimezone(UTC).replace(minute=30,second=0,microsecond=0)
+    if slot>now:
+        slot-=dt.timedelta(hours=1)
+    marker={"utc_day":slot.date().isoformat(),"slot":slot.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    window(marker,now)
+    return marker
+
+
 def verify_distinct():
     a,b=(os.getenv("CF_ACCOUNT_"+s,"") for s in ("EN","HI"))
     x,y=(os.getenv("DRIVE_ROOT_"+s,"") for s in ("EN","HI"))
@@ -63,7 +73,7 @@ def account_pool():
 
 def main(code):
     if code not in ("es","hs"):raise RuntimeError("Invalid language")
-    marker=json.loads(Path("daily-wave.json").read_text())
+    marker=json.loads(os.environ["DRAFT_WAVE_MARKER"])
     now=clock()
     slot,cutoff=window(marker,now)
     base=load("base_draft","overnight-drafts-20261130.py")
@@ -174,4 +184,5 @@ def main(code):
 
 if __name__=="__main__":
     if sys.argv[1]=="distinct":verify_distinct()
+    elif sys.argv[1]=="slot":print(json.dumps(current_marker(clock()),separators=(",",":")))
     else:main(sys.argv[1])

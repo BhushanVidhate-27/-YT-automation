@@ -1,8 +1,7 @@
 name: Daily parallel quota drafts
 on:
-  push:
-    branches: [main]
-    paths: ['ops/daily-quota-wave.json']
+  schedule:
+    - cron: '30 14-22 * * *' # 20:00–04:00 IST, hourly
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +11,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
+    outputs:
+      marker: ${{ steps.wave.outputs.marker }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -25,6 +26,11 @@ jobs:
           DRIVE_ROOT_EN: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_ENGLISH }}
           DRIVE_ROOT_HI: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
         run: python3 ops/daily-quota-drafts.py distinct
+      - name: Resolve the current eligible IST wave
+        id: wave
+        run: |
+          marker="$(python3 ops/daily-quota-drafts.py slot)"
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
   draft:
     needs: verify
     concurrency:
@@ -49,6 +55,7 @@ jobs:
             suffix: HINDI
             cf_suffix: BACKUP
     env:
+      DRAFT_WAVE_MARKER: ${{ needs.verify.outputs.marker }}
       MANUAL_FULL_PIPELINE: 'true'
       MANUAL_PUBLIC_RELEASE: 'false'
       MANUAL_PRIVATE_TEST: 'false'
@@ -101,7 +108,6 @@ jobs:
         working-directory: production
         run: |
           cp ../control/ops/overnight-drafts-20261130.py ../control/ops/daily-quota-drafts.py .
-          cp ../control/ops/daily-quota-wave.json daily-wave.json
           python -m py_compile overnight-*.py daily-quota-drafts.py
           python -m unittest discover -s ../control/ops -p 'test_daily_quota_drafts.py'
       - name: Restore same-wave assets
