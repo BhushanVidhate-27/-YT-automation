@@ -3,6 +3,9 @@ on:
   schedule:
     - cron: '30 14-22 * * *' # 20:00–04:00 IST, hourly
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ops/nightly-recovery-request.json']
 permissions:
   contents: read
   packages: read
@@ -30,6 +33,15 @@ jobs:
         id: wave
         run: |
           marker="$(python3 ops/daily-quota-drafts.py slot)"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            python3 - "$marker" <<'PY'
+          import json, sys
+          from pathlib import Path
+          requested=json.loads(Path("ops/nightly-recovery-request.json").read_text())
+          if requested != json.loads(sys.argv[1]):
+              raise SystemExit("Recovery request is not for the current eligible slot")
+          PY
+          fi
           echo "marker=$marker" >> "$GITHUB_OUTPUT"
   draft:
     needs: verify

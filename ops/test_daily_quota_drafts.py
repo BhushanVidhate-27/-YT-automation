@@ -119,3 +119,8 @@ class DailyQuotaTests(unittest.TestCase):
         runner=Path(w.__file__).read_text()
         self.assertIn('install_history_reference_bank(Path(__file__).resolve().parent.parent / "control" / "ops" / "history_reference_bank.json")',runner)
         self.assertLess(runner.index('install_history_reference_bank(Path(__file__)'),runner.index('fiction.select=select'))
+
+    def test_recovery_trigger_is_scoped(self):
+        workflow=(Path(w.__file__).parent.parent/".github/workflows/daily-quota-drafts.yml").read_text()
+        self.assertIn("paths: ['ops/nightly-recovery-request.json']",workflow)
+        self.assertIn("requested != json.loads(sys.argv[1])",workflow)
