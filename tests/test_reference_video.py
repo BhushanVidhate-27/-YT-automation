@@ -255,6 +255,21 @@ class ImageFirstReferenceTests(unittest.TestCase):
                 generate.assert_not_called()
                 review.assert_not_called()
 
+    def test_anchor_repair_is_exact_episode_scene_and_one_time(self):
+        cache={"blocked":{"0":"Visual consistency QC failed: hair differs",
+                          "2":"Cloudflare reference-image prompt safety refusal; manual review required",
+                          "3":"Visual consistency QC failed: hair differs"},
+               "attempts":{"0":3,"2":3,"3":3},"accepted":{},"pending_requests":{}}
+        with patch.dict(os.environ,{"SHORTS_RESUME_RUN_ID":"other","MIGRATION_LANGUAGE":"en"}):
+            self.assertFalse(rv.authorize_anchor_repair(cache,0))
+        with patch.dict(os.environ,{"SHORTS_RESUME_RUN_ID":"46637690380","MIGRATION_LANGUAGE":"en"}):
+            self.assertFalse(rv.authorize_anchor_repair(cache,2))
+            self.assertFalse(rv.authorize_anchor_repair(cache,3))
+            self.assertTrue(rv.authorize_anchor_repair(cache,0))
+            self.assertEqual(cache["attempts"]["0"],3)
+            cache["blocked"]["0"]="Visual consistency QC failed: hair differs"
+            self.assertFalse(rv.authorize_anchor_repair(cache,0))
+
     def test_reference_changes_are_detected_before_publication(self):
         refs=bundle()
         with tempfile.TemporaryDirectory() as folder:

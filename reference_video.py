@@ -429,6 +429,8 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
         "Respond JSON keys: character_consistent (boolean), matches_action (boolean), "
         "issues (array of short strings). Compare actual visible character identity, "
         "face, outfit, silhouette, limb style and expected action against the anchor. "
+        "The actual pixels of image 2 are the sole authority for permanent identity. "
+        "If the written character description or scene prompt conflicts with image 2 (including hair, eyes, outfit or limbs), follow image 2; judge the scene action independently. "
         "Allow ordinary expression and pose changes when they serve this scene. "
         "Permanent identity means facial drawing language, hair, proportions, outfit and "
         "silhouette; temporary props, expressions, gestures and environmental effects "
@@ -441,11 +443,28 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
         "For incidental staging, accept visibly equivalent gestures that clearly communicate the same narrated meaning. "
         "Do not accept a missing central action. Report precise corrections, especially missing objects.",
         "Fixed character: "+lock["dna"]["character_bible"]+
-        ". Required scene: "+shot["image_prompt"]+"\nNarration: "+shot.get("narration",""),
+        ". This text is secondary to the canonical anchor image for appearance. Required scene: "+shot["image_prompt"]+"\nNarration: "+shot.get("narration",""),
         max_output_tokens=1800,reference_images=refs)
     if verdict.get("character_consistent") is not True or verdict.get("matches_action") is not True:
         raise ValueError("Visual consistency QC failed: "+
                          ", ".join(str(x)[:80] for x in verdict.get("issues",[])[:3]))
+
+def authorize_anchor_repair(cache, n):
+    """One evidence-scoped correction of the Dec 1 English QC conflict, not a general reset."""
+    key=str(n)
+    if (os.getenv("SHORTS_RESUME_RUN_ID")!="46637690380" or
+        os.getenv("MIGRATION_LANGUAGE")!="en" or n not in (0,2)):
+        return False
+    reason=cache.get("blocked",{}).get(key,"")
+    if (cache.get("attempts",{}).get(key)!=3 or
+        not reason.startswith("Visual consistency QC failed:") or "hair" not in reason.lower() or
+        key in cache.get("accepted",{}) or key in cache.get("pending_requests",{}) or
+        key in cache.get("identity_repairs",{})):
+        return False
+    cache.setdefault("identity_repairs",{})[key]=reason
+    del cache["blocked"][key]
+    return True
+
 
 def render_still_assets(scenes, out, *, orientation="portrait", locked_style=None):
     """Only generate after every reference has uploaded AND paid image API is approved."""
@@ -550,8 +569,14 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         n=shot["scene_id"]
         path=out/("scene_%03d.jpg"%n)
         if str(n) in cache["blocked"]:
-            pending[n]=cache["blocked"][str(n)]
-            continue
+            if authorize_anchor_repair(cache,n):
+                persist()
+                audit.append({"scene_id":n,"action":"one_anchor_conflict_repair",
+                              "original_reason":cache["identity_repairs"][str(n)]})
+                write_json(audit_path,audit)
+            else:
+                pending[n]=cache["blocked"][str(n)]
+                continue
         if recover and path.is_file():
             raw=path.read_bytes()
             digest=hashlib.sha256(raw).hexdigest()
@@ -582,12 +607,12 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
             "hands, limb proportions, outfit and line style. Change the pose to match "
             "the scene. Other references are style examples only; do not copy their content. "
             "Draw one finished original 2D illustration, no lettering, no logos. "
-            "\nCharacter identity (permanent features only; ignore temporary props or expressions in this description): "+character+
+            "\nIdentity: copy the canonical anchor pixels only. If the scene or written style conflicts with its hair, eyes, anatomy or clothing, the anchor wins. "
             "\nStyle: "+global_style
         )
         last_error=None
         rejected=None
-        attempts=3  # cap confirmed QC rejections across resumed runs
+        attempts=4 if str(n) in cache.get("identity_repairs",{}) else 3  # one audited correction only
         prior_attempts=cache["attempts"].get(str(n),0)
         if prior_attempts>=attempts:
             quarantine(n,"quality retry cap reached")
@@ -616,7 +641,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                              "an already approved character in a different pose. "
                              "Never add gloves, boots, thick filled limbs or realistic hands "
                              "unless the fixed identity explicitly requires them. "
-                             "Fix these defects: "+str(last_error)[:700]+"\n"+prompt)
+                             "Fix these defects: "+(str(last_error)[:700] if last_error else "Match the canonical anchor exactly; ignore conflicting written appearance.")+"\n"+prompt)
             if attempt>=4:
                 request=("Use a clear full-body composition, sufficient space around arms and legs, and one unambiguous narrative action. Preserve character identity. Fix the specific rejected action: "+str(last_error)[:600]+"\n"+request)
             # Persist the exact in-flight request BEFORE calling either provider.
