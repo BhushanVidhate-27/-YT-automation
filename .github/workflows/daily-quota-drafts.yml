@@ -26,6 +26,9 @@ jobs:
         run: python3 ops/daily-quota-drafts.py distinct
   draft:
     needs: verify
+    concurrency:
+      group: ${{ matrix.code == 'es' && 'migration-es' || 'migration-hs' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     container:
@@ -93,7 +96,7 @@ jobs:
           path: control
       - uses: actions/checkout@v4
         with:
-          ref: 5511d5e31d5ef7117fd48a59fdcaca15315d3d13
+          ref: 51d88f93f5040fb008c74965764ffcbf14fca80d
           path: production
       - name: Verify draft runner and quota without generating
         working-directory: production

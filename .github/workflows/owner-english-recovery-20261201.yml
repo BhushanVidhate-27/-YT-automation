@@ -1,0 +1,24 @@
+name: Owner English Shorts recovery December 1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/owner-english-recovery-20261201.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: english-recovery-46637690380
+  cancel-in-progress: false
+jobs:
+  es:
+    uses: ./.github/workflows/es.yml
+    with:
+      resume_run_id: '46637690380'
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: false
+      publish_public: true
+    secrets: inherit

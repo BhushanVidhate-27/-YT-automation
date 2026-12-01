@@ -41,3 +41,9 @@ class DailyQuotaTests(unittest.TestCase):
         quota.usage.side_effect=None
         quota.usage.return_value=1234
         self.assertEqual(w.optional_usage(quota,"account","token"),1234)
+
+    def test_daily_per_account_ceiling_with_and_without_analytics(self):
+        self.assertEqual(w.remaining_calls({'attempted_neurons':9490}),0)
+        self.assertEqual(w.remaining_calls({'attempted_neurons':260,'baseline':9000}),1)
+        self.assertEqual(w.remaining_calls({'attempted_neurons':0,'measured_used':9500}),0)
+        self.assertEqual(w.remaining_calls({'attempted_neurons':0}),73)

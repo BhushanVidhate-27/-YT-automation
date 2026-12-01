@@ -75,6 +75,13 @@ def optional_usage(quota,account,token):
         print("Cloudflare analytics unavailable; balance unknown; using owner-confirmed free tier and bounded requests",flush=True)
         return None
 
+def remaining_calls(record):
+    """Conservative per-account ceiling, even when analytics is unavailable."""
+    used=max(record.get("measured_used",0),
+             record.get("baseline",0)+record["attempted_neurons"])
+    return max(0,LIMIT-RESERVE-used)//PER_CALL
+
+
 def main(code):
     if code not in ("es","hs"):raise RuntimeError("Invalid language")
     marker=json.loads(Path("daily-wave.json").read_text())
@@ -121,10 +128,15 @@ def main(code):
             measured=optional_usage(quota,account,analytics or token)
             if measured is not None:
                 print("Verified account remaining neurons:",max(0,LIMIT-measured),flush=True)
+                record["measured_used"]=max(record.get("measured_used",0),measured)
+                record["baseline"]=max(record.get("baseline",0),measured-record["attempted_neurons"])
                 if measured>=LIMIT:record["exhausted"]=True
     persist()
     if all(ledger["accounts"][account_key(a)]["exhausted"] for a,_,_ in pool):
         print("NO_DRAFT: all assigned accounts exhausted",flush=True)
+        return
+    if sum(remaining_calls(ledger["accounts"][account_key(a)]) for a,_,_ in pool if not ledger["accounts"][account_key(a)]["exhausted"])<MIN_CALLS:
+        print("NO_DRAFT: conservative daily budget cannot support a complete draft",flush=True)
         return
     key=marker["slot"]
     if key in ledger["slots"]:
@@ -143,11 +155,12 @@ def main(code):
                 raise RuntimeError("Unsafe image request shape")
             for account,token,_ in pool:
                 state=ledger["accounts"][account_key(account)]
-                if state["exhausted"]:continue
+                if state["exhausted"] or remaining_calls(state)==0:continue
                 for attempt in range(2):
                     base.before_cutoff(240)
                     if record["calls"]>=limit:
                         raise RuntimeError("Per-episode image request cap reached")
+                    if remaining_calls(state)==0:break
                     record["calls"]+=1
                     state["attempted_neurons"]+=PER_CALL
                     persist()
