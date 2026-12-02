@@ -41,7 +41,10 @@ def current_marker(now):
     if slot>now:
         slot-=dt.timedelta(hours=1)
     marker={"utc_day":slot.date().isoformat(),"slot":slot.strftime("%Y-%m-%dT%H:%M:%SZ")}
-    window(marker,now)
+    try:
+        window(marker,now)
+    except RuntimeError as exc:
+        return {"skip":True,"reason":str(exc),"slot":marker["slot"]}
     return marker
 
 
@@ -347,6 +350,9 @@ def main(code):
         ledger["slots"][key]["state"]="held" if status=="review_required" else "unfinished"
         if isinstance(exc,DraftDeferred):
             print("DRAFT_DEFERRED: "+str(exc),flush=True)
+            return
+        if status=="review_required":
+            print("DRAFT_HELD: "+error_type+": "+str(exc),flush=True)
             return
         raise
     finally:

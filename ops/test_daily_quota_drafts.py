@@ -45,7 +45,9 @@ class DailyQuotaTests(unittest.TestCase):
         self.assertEqual(w.current_marker(dt.datetime(2026,12,1,14,37,tzinfo=utc)),{"utc_day":"2026-12-01","slot":"2026-12-01T14:30:00Z"})
         self.assertEqual(w.current_marker(dt.datetime(2026,12,1,22,45,tzinfo=utc))["slot"],"2026-12-01T22:30:00Z")
         for hour,minute in ((13,59),(14,29),(22,51),(23,30),(0,30)):
-            with self.assertRaises(RuntimeError):w.current_marker(dt.datetime(2026,12,1,hour,minute,tzinfo=utc))
+            skipped=w.current_marker(dt.datetime(2026,12,1,hour,minute,tzinfo=utc))
+            self.assertTrue(skipped.get("skip"))
+            self.assertIn("slot",skipped)
     def test_native_trigger_is_self_contained(self):
         workflow=(Path(w.__file__).parent.parent/".github/workflows/daily-quota-drafts.yml").read_text()
         self.assertIn("30 14-22 * * *",workflow)
