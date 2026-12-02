@@ -92,12 +92,12 @@ jobs:
           print(summary)
           PY
       - name: Retry failed jobs
-        if: steps.diag.outputs.retry == 'true' && github.run_attempt < (fromJSON(inputs.max_auto_retries) + 1)
+        if: steps.diag.outputs.retry == 'true' && github.run_attempt <= fromJSON(inputs.max_auto_retries)
         run: |
           echo "Auto-retrying failed jobs for run $GITHUB_RUN_ID (attempt ${{ github.run_attempt }})"
           gh run rerun "$GITHUB_RUN_ID" --failed -R "$GITHUB_REPOSITORY"
       - name: Mark unrecovered
-        if: steps.diag.outputs.retry != 'true' || github.run_attempt >= (fromJSON(inputs.max_auto_retries) + 1)
+        if: steps.diag.outputs.retry != 'true' || github.run_attempt > fromJSON(inputs.max_auto_retries)
         run: |
           echo "::warning::Self-heal did not auto-rerun. Summary: ${{ steps.diag.outputs.summary }}"
           exit 1
