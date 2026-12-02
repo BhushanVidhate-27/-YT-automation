@@ -205,8 +205,14 @@ def plan(variant,reserved,topics):
         assert_image_authorized()  # Never spend on image API without explicit opt-in
         reference_bundle=load_references()
         style_lock=build_visual_lock(reference_bundle,bilingual.OUT)
-    for source in premises(variant):
-        if source["id"] in reserved or normalized(source["topic"]) in topics:continue
+    sources=list(premises(variant))
+    available=[source for source in sources
+               if source["id"] not in reserved and normalized(source["topic"]) not in topics]
+    if not available and os.getenv("PDF_TOPIC_MODE","false").lower()=="true":
+        fallback_variant="v2" if variant=="v1" else "v1"
+        available=[source for source in premises(fallback_variant)
+                   if source["id"] not in reserved and normalized(source["topic"]) not in topics]
+    for source in available:
         feedback=""
         for attempt in range(3):
             try:

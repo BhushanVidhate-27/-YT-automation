@@ -39,6 +39,15 @@ class FictionTests(unittest.TestCase):
             f.validate_lock(brief,scripts)
             next_brief,_,_=f.plan("v1",{brief["catalog_id"]},{f.normalized(brief["topic"])})
         self.assertNotEqual(brief["catalog_id"],next_brief["catalog_id"])
+    def test_pdf_topic_selection_falls_back_to_unused_partition(self):
+        os.environ["PDF_TOPIC_MODE"]="true"
+        exhausted=list(f.premises("v1"))
+        reserved={source["id"] for source in exhausted}
+        topics={f.normalized(source["topic"]) for source in exhausted}
+        with patch.object(f,"ask",return_value=fake_response()), \
+             patch("gemini_fallback.generate_json",return_value={"pass":True}):
+            brief,_,_=f.plan("v1",reserved,topics)
+        self.assertIn(brief["catalog_id"],{source["id"] for source in f.premises("v2")})
     def test_fiction_reservations_fail_closed_on_mutation(self):
         with patch.object(f,"ask",return_value=fake_response()):
             brief,scripts,_=f.plan("v1",set(),set())
