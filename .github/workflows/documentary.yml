@@ -40,6 +40,15 @@ on:
           - draft-720p
           - delivery-1080p
         default: draft-720p
+      image_provider:
+        description: 'Image generation provider'
+        type: choice
+        options:
+          - cloudflare
+          - comfyui
+          - hybrid
+          - azure_vm
+        default: cloudflare
 permissions:
   contents: read
   packages: read
@@ -107,7 +116,13 @@ jobs:
       VIDEO_WIDTH: ${{ inputs.video_quality == 'delivery-1080p' && '1920' || '1280' }}
       VIDEO_HEIGHT: ${{ inputs.video_quality == 'delivery-1080p' && '1080' || '720' }}
       BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
-      IMAGE_PROVIDER: 'cloudflare'
+      IMAGE_PROVIDER: ${{ inputs.image_provider || 'cloudflare' }}
+      AZURE_VM_IMAGE_ENDPOINT: ${{ secrets.AZURE_VM_IMAGE_ENDPOINT }}
+      AZURE_VM_VIDEO_ENDPOINT: ${{ secrets.AZURE_VM_VIDEO_ENDPOINT }}
+      AZURE_VM_API_KEY: ${{ secrets.AZURE_VM_API_KEY }}
+      AZURE_VM_IMAGE_MODEL: ${{ vars.AZURE_VM_IMAGE_MODEL || '' }}
+      AZURE_VM_VIDEO_MODEL: ${{ vars.AZURE_VM_VIDEO_MODEL || '' }}
+      AZURE_VM_TIMEOUT: ${{ vars.AZURE_VM_TIMEOUT || '180' }}
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}

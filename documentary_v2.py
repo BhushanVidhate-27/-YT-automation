@@ -179,7 +179,7 @@ def image(prompt,i,topic="",narration="",fallback=False):
     provenance.unlink(missing_ok=True)
     if fallback:
         return enh.local_fallback_card(topic,narration,i,dest)
-    if os.getenv("IMAGE_PROVIDER","cloudflare").lower() in ("comfyui","hybrid"):
+    if provider in ("comfyui","hybrid"):
         import comfyui_optional
         try:
             path=comfyui_optional.generate_image(prompt,i,dest)
@@ -188,9 +188,50 @@ def image(prompt,i,topic="",narration="",fallback=False):
                 "fingerprint":fingerprint}),encoding="utf-8")
             return path
         except (OSError,ValueError,RuntimeError,requests.RequestException,TimeoutError) as error:
-            if os.getenv("IMAGE_PROVIDER","cloudflare").lower()=="comfyui":
+            if provider=="comfyui":
                 raise
             print("ComfyUI unavailable; falling back to Cloudflare:",type(error).__name__,flush=True)
+    if provider in ("azure","azure_vm"):
+        endpoint=os.environ.get("AZURE_VM_IMAGE_ENDPOINT","").strip()
+        if not endpoint:
+            raise RuntimeError("AZURE_VM_IMAGE_ENDPOINT is required for IMAGE_PROVIDER=azure_vm")
+        headers={"Content-Type":"application/json"}
+        api_key=os.environ.get("AZURE_VM_API_KEY","").strip()
+        if api_key:
+            headers["Authorization"]="Bearer "+api_key
+        payload={
+            "prompt":prompt[:4000],
+            "model":os.environ.get("AZURE_VM_IMAGE_MODEL",""),
+            "width":int(os.environ.get("VIDEO_WIDTH","1280")),
+            "height":int(os.environ.get("VIDEO_HEIGHT","720")),
+            "seed":i,
+        }
+        timeout=float(os.environ.get("AZURE_VM_TIMEOUT","180"))
+        for attempt in range(3):
+            try:
+                r=requests.post(endpoint,headers=headers,json=payload,timeout=timeout)
+                if r.status_code in TRANSIENT and attempt<2:
+                    time.sleep(3*(2**attempt));continue
+                r.raise_for_status()
+                break
+            except (requests.Timeout,requests.ConnectionError):
+                if attempt==2:raise
+                time.sleep(3*(2**attempt))
+        if r.headers.get("content-type","").startswith("image/"):
+            binary=r.content
+        else:
+            obj=r.json()
+            encoded=obj.get("image") or obj.get("b64_json") or (obj.get("data") or [{}])[0].get("b64_json") or obj.get("result",{}).get("image")
+            if not encoded:
+                raise RuntimeError("Azure VM image endpoint did not return an image")
+            binary=base64.b64decode(encoded)
+        with Image.open(io.BytesIO(binary)) as im:
+            if min(im.size)<256:raise ValueError("Image too small")
+            im.convert("RGB").save(dest,quality=95)
+        provenance.write_text(json.dumps({
+            "kind":"generated_illustration","provider":"azure_vm",
+            "fingerprint":fingerprint,"endpoint":endpoint}),encoding="utf-8")
+        return dest
     account=os.environ["CLOUDFLARE_ACCOUNT_ID"];token=os.environ["CLOUDFLARE_API_TOKEN"]
     url="https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/black-forest-labs/flux-1-schnell"
     for attempt in range(3):

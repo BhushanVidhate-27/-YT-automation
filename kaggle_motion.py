@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 import time
 from uuid import uuid4
 
+import requests
 from PIL import Image
 
 import editorial_profiles as profiles
@@ -47,7 +48,54 @@ def spread_scenes(scenes):
             for i in range(MAX_CLIPS)]
 
 
+def _azure_generate(images, plan, scenes, destination, *, portrait=False):
+    endpoint=os.environ.get("AZURE_VM_VIDEO_ENDPOINT","").strip()
+    if not endpoint:
+        return None
+    destination.mkdir(parents=True, exist_ok=True)
+    headers={"Content-Type":"application/json"}
+    api_key=os.environ.get("AZURE_VM_API_KEY","").strip()
+    if api_key:
+        headers["Authorization"]="Bearer "+api_key
+    timeout=float(os.environ.get("AZURE_VM_TIMEOUT","300"))
+    model=os.environ.get("AZURE_VM_VIDEO_MODEL","")
+    out={}
+    for scene in scenes:
+        prompt=(("" if portrait else standards.STYLE_BLOCK + " ") + plan[scene].get("single_action","")).strip()
+        payload={"prompt":prompt[:4000],"model":model,"seconds":min(MAX_SECONDS,5),"portrait":portrait}
+        try:
+            with Image.open(images[scene]) as im:
+                buf=io.BytesIO(); im.convert("RGB").save(buf,format="JPEG",quality=92)
+            payload["image"]=base64.b64encode(buf.getvalue()).decode("ascii")
+        except Exception:
+            pass
+        try:
+            r=requests.post(endpoint,headers=headers,json=payload,timeout=timeout)
+            r.raise_for_status()
+            target=destination/f"motion-{scene}.mp4"
+            if r.headers.get("content-type","",).startswith("video/") or r.headers.get("content-type","").startswith("application/octet-stream"):
+                target.write_bytes(r.content)
+            else:
+                obj=r.json()
+                encoded=obj.get("video") or obj.get("b64_json") or (obj.get("data") or [{}])[0].get("b64_json")
+                if not encoded:
+                    raise ValueError("No video in Azure response")
+                target.write_bytes(base64.b64decode(encoded))
+            if target.is_file() and target.stat().st_size>1000:
+                out[scene]=target
+        except Exception as error:
+            print(f"Azure motion unavailable for scene {scene} ({type(error).__name__}); continuing", flush=True)
+    return out
+
+
 def generate(images, plan, scenes, destination, *, portrait=False):
+    azure=_azure_generate(images, plan, scenes, destination, portrait=portrait)
+    if azure is not None:
+        if azure:
+            print(f"Azure VM motion generated {len(azure)} clip(s)", flush=True)
+        else:
+            print("Azure VM motion endpoint configured but produced no clips; continuing with stills", flush=True)
+        return azure
     owner = os.getenv("KAGGLE_NOTEBOOK_OWNER", "")
     if not scenes or not re.fullmatch(r"[a-z0-9_]+", owner) or not os.getenv("KAGGLE_API_TOKEN"):
         print("Kaggle motion skipped: no eligible shots or missing Kaggle configuration", flush=True)
