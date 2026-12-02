@@ -22,8 +22,13 @@ def safe_path(root,name):
     if not name or not p.parts or p.is_absolute() or ".." in p.parts or "\\" in name or str(p)!=name:
         raise ValueError("Unsafe checkpoint path")
     target=root.joinpath(*p.parts)
-    if target.is_symlink() or any(x.is_symlink() for x in target.parents if x!=root.parent):
-        raise ValueError("Symlink in checkpoint")
+    cur=target
+    while True:
+        if cur.is_symlink():
+            raise ValueError("Symlink in checkpoint")
+        if cur==root:
+            break
+        cur=cur.parent
     return target
 
 def validate_manifest(record,code,episode):

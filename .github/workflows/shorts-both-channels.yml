@@ -1,0 +1,40 @@
+name: "1) Shorts - Create & Upload Both Channels (EN + HI, parallel)"
+on:
+  workflow_dispatch:
+    inputs:
+      publish_public:
+        description: "Publish public to YouTube (true) or keep private/test (false)"
+        type: boolean
+        default: true
+      test_private:
+        description: "Private test upload only (ignored when publish_public=true)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: shorts-both-channels
+  cancel-in-progress: false
+jobs:
+  en_short:
+    name: English Short (ES)
+    uses: ./.github/workflows/es.yml
+    with:
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: ${{ inputs.publish_public && false || inputs.test_private }}
+      publish_public: ${{ inputs.publish_public }}
+    secrets: inherit
+  hi_short:
+    name: Hindi Short (HS)
+    uses: ./.github/workflows/hs.yml
+    with:
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: ${{ inputs.publish_public && false || inputs.test_private }}
+      publish_public: ${{ inputs.publish_public }}
+    secrets: inherit

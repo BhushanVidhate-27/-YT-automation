@@ -1,0 +1,95 @@
+name: "2) Long Videos - Both Channels (EN + HI)"
+on:
+  workflow_dispatch:
+    inputs:
+      image_provider:
+        description: "Image generation provider"
+        type: choice
+        options:
+          - cloudflare
+          - comfyui
+          - hybrid
+          - azure_vm
+        default: cloudflare
+      video_quality:
+        description: "Render quality"
+        type: choice
+        options:
+          - draft-720p
+          - delivery-1080p
+        default: delivery-1080p
+      entertainment_mode:
+        description: "Experimental entertainment mode"
+        type: boolean
+        default: false
+      entertainment_topic:
+        description: "Optional topic (leave blank for auto)"
+        type: string
+        default: ""
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: long-both-channels
+  cancel-in-progress: false
+jobs:
+  generate_long_videos:
+    name: Generate EN + HI long-form videos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    container:
+      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      IMAGE_PROVIDER: ${{ inputs.image_provider || 'cloudflare' }}
+      AZURE_VM_IMAGE_ENDPOINT: ${{ secrets.AZURE_VM_IMAGE_ENDPOINT }}
+      AZURE_VM_VIDEO_ENDPOINT: ${{ secrets.AZURE_VM_VIDEO_ENDPOINT }}
+      AZURE_VM_API_KEY: ${{ secrets.AZURE_VM_API_KEY }}
+      AZURE_VM_IMAGE_MODEL: ${{ vars.AZURE_VM_IMAGE_MODEL || '' }}
+      AZURE_VM_VIDEO_MODEL: ${{ vars.AZURE_VM_VIDEO_MODEL || '' }}
+      AZURE_VM_TIMEOUT: ${{ vars.AZURE_VM_TIMEOUT || '180' }}
+      VIDEO_RENDERER: ffmpeg
+      VIDEO_WIDTH: ${{ inputs.video_quality == 'delivery-1080p' && '1920' || '1280' }}
+      VIDEO_HEIGHT: ${{ inputs.video_quality == 'delivery-1080p' && '1080' || '720' }}
+      ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode && 'true' || 'false' }}
+      DOCUMENTARY_TOPIC: ${{ inputs.entertainment_topic }}
+      ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      AUDIO_MASTERING: 'true'
+      ENGLISH_TTS_SPEED: '1.0'
+      ENGLISH_VOICE: af_heart
+      PUBLISH: 'false'
+      BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify runtime
+        run: |
+          python -c "import PIL,requests; print('runtime ok')"
+          ffmpeg -hide_banner -version | head -n 1
+      - name: Generate long-form EN + HI videos (preview-safe)
+        run: python documentary_v2.py
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-videos-en-hi
+          path: |
+            output/documentary_en.mp4
+            output/documentary_hi.mp4
+            output/captions_en.srt
+            output/captions_hi.srt
+            output/thumbnail_*.jpg
+            output/quality_report.json
+            output/render_report.json
+            output/script.json
+            output/script_audit.json
+          if-no-files-found: warn
+          retention-days: 14
