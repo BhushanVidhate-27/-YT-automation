@@ -67,7 +67,7 @@ jobs:
             token_uri='https://oauth2.googleapis.com/token',
             client_id=os.environ['YOUTUBE_CLIENT_ID'],
             client_secret=os.environ['YOUTUBE_CLIENT_SECRET'],
-            scopes=['https://www.googleapis.com/auth/youtube.upload','https://www.googleapis.com/auth/youtube'])
+            scopes=['https://www.googleapis.com/auth/youtube.upload','https://www.googleapis.com/auth/youtube.readonly'])
           yt=build('youtube','v3',credentials=creds,cache_discovery=False)
           body={'snippet':{'title':title,'description':desc[:4900],'categoryId':'24','defaultLanguage':lang,'tags':['Shorts']},
                 'status':{'privacyStatus':privacy,'selfDeclaredMadeForKids':False}}
