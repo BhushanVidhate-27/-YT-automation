@@ -16,45 +16,7 @@ concurrency:
   group: daily-language-shorts
   cancel-in-progress: false
 jobs:
-  day_guard:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    outputs:
-      launch: ${{ steps.guard.outputs.launch }}
-    steps:
-      - id: guard
-        name: Prevent a second daily episode, including delayed schedule events
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python3 - <<'PY'
-          import datetime as dt, json, os, urllib.request, urllib.parse
-          ist=dt.timezone(dt.timedelta(hours=5,minutes=30))
-          rid=int(os.environ["GITHUB_RUN_ID"])
-          base="https://api.github.com/repos/"+os.environ["GITHUB_REPOSITORY"]
-          def api(path):
-              req=urllib.request.Request(base+path,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json"})
-              with urllib.request.urlopen(req,timeout=20) as r:return json.load(r)
-          def local_day(r):
-              return dt.datetime.fromisoformat(r["created_at"].replace("Z","+00:00")).astimezone(ist).date()
-          current=api("/actions/runs/"+str(rid))
-          day=local_day(current)
-          midnight=dt.datetime.combine(day,dt.time(),ist).astimezone(dt.timezone.utc)
-          params=urllib.parse.urlencode({"branch":"main","created":">="+midnight.strftime("%Y-%m-%dT%H:%M:%SZ"),"per_page":100})
-          earlier=[]
-          for page in range(1,11):
-              data=api("/actions/workflows/"+str(current["workflow_id"])+"/runs?"+params+"&page="+str(page))
-              rows=data["workflow_runs"]
-              earlier.extend(r for r in rows if r["id"]!=rid and r["run_number"]<current["run_number"] and local_day(r)==day)
-              if len(rows)<100:break
-          else:raise RuntimeError("Cannot establish unique daily run")
-          launch=not earlier
-          print("Daily production allowed" if launch else "Earlier daily run exists; no duplicate production")
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write("launch="+str(launch).lower()+"\n")
-          PY
   es:
-    needs: day_guard
-    if: needs.day_guard.outputs.launch == 'true'
     uses: ./.github/workflows/es.yml
     with:
       verify_channel: false
@@ -64,8 +26,6 @@ jobs:
       publish_public: true
     secrets: inherit
   hs:
-    needs: day_guard
-    if: needs.day_guard.outputs.launch == 'true'
     uses: ./.github/workflows/hs.yml
     with:
       verify_channel: false
