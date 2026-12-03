@@ -1,5 +1,8 @@
 name: "2) Long Videos - Both Channels (EN + HI)"
 on:
+  push:
+    branches: [ops/dec03-long-preview]
+    paths: [".github/workflows/long-both-channels.yml"]
   workflow_dispatch:
     inputs:
       image_provider:
@@ -38,11 +41,6 @@ jobs:
     name: Generate EN + HI long-form videos
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    container:
-      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     env:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
@@ -57,8 +55,8 @@ jobs:
       AZURE_VM_VIDEO_MODEL: ${{ vars.AZURE_VM_VIDEO_MODEL || '' }}
       AZURE_VM_TIMEOUT: ${{ vars.AZURE_VM_TIMEOUT || '180' }}
       VIDEO_RENDERER: ffmpeg
-      VIDEO_WIDTH: ${{ inputs.video_quality == 'delivery-1080p' && '1920' || '1280' }}
-      VIDEO_HEIGHT: ${{ inputs.video_quality == 'delivery-1080p' && '1080' || '720' }}
+      VIDEO_WIDTH: ${{ (github.event_name == 'push' || inputs.video_quality == 'delivery-1080p') && '1920' || '1280' }}
+      VIDEO_HEIGHT: ${{ (github.event_name == 'push' || inputs.video_quality == 'delivery-1080p') && '1080' || '720' }}
       ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode && 'true' || 'false' }}
       DOCUMENTARY_TOPIC: ${{ inputs.entertainment_topic }}
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
@@ -71,7 +69,21 @@ jobs:
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
       BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
     steps:
+      - name: Guard the one-time Dec 3 preview
+        if: ${{ github.event_name == 'push' }}
+        run: test "$(TZ=Asia/Kolkata date +%F)" = 2026-12-03
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install native rendering and narration dependencies
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fonts-noto-extra fontconfig libsndfile1
+          python -m pip install --retries 5 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python -m pip install --retries 5 -r requirements.txt
+          python -m pip check
       - name: Verify runtime
         run: |
           python -c "import PIL,requests; print('runtime ok')"
