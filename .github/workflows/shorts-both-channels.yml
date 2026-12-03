@@ -1,9 +1,5 @@
 name: "1) Shorts - Create & Upload Both Channels (EN + HI, parallel)"
 on:
-  push:
-    branches: [main]
-    paths:
-      - ops/shorts-encoding-recovery-2026-12-03.request
   workflow_dispatch:
     inputs:
       resume_run_id:
@@ -18,116 +14,33 @@ on:
         description: "Private test upload only (ignored when publish_public=true)"
         type: boolean
         default: false
-      max_auto_retries:
-        description: "Auto-retry failed jobs this many times (0 disables)"
-        type: number
-        default: 2
 permissions:
   contents: read
   packages: read
-  actions: write
+  actions: read
 concurrency:
   group: shorts-both-channels
   cancel-in-progress: false
 jobs:
-  authorize_dec3:
-    name: Validate the one-time Dec 3 release request
-    if: github.event_name == 'push' && github.event.before == '440bacaea3f535c003238b929d75a38180d6a2f3'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - name: Confirm the request and its IST date
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          test "$(git diff --diff-filter=A --name-only "$BEFORE" "$GITHUB_SHA" -- ops/shorts-encoding-recovery-2026-12-03.request)" = 'ops/shorts-encoding-recovery-2026-12-03.request'
-          test "$(TZ=Asia/Kolkata date +%F)" = '2026-12-03'
-          test "$(cat ops/shorts-encoding-recovery-2026-12-03.request)" = '2026-12-03 resume 47018824304 English and Hindi'
   en_short:
-    needs: authorize_dec3
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.authorize_dec3.result == 'success') }}
     name: English Short (ES)
     uses: ./.github/workflows/es.yml
     with:
-      resume_run_id: ${{ github.event_name == 'push' && '47018824304' || inputs.resume_run_id }}
+      resume_run_id: ${{ inputs.resume_run_id }}
       verify_channel: false
       full_pipeline: true
       legacy_test: false
-      test_private: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish_public && inputs.test_private }}
-      publish_public: ${{ github.event_name == 'push' || inputs.publish_public }}
+      test_private: ${{ !inputs.publish_public && inputs.test_private }}
+      publish_public: ${{ inputs.publish_public }}
     secrets: inherit
   hi_short:
-    needs: authorize_dec3
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.authorize_dec3.result == 'success') }}
     name: Hindi Short (HS)
     uses: ./.github/workflows/hs.yml
     with:
-      resume_run_id: ${{ github.event_name == 'push' && '47018824304' || inputs.resume_run_id }}
+      resume_run_id: ${{ inputs.resume_run_id }}
       verify_channel: false
       full_pipeline: true
       legacy_test: false
-      test_private: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish_public && inputs.test_private }}
-      publish_public: ${{ github.event_name == 'push' || inputs.publish_public }}
+      test_private: ${{ !inputs.publish_public && inputs.test_private }}
+      publish_public: ${{ inputs.publish_public }}
     secrets: inherit
-  self_heal:
-    name: Self-heal on failure
-    needs: [en_short, hi_short]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (needs.en_short.result == 'failure' || needs.hi_short.result == 'failure') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      GH_TOKEN: ${{ github.token }}
-      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
-      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
-      MODEL_NAME: ${{ secrets.MODEL_NAME }}
-      MAX_AUTO_RETRIES: ${{ inputs.max_auto_retries }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Diagnose failure with model API
-        id: diag
-        run: |
-          python - <<'PY'
-          import json, os, urllib.request
-          run_id=os.environ['GITHUB_RUN_ID']
-          repo=os.environ['GITHUB_REPOSITORY']
-          token=os.environ['GH_TOKEN']
-          def gh(path):
-            req=urllib.request.Request(f'https://api.github.com/repos/{repo}{path}',headers={'Authorization':f'Bearer {token}','Accept':'application/vnd.github+json'})
-            with urllib.request.urlopen(req,timeout=30) as r: return json.load(r)
-          jobs=gh(f'/actions/runs/{run_id}/jobs?per_page=100').get('jobs',[])
-          failed=[{'name':j['name'],'conclusion':j['conclusion'],'steps':[s['name'] for s in j.get('steps',[]) if s.get('conclusion')=='failure']} for j in jobs if j.get('conclusion')=='failure']
-          prompt='Diagnose these GitHub Actions job failures and suggest the single safest automated recovery action. Return JSON {"summary":str,"retry_failed_jobs":bool}.\n'+json.dumps(failed)[:6000]
-          base=os.environ.get('MODEL_BASE_URL','').rstrip('/')
-          key=os.environ.get('MODEL_API_KEY','')
-          model=os.environ.get('MODEL_NAME','')
-          retry=True
-          summary='Model diagnosis unavailable; defaulting to retry failed jobs.'
-          if base and key and model:
-            try:
-              body=json.dumps({'model':model,'messages':[{'role':'user','content':prompt}],'response_format':{'type':'json_object'}}).encode()
-              req=urllib.request.Request(base+'/chat/completions',data=body,headers={'Authorization':f'Bearer {key}','Content-Type':'application/json'})
-              with urllib.request.urlopen(req,timeout=60) as r: data=json.load(r)
-              msg=json.loads(data['choices'][0]['message']['content'])
-              summary=str(msg.get('summary',summary))[:1000]
-              retry=bool(msg.get('retry_failed_jobs',True))
-            except Exception as e:
-              summary=f'Model diagnosis failed ({type(e).__name__}); defaulting to retry failed jobs.'
-          out=os.environ['GITHUB_OUTPUT']
-          with open(out,'a') as f:
-            f.write('retry='+str(retry).lower()+"\n")
-            f.write('summary<<EOF\n'+summary+'\nEOF\n')
-          print(summary)
-          PY
-      - name: Retry failed jobs
-        if: steps.diag.outputs.retry == 'true' && github.run_attempt <= fromJSON(inputs.max_auto_retries)
-        run: |
-          echo "Auto-retrying failed jobs for run $GITHUB_RUN_ID (attempt ${{ github.run_attempt }})"
-          gh run rerun "$GITHUB_RUN_ID" --failed -R "$GITHUB_REPOSITORY"
-      - name: Mark unrecovered
-        if: steps.diag.outputs.retry != 'true' || github.run_attempt > fromJSON(inputs.max_auto_retries)
-        run: |
-          echo "::warning::Self-heal did not auto-rerun. Summary: ${{ steps.diag.outputs.summary }}"
-          exit 1

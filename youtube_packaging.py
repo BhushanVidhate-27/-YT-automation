@@ -196,6 +196,52 @@ def render_thumbnail(source,destination,topic,variant=0,lang='en'):
     return destination
 
 
+def _portrait_thumbnail_label(base, label, lang):
+    """Fit a short crop-safe hook while preserving the original approved artwork."""
+    w, h = base.size
+    draw = ImageDraw.Draw(base)
+    words = label.split()
+    layouts = [(label,)] + [(" ".join(words[:i]), " ".join(words[i:]))
+                            for i in range(1, len(words))]
+    stroke = max(3, round(w * .005))
+    for size in range(round(w * .107), max(24, round(w * .055)) - 1, -2):
+        font = _font(size, lang)
+        fits = []
+        for lines in layouts:
+            boxes = [draw.textbbox((0, 0), line, font=font, stroke_width=stroke)
+                     for line in lines]
+            widths = [r - l for l, _, r, _ in boxes]
+            heights = [b - t for _, t, _, b in boxes]
+            gap = max(5, round(size * .18))
+            height = sum(heights) + gap * (len(lines) - 1)
+            if max(widths) <= w * .84 and height <= w * .225:
+                fits.append(((len(lines), max(widths) - min(widths)),
+                             lines, boxes, gap, height))
+        if fits:
+            _, lines, boxes, gap, height = min(fits, key=lambda item: item[0])
+            break
+    else:
+        raise ValueError("Thumbnail label cannot fit legibly in the Shorts safe area")
+
+    # Protect title legibility when a portrait preview is center-cropped.
+    top = round((h - w) / 2 + w * .055)
+    fade = round(w * .070)
+    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    shading = ImageDraw.Draw(layer)
+    for y in range(max(0, top - fade), min(h, top + height + fade)):
+        alpha = min(1, (y - top + fade) / fade, (top + height + fade - y) / fade)
+        shading.line((0, y, w, y), fill=(8, 12, 18, round(185 * alpha)))
+    result = Image.alpha_composite(base, layer)
+    draw = ImageDraw.Draw(result)
+    y = top
+    for line, (left, upper, right, lower) in zip(lines, boxes):
+        x = (w - (right - left)) / 2 - left
+        draw.text((x, y - upper), line, font=font, fill=(255, 231, 96),
+                  stroke_width=stroke, stroke_fill=(10, 12, 16))
+        y += lower - upper + gap
+    return result
+
+
 def editorial_thumbnail(source,destination,label,lang="en",portrait=False):
     """Use approved original illustrations; no generated lettering or unrelated bait."""
     size=(720,1280) if portrait else THUMB_SIZE
@@ -204,23 +250,26 @@ def editorial_thumbnail(source,destination,label,lang="en",portrait=False):
     with Image.open(source) as im:
         from visual_prompting import frame_landscape
         base=frame_landscape(im,size).convert("RGBA")
-    w,h=size
-    layer=Image.new("RGBA",size,(0,0,0,0))
-    d=ImageDraw.Draw(layer)
-    band=round(h*(.22 if portrait else .24))
-    for y in range(band):
-        d.line((0,y,w,y),fill=(8,12,18,round(180*(1-y/band))))
-    base=Image.alpha_composite(base,layer)
-    d=ImageDraw.Draw(base)
-    font=_font(round(w*.085),lang)
-    stroke=max(3,round(w*.004))
-    while getattr(font,"size",20)>28:
+    if portrait:
+        base = _portrait_thumbnail_label(base, label, lang)
+    else:
+        w,h=size
+        layer=Image.new("RGBA",size,(0,0,0,0))
+        d=ImageDraw.Draw(layer)
+        band=round(h*.24)
+        for y in range(band):
+            d.line((0,y,w,y),fill=(8,12,18,round(180*(1-y/band))))
+        base=Image.alpha_composite(base,layer)
+        d=ImageDraw.Draw(base)
+        font=_font(round(w*.085),lang)
+        stroke=max(3,round(w*.004))
+        while getattr(font,"size",20)>28:
+            box=d.textbbox((0,0),label,font=font,stroke_width=stroke)
+            if box[2]-box[0]<=w*.88:break
+            font=_font(font.size-3,lang)
         box=d.textbbox((0,0),label,font=font,stroke_width=stroke)
-        if box[2]-box[0]<=w*.88:break
-        font=_font(font.size-3,lang)
-    box=d.textbbox((0,0),label,font=font,stroke_width=stroke)
-    if box[2]-box[0]>w*.9:raise ValueError("Thumbnail text cannot fit")
-    d.text(((w-(box[2]-box[0]))/2-box[0],round(h*.045)-box[1]),label,font=font,fill=(255,222,28),stroke_width=stroke,stroke_fill=(12,12,12))
+        if box[2]-box[0]>w*.9:raise ValueError("Thumbnail text cannot fit")
+        d.text(((w-(box[2]-box[0]))/2-box[0],round(h*.045)-box[1]),label,font=font,fill=(255,222,28),stroke_width=stroke,stroke_fill=(12,12,12))
     dest=Path(destination)
     base.convert("RGB").save(dest,quality=93,optimize=True,subsampling=0)
     quality=93

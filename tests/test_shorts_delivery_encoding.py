@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import shorts_bilingual as bilingual
+from shorts_caption_styles import write_styled_captions
 import shorts_production as production
 import shorts_stages as stages
 
@@ -46,7 +47,9 @@ class ShortsDeliveryEncoding(unittest.TestCase):
                 "sine=frequency=440:sample_rate=24000:duration=25",str(mixed)],check=True,timeout=45)
             listing.write_text("file 'full_range.mp4'\n")
             srt.write_text("1\n00:00:00,000 --> 00:00:02,000\nEncoding check\n")
-            bilingual.encode_short_delivery(listing,mixed,srt,output)
+            styled=root/"captions.ass"
+            write_styled_captions(srt,styled,lang="en",profile="punchline")
+            bilingual.encode_short_delivery(listing,mixed,srt,output,styled_captions=styled)
             production.verify_final(output,25)
             report=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-of","json",str(output)]))
             video=next(x for x in report["streams"] if x["codec_type"]=="video")
