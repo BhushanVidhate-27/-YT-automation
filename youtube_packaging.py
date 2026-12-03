@@ -196,6 +196,41 @@ def render_thumbnail(source,destination,topic,variant=0,lang='en'):
     return destination
 
 
+def editorial_thumbnail(source,destination,label,lang="en",portrait=False):
+    """Use approved original illustrations; no generated lettering or unrelated bait."""
+    size=(720,1280) if portrait else THUMB_SIZE
+    label=clean(label,70)
+    if not 1<=len(label.split())<=4:raise ValueError("Thumbnail label must be one to four words")
+    with Image.open(source) as im:
+        from visual_prompting import frame_landscape
+        base=frame_landscape(im,size).convert("RGBA")
+    w,h=size
+    layer=Image.new("RGBA",size,(0,0,0,0))
+    d=ImageDraw.Draw(layer)
+    band=round(h*(.22 if portrait else .24))
+    for y in range(band):
+        d.line((0,y,w,y),fill=(8,12,18,round(180*(1-y/band))))
+    base=Image.alpha_composite(base,layer)
+    d=ImageDraw.Draw(base)
+    font=_font(round(w*.085),lang)
+    stroke=max(3,round(w*.004))
+    while getattr(font,"size",20)>28:
+        box=d.textbbox((0,0),label,font=font,stroke_width=stroke)
+        if box[2]-box[0]<=w*.88:break
+        font=_font(font.size-3,lang)
+    box=d.textbbox((0,0),label,font=font,stroke_width=stroke)
+    if box[2]-box[0]>w*.9:raise ValueError("Thumbnail text cannot fit")
+    d.text(((w-(box[2]-box[0]))/2-box[0],round(h*.045)-box[1]),label,font=font,fill=(255,222,28),stroke_width=stroke,stroke_fill=(12,12,12))
+    dest=Path(destination)
+    base.convert("RGB").save(dest,quality=93,optimize=True,subsampling=0)
+    quality=93
+    while dest.stat().st_size>MAX_THUMB_BYTES and quality>55:
+        quality-=6
+        base.convert("RGB").save(dest,quality=quality,optimize=True)
+    if dest.stat().st_size>MAX_THUMB_BYTES:raise ValueError("Thumbnail byte budget exceeded")
+    return dest
+
+
 def create_pack(topic,images,english_durations,hindi_durations,out,credits=None,opening=None):
     """Called after script, imagery, actual per-language narration durations."""
     if not images:raise ValueError("Packaging requires source illustrations")

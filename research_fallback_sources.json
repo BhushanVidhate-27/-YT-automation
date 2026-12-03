@@ -1,0 +1,44 @@
+[
+  {
+    "topic": "How Roman aqueducts moved water across a landscape",
+    "keywords": "Rome Roman aqueduct water engineering gravity Frontinus",
+    "notes": [
+      {
+        "title": "Roman Aqueducts — National Geographic Education",
+        "url": "https://education.nationalgeographic.org/resource/roman-aqueducts/",
+        "extract": "Roman aqueducts carried fresh water to settlements, including public fountains, baths and drinking supplies, using channels and pipes. Water distribution also served irrigation. Aqua Virgo was constructed under Agrippa in 19 BCE; its enduring association with Rome's fountains illustrates the infrastructure's long legacy. Explain that bridges are only conspicuous sections of a larger network rather than the entire aqueduct."
+      },
+      {
+        "title": "The Aqueducts and Water Supply of Ancient Rome — Groundwater",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7004096/",
+        "extract": "Historical evidence for Rome's supply includes surviving ruins, inscriptions and accounts by Frontinus and Vitruvius. Gravity channels and tunnels were important features, and accessible tunnels allowed inspection and maintenance. Mineral deposits accumulated over time, as illustrated at the Nîmes aqueduct. The Romans developed extensive hydraulic engineering drawing on earlier traditions. Discuss maintenance and geography rather than attributing the entire system to one invention."
+      },
+      {
+        "title": "Aqueducts, Water Supply and Population Density — Digital Augustan Rome",
+        "url": "https://www.digitalaugustanrome.org/records/aqueducts-water-supply-and-population-density/",
+        "extract": "Frontinus wrote about Rome's aqueducts in the late first century CE and recorded measurements and distribution. His figures contain inconsistencies, so exact volumes and population estimates should be treated with caution. His records are evidence of administration and allocation, not a complete modern measurement system."
+      }
+    ]
+  },
+  {
+    "topic": "How Uruk became one of the earliest great cities",
+    "keywords": "Uruk Mesopotamia Sumer ancient city civilization writing clay administration",
+    "notes": [
+      {
+        "title": "Uruk: The First City — Metropolitan Museum of Art",
+        "url": "https://www.metmuseum.org/essays/uruk-the-first-city",
+        "extract": "By roughly 3200 BCE Uruk was a very large settlement in southern Mesopotamia. Monumental mud-brick construction, decorated walls and distinctive objects provide archaeological evidence of urban life. Early pictographic records preceded later cuneiform. Avoid naming one founder or claiming all ancient cities arose at the same moment. Later city-states developed powerful rulers and acquired luxury materials."
+      },
+      {
+        "title": "Mesopotamia: Civilization Begins — Getty",
+        "url": "https://www.getty.edu/art/exhibitions/mesopotamia/explore.html",
+        "extract": "In southern Mesopotamia, urban centers, administrative institutions, writing, architecture and specialist crafts developed together during the late fourth millennium BCE. Uruk grew into a substantial city, with religious and economic institutions organizing activities. Sumer later consisted of multiple city-states. Population estimates are uncertain; avoid treating a single estimate as a census."
+      },
+      {
+        "title": "Mesopotamia: Inventing Our World — Royal Ontario Museum",
+        "url": "https://www.rom.on.ca/news-releases/mesopotamia-inventing-our-world",
+        "extract": "The museum describes administrative buildings, housing, streets, canals and temple terraces as features of major Mesopotamian centers. Clay tablets from Uruk and Susa preserve early records used to track quantities of agricultural products and livestock. These archaeological objects illuminate administration, not the detailed daily biography of a particular ancient inhabitant."
+      }
+    ]
+  }
+]

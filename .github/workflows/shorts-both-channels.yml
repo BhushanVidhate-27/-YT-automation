@@ -1,5 +1,9 @@
 name: "1) Shorts - Create & Upload Both Channels (EN + HI, parallel)"
 on:
+  push:
+    branches: [main]
+    paths:
+      - ops/shorts-release-2026-12-03.request
   workflow_dispatch:
     inputs:
       publish_public:
@@ -22,30 +26,50 @@ concurrency:
   group: shorts-both-channels
   cancel-in-progress: false
 jobs:
+  authorize_dec3:
+    name: Validate the one-time Dec 3 release request
+    if: github.event_name == 'push' && github.event.before == 'd4fac44c56b17edc002897250e323b80971ec9c7'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Confirm the request and its IST date
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          test "$(git diff --diff-filter=A --name-only "$BEFORE" "$GITHUB_SHA" -- ops/shorts-release-2026-12-03.request)" = 'ops/shorts-release-2026-12-03.request'
+          test "$(TZ=Asia/Kolkata date +%F)" = '2026-12-03'
+          test "$(cat ops/shorts-release-2026-12-03.request)" = '2026-12-03 publish one English Short and one Hindi Short'
   en_short:
+    needs: authorize_dec3
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.authorize_dec3.result == 'success') }}
     name: English Short (ES)
     uses: ./.github/workflows/es.yml
     with:
       verify_channel: false
       full_pipeline: true
       legacy_test: false
-      test_private: ${{ inputs.publish_public && false || inputs.test_private }}
-      publish_public: ${{ inputs.publish_public }}
+      test_private: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish_public && inputs.test_private }}
+      publish_public: ${{ github.event_name == 'push' || inputs.publish_public }}
     secrets: inherit
   hi_short:
+    needs: authorize_dec3
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.authorize_dec3.result == 'success') }}
     name: Hindi Short (HS)
     uses: ./.github/workflows/hs.yml
     with:
       verify_channel: false
       full_pipeline: true
       legacy_test: false
-      test_private: ${{ inputs.publish_public && false || inputs.test_private }}
-      publish_public: ${{ inputs.publish_public }}
+      test_private: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish_public && inputs.test_private }}
+      publish_public: ${{ github.event_name == 'push' || inputs.publish_public }}
     secrets: inherit
   self_heal:
     name: Self-heal on failure
     needs: [en_short, hi_short]
-    if: always() && (needs.en_short.result == 'failure' || needs.hi_short.result == 'failure')
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (needs.en_short.result == 'failure' || needs.hi_short.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

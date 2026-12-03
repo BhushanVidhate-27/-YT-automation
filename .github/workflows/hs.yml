@@ -55,11 +55,6 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     timeout-minutes: 340
-    container:
-      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     env:
       KAGGLE_IMAGE_BACKUP: ${{ inputs.full_pipeline && 'true' || 'false' }}
       MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
@@ -106,8 +101,23 @@ jobs:
       GOOGLE_DRIVE_FOLDER_ID: ${{ (inputs.legacy_test && vars.GOOGLE_DRIVE_FOLDER_ID) || (!inputs.legacy_test && vars.GOOGLE_DRIVE_FOLDER_ID_HINDI) || '' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          ref: main
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Shorts media runtime without GHCR
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fonts-noto-extra fontconfig libsndfile1
+          python -m pip install --retries 5 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python -m pip install --retries 5 -r requirements.txt 'kaggle==2.2.5' 'six==1.17.0'
+          python -m pip check
+          python -c "import torch, kokoro, PIL, requests, soundfile, googleapiclient, edge_tts; assert not torch.cuda.is_available()"
+          ffprobe -version
       - name: Validate manual production mode
         run: |
           python - <<'PY'
@@ -151,7 +161,7 @@ jobs:
       - name: Validate code before expensive generation
         if: ${{ !inputs.verify_channel }}
         run: |
-          python -m py_compile shorts_*.py kaggle_motion.py kaggle_motion_worker.py
+          python -m py_compile shorts_*.py kaggle_motion.py kaggle_motion_worker.py manual_pipeline.py production_policy.py packaging_delivery.py
           python -m unittest discover -s tests -p 'test_shorts_*.py'
       - name: Verify runtime and configuration
         if: ${{ !inputs.verify_channel }}

@@ -7,6 +7,7 @@ import json
 import base64
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -37,7 +38,24 @@ def gemini_configured():
     return bool(os.getenv("GEMINI_API_KEY", "").strip())
 
 
-def generate_json(system, prompt, max_output_tokens=8192, *, reference_images=(), transport=None):
+def generate_json(system, prompt, max_output_tokens=8192, *, reference_images=(), transport=None, response_schema=None):
+    if os.getenv("MANUAL_FULL_PIPELINE") != "true" or transport is not None:
+        return _generate_json(system, prompt, max_output_tokens, reference_images=reference_images, transport=transport, response_schema=response_schema)
+    for attempt in range(2):
+        try:
+            return _generate_json(system, prompt, max_output_tokens, reference_images=reference_images,response_schema=response_schema)
+        except ProviderUnavailable as exc:
+            temporary=bool(re.search(r"HTTP (429|500|502|503|504|524)|connection failed",str(exc)))
+            if not temporary:raise
+            if attempt==1:
+                print("RETRY_LATER: Gemini temporarily unavailable",flush=True)
+                raise
+            wait=5
+            print("Gemini transient error; retry in", wait, "seconds", flush=True)
+            time.sleep(wait)
+
+
+def _generate_json(system, prompt, max_output_tokens=8192, *, reference_images=(), transport=None, response_schema=None):
     """Make one actual Gemini Developer API request and return validated JSON.
 
     The caller still validates required cartoon fields; no fallback silently
@@ -75,6 +93,8 @@ def generate_json(system, prompt, max_output_tokens=8192, *, reference_images=()
             "responseMimeType": "application/json",
         },
     }
+    if response_schema is not None:
+        payload["generationConfig"]["responseJsonSchema"]=response_schema
     request = urllib.request.Request(
         API_ROOT + "/" + model + ":generateContent",
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -108,6 +128,7 @@ def generate_json(system, prompt, max_output_tokens=8192, *, reference_images=()
         raise ValueError("Google Gemini generation incomplete: " + str(candidate.get("finishReason")))
     chunks = candidate.get("content", {}).get("parts", [])
     raw = "".join(str(part.get("text", "")) for part in chunks if isinstance(part, dict))
-    obj = parse_json_object(raw)
+    obj = json.loads(raw) if response_schema is not None else parse_json_object(raw)
+    if not isinstance(obj,dict):raise ValueError("Expected JSON object")
     print("Google Gemini JSON backup accepted:", model, flush=True)
     return obj

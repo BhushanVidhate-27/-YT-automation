@@ -362,7 +362,19 @@ def create_image(prompt, reference_bytes, *, orientation="portrait", transport=N
     """Generate PNG with actual reference images; no text-only link substitutions."""
     assert_image_authorized()
     if os.getenv("REFERENCE_IMAGE_PROVIDER","gemini")=="cloudflare":
-        return cloudflare_reference_image(prompt,reference_bytes,orientation)
+        import kaggle_image
+        if kaggle_image.enabled() and kaggle_image.reference_pending(prompt,reference_bytes,orientation):
+            return kaggle_image.reference_image(prompt,reference_bytes,orientation)
+        try:
+            return cloudflare_reference_image(prompt,reference_bytes,orientation)
+        except ImageGenerationNotConfigured as exc:
+            import kaggle_image
+            if not kaggle_image.enabled() or not kaggle_image.transient(exc):raise
+            return kaggle_image.reference_image(prompt,reference_bytes,orientation)
+        except (TimeoutError,OSError):
+            import kaggle_image
+            if not kaggle_image.enabled():raise
+            return kaggle_image.reference_image(prompt,reference_bytes,orientation)
     model=os.getenv("GEMINI_IMAGE_MODEL","gemini-2.5-flash-image")
     if not re.fullmatch(r"gemini-[\w.-]{5,80}",model):
         raise ValueError("Invalid image generation model")
