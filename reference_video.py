@@ -418,14 +418,40 @@ def check_image(raw, *, min_edge=450):
     with Image.open(io.BytesIO(raw)) as verified:
         verified.verify()
 
+def minor_visual_budget(scene_count):
+    """Ten percent, rounded down, with one slot for short nonempty videos."""
+    return max(1, scene_count // 10) if scene_count > 0 else 0
+
+
+def visual_review_outcome(verdict):
+    """Fail closed on story, props, unrecognized identity or uncertain assessment."""
+    issues=verdict.get("issues")
+    if (verdict.get("matches_action") is True and
+        verdict.get("essential_props_correct") is True and
+        verdict.get("character_consistent") is True and isinstance(issues,list)):
+        if verdict.get("minor_visual_variation") is True:
+            return "minor_visual"
+        if verdict.get("minor_visual_variation") is False and not issues:
+            return "pass"
+    details=", ".join(str(x)[:80] for x in issues[:3] if x) if isinstance(issues,list) else ""
+    raise ValueError("Visual consistency QC failed: "+
+                     (details or "missing or uncertain scene/character approval"))
+
+
 def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
     """Vision-based QA: reject character drift or unrelated visuals before publishing."""
     refs=[compact_image(image_bytes),compact_image(anchor_bytes)]
     verdict=generate_json(
         "You are a strict independent 2D cartoon continuity and narrative reviewer. "
         "Image 1 is a new scene and image 2 is the locked main-character character reference. "
-        "Respond JSON keys: character_consistent (boolean), matches_action (boolean), "
-        "issues (array of short strings). Compare actual visible character identity, "
+        "Respond JSON keys: character_consistent, matches_action, essential_props_correct, "
+        "minor_visual_variation (all boolean), and issues (array of short strings). "
+        "For harmless deviations like an expressive mouth or eyebrow, keep character_consistent true "
+        "if the underlying design remains recognizable, and set minor_visual_variation true only if "
+        "these are the only issues. Do not label incorrect tools, missing essential objects, "
+        "wrong actions, or a materially different character as minor. When no essential prop is needed, "
+        "set essential_props_correct true; if uncertain about required details do not approve. "
+        "Use the locked anchor pixels over conflicting appearance prose. Compare actual visible character identity, "
         "face, outfit, silhouette, limb style and expected action against the anchor. "
         "Allow ordinary expression and pose changes when they serve this scene. "
         "Permanent identity means facial drawing language, hair, proportions, outfit and "
@@ -439,9 +465,7 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
         "Fixed character: "+lock["dna"]["character_bible"]+
         ". Required scene: "+shot["image_prompt"]+"\nNarration: "+shot.get("narration",""),
         max_output_tokens=1800,reference_images=refs)
-    if verdict.get("character_consistent") is not True or verdict.get("matches_action") is not True:
-        raise ValueError("Visual consistency QC failed: "+
-                         ", ".join(str(x)[:80] for x in verdict.get("issues",[])[:3]))
+    return visual_review_outcome(verdict)
 
 def render_still_assets(scenes, out, *, orientation="portrait", locked_style=None):
     """Only generate after every reference has uploaded AND paid image API is approved."""
@@ -516,10 +540,37 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
     canonical=compact_image(anchor)
     anchor_ref=(canonical["mime_type"],canonical["data"])
     outputs=[]
-    audit=[]
+    audit_path=out/"scene_qc_attempts.json"
+    audit=json.loads(audit_path.read_text()) if recover and audit_path.is_file() else []
+    minor=cache.setdefault("minor_visual",{})
+    if not isinstance(minor,dict):
+        raise ValueError("Invalid cached minor-variation map")
+    used_minor=set()
+    for row in plan["shots"]:
+        key=str(row["scene_id"])
+        saved_path=out/("scene_%03d.jpg"%row["scene_id"])
+        expected=minor.get(key)
+        if expected and expected==cache["accepted"].get(key) and saved_path.is_file() and hashlib.sha256(saved_path.read_bytes()).hexdigest()==expected:
+            used_minor.add(key)
+    budget=minor_visual_budget(len(plan["shots"])) if orientation=="portrait" else 0
+    if len(used_minor)>budget:
+        raise ValueError("Saved scenes exceed minor visual-variation budget")
+    blocked=[]
     size=(SHOT_W,SHOT_H) if orientation=="portrait" else (1280,720)
-    def accept(n,path):
-        cache["accepted"][str(n)]=hashlib.sha256(path.read_bytes()).hexdigest()
+    def ensure_budget(n,outcome):
+        if outcome=="minor_visual" and str(n) not in used_minor and len(used_minor)>=budget:
+            raise ValueError("Minor visual-variation budget exhausted; need a clean frame")
+
+    def accept(n,path,outcome):
+        key=str(n)
+        digest=hashlib.sha256(path.read_bytes()).hexdigest()
+        cache["accepted"][key]=digest
+        if outcome=="minor_visual":
+            used_minor.add(key)
+            minor[key]=digest
+        else:
+            used_minor.discard(key)
+            minor.pop(key,None)
         tmp=cache_path.with_suffix(".tmp")
         write_json(tmp,cache)
         tmp.replace(cache_path)
@@ -539,8 +590,9 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
             # saved image against the original anchor instead of trusting old flags.
             try:
                 check_image(raw)
-                consistency_review(bundle,lock,shot,raw,anchor)
-                accept(n,path)
+                outcome=consistency_review(bundle,lock,shot,raw,anchor)
+                ensure_budget(n,outcome)
+                accept(n,path,outcome)
                 print("Revalidated recovered scene",n,flush=True)
                 continue
             except ValueError as exc:
@@ -560,6 +612,12 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         )
         last_error=None
         rejected=None
+        previous_issue=next((row.get("reason") for row in reversed(audit)
+                             if row.get("scene_id")==n and not row.get("passed") and row.get("reason")),None)
+        if previous_issue:
+            prompt=("Repair this specific rejected frame while preserving the narrated action "
+                    "and essential objects, keeping props large enough to remain visible after portrait crop. "
+                    "Previous review: "+previous_issue[:650]+"\n"+prompt)
         for attempt in range(4):
             print("Generating locked scene",n,"attempt",attempt+1,flush=True)
             if rejected is not None and attempt in (1,3):
@@ -601,8 +659,10 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                     candidate=io.BytesIO()
                     target.save(candidate,format="JPEG",quality=94,optimize=True)
                     final_bytes=candidate.getvalue()
-                consistency_review(bundle,lock,shot,final_bytes,anchor)
-                audit.append({"scene_id":n,"attempt":attempt+1,"passed":True})
+                outcome=consistency_review(bundle,lock,shot,final_bytes,anchor)
+                ensure_budget(n,outcome)
+                audit.append({"scene_id":n,"attempt":attempt+1,"passed":True,
+                              "minor_visual":outcome=="minor_visual"})
                 last_error=None
                 break
             except ValueError as exc:
@@ -612,15 +672,24 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                 print("Scene QC retry",n,attempt+1,str(exc),flush=True)
                 write_json(out/"scene_qc_attempts.json",audit)
         if last_error is not None:
-            raise ValueError("Scene "+str(n)+" failed after four consistency attempts: "+str(last_error))
+            reason="Scene "+str(n)+" failed after four consistency attempts: "+str(last_error)
+            if orientation!="portrait":
+                raise ValueError(reason)
+            blocked.append(reason)
+            continue
         path.write_bytes(final_bytes)
-        accept(n,path)
-        write_json(out/"scene_qc_attempts.json",audit)
+        accept(n,path,outcome)
+        write_json(audit_path,audit)
+    if blocked:
+        from production_policy import ReviewRequired
+        (out/"scene_image_manifest.json").unlink(missing_ok=True)
+        raise ReviewRequired("; ".join(blocked))
     write_json(out/"scene_image_manifest.json",{
         "style_lock_sha256":lock["style_lock_sha256"],
         "image_provider":image_provider(),
         "plan_sha256":plan_hash,"anchor_sha256":anchor_hash,
-        "scenes":[{"scene_id":i,"path":path,"sha256":hashlib.sha256(Path(path).read_bytes()).hexdigest()}
+        "scenes":[{"scene_id":i,"path":path,"sha256":hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+                   "minor_visual":str(i) in used_minor}
                   for i,path in enumerate(outputs)]})
     return outputs
 
@@ -663,6 +732,11 @@ def verify_scene_assets(out):
         raise ValueError("Storyboard or canonical character checksum mismatch")
     if [x["scene_id"] for x in images["scenes"]]!=list(range(len(plan["shots"]))):
         raise ValueError("Misordered or duplicated scene manifest")
+    if any(type(entry.get("minor_visual",False)) is not bool for entry in images["scenes"]):
+        raise ValueError("Invalid scene variation flag")
+    budget=minor_visual_budget(len(plan["shots"])) if plan.get("orientation")=="portrait" else 0
+    if sum(entry.get("minor_visual",False) for entry in images["scenes"])>budget:
+        raise ValueError("Scene manifest exceeds minor visual-variation budget")
     for entry in images["scenes"]:
         path=out/("scene_%03d.jpg"%entry["scene_id"])
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=entry["sha256"]:

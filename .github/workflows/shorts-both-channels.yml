@@ -3,9 +3,13 @@ on:
   push:
     branches: [main]
     paths:
-      - ops/shorts-release-2026-12-03.request
+      - ops/shorts-recovery-2026-12-03.request
   workflow_dispatch:
     inputs:
+      resume_run_id:
+        description: "Original bilingual run ID (blank starts a fresh episode)"
+        type: string
+        default: ''
       publish_public:
         description: "Publish public to YouTube (true) or keep private/test (false)"
         type: boolean
@@ -28,7 +32,7 @@ concurrency:
 jobs:
   authorize_dec3:
     name: Validate the one-time Dec 3 release request
-    if: github.event_name == 'push' && github.event.before == 'd4fac44c56b17edc002897250e323b80971ec9c7'
+    if: github.event_name == 'push' && github.event.before == '93194b8eafff796a93eda4a34a4d02fc1ea0dbd0'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -39,15 +43,16 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          test "$(git diff --diff-filter=A --name-only "$BEFORE" "$GITHUB_SHA" -- ops/shorts-release-2026-12-03.request)" = 'ops/shorts-release-2026-12-03.request'
+          test "$(git diff --diff-filter=A --name-only "$BEFORE" "$GITHUB_SHA" -- ops/shorts-recovery-2026-12-03.request)" = 'ops/shorts-recovery-2026-12-03.request'
           test "$(TZ=Asia/Kolkata date +%F)" = '2026-12-03'
-          test "$(cat ops/shorts-release-2026-12-03.request)" = '2026-12-03 publish one English Short and one Hindi Short'
+          test "$(cat ops/shorts-recovery-2026-12-03.request)" = '2026-12-03 resume 47018824304 English and Hindi'
   en_short:
     needs: authorize_dec3
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.authorize_dec3.result == 'success') }}
     name: English Short (ES)
     uses: ./.github/workflows/es.yml
     with:
+      resume_run_id: ${{ github.event_name == 'push' && '47018824304' || inputs.resume_run_id }}
       verify_channel: false
       full_pipeline: true
       legacy_test: false
@@ -60,6 +65,7 @@ jobs:
     name: Hindi Short (HS)
     uses: ./.github/workflows/hs.yml
     with:
+      resume_run_id: ${{ github.event_name == 'push' && '47018824304' || inputs.resume_run_id }}
       verify_channel: false
       full_pipeline: true
       legacy_test: false

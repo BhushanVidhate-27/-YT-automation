@@ -84,12 +84,27 @@ class ImageFirstReferenceTests(unittest.TestCase):
 
     def test_qc_distinguishes_scene_props_from_permanent_identity(self):
         with patch.object(rv,"generate_json",return_value={
-            "character_consistent":True,"matches_action":True,"issues":[]}) as model:
+            "character_consistent":True,"matches_action":True,"essential_props_correct":True,
+            "minor_visual_variation":False,"issues":[]}) as model:
             rv.consistency_review(bundle(),{"dna":DNA},
                 {"image_prompt":"The explorer sits beside a campfire.","narration":"They found warmth."},
                 picture_bytes(),picture_bytes())
         self.assertIn("Anchor props are not mandatory",model.call_args.args[0])
         self.assertIn("temporary props",model.call_args.args[0])
+
+    def test_minor_visual_budget_and_hard_story_gates(self):
+        for scenes, budget in ((0,0),(1,1),(8,1),(18,1),(20,2),(100,10)):
+            self.assertEqual(rv.minor_visual_budget(scenes),budget)
+        verdict={"character_consistent":True,"matches_action":True,
+                 "essential_props_correct":True,"minor_visual_variation":True,
+                 "issues":["Normal eyebrow and smile change"]}
+        self.assertEqual(rv.visual_review_outcome(verdict),"minor_visual")
+        for gate in ("character_consistent","matches_action","essential_props_correct"):
+            for result in (False,None):
+                with self.subTest(gate=gate,result=result),self.assertRaises(ValueError):
+                    rv.visual_review_outcome({**verdict,gate:result})
+        with self.assertRaises(ValueError):
+            rv.visual_review_outcome({**verdict,"minor_visual_variation":False})
 
     def test_drive_image_selection_stable_and_not_folder_screenshots_by_link_only(self):
         rows=[{"id":str(i),"name":f"{i}.png","mimeType":"image/png","size":"1234"} for i in range(5)]
@@ -169,7 +184,8 @@ class ImageFirstReferenceTests(unittest.TestCase):
         refs=bundle()
         png=picture_bytes()
         scenes=[{"narration":"The ancient person sits beside a fire."},
-                {"narration":"Then the person carries a burning branch."}]
+                {"narration":"Then the person carries a burning branch."},
+                {"narration":"The group warms up."}]
         with tempfile.TemporaryDirectory() as folder:
             out=Path(folder)
             with patch.object(rv,"generate_json",return_value=DNA):
@@ -185,11 +201,13 @@ class ImageFirstReferenceTests(unittest.TestCase):
             with patch.object(rv,"assert_image_authorized"), \
                  patch.object(rv,"load_references",return_value=refs), \
                  patch.object(rv,"create_image",return_value=png) as generate, \
-                 patch.object(rv,"consistency_review",side_effect=[None,ValueError("Wrong limbs"),ValueError("Wrong limbs"),ValueError("Wrong limbs"),ValueError("Wrong limbs")]):
+                 patch.object(rv,"consistency_review",side_effect=["minor_visual","minor_visual","minor_visual","minor_visual","minor_visual","pass"]):
                 with self.assertRaisesRegex(ValueError,"Scene 1 failed"):
                     rv.render_still_assets(scenes,out,locked_style=lock)
             saved=(out/"scene_000.jpg").read_bytes()
             self.assertFalse((out/"scene_001.jpg").exists())
+            self.assertTrue((out/"scene_002.jpg").exists(), "later scenes must finish before the review hold")
+            self.assertFalse((out/"scene_image_manifest.json").exists())
             with patch.object(rv,"assert_image_authorized"), \
                  patch.object(rv,"load_references",return_value=refs), \
                  patch.object(rv,"storyboard",side_effect=AssertionError("Must reuse storyboard")), \
@@ -198,10 +216,12 @@ class ImageFirstReferenceTests(unittest.TestCase):
                 files=rv.render_still_assets(scenes,out,locked_style=lock)
                 self.assertEqual(generate.call_count,1)
                 self.assertEqual(review.call_count,1)
-            self.assertEqual(len(files),2)
+            self.assertEqual(len(files),3)
             self.assertEqual((out/"scene_000.jpg").read_bytes(),saved)
             self.assertEqual((out/"character_anchor.png").read_bytes(),png)
-            self.assertEqual(rv.verify_scene_assets(out)["scene_count"],2)
+            self.assertEqual(rv.verify_scene_assets(out)["scene_count"],3)
+            rows=json.loads((out/"scene_image_manifest.json").read_text())["scenes"]
+            self.assertEqual([row["minor_visual"] for row in rows],[True,False,False])
             (out/"scene_000.jpg").write_bytes(b"tampered")
             with self.assertRaisesRegex(ValueError,"checksum"):
                 rv.verify_scene_assets(out)
