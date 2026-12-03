@@ -168,7 +168,7 @@ class ImageFirstReferenceTests(unittest.TestCase):
                  patch.object(rv,"load_references",return_value=refs), \
                  patch.object(rv,"storyboard",return_value=plan), \
                  patch.object(rv,"create_image",return_value=png) as generate, \
-                 patch.object(rv,"consistency_review",side_effect=[ValueError("Campfire missing"),None]) as review:
+                 patch.object(rv,"consistency_review",side_effect=[ValueError("Campfire missing"),rv.SceneReview("pass")]) as review:
                 files=rv.render_still_assets(scenes,folder,locked_style=lock)
             self.assertEqual(len(files),1)
             self.assertEqual(review.call_count,2)
@@ -201,18 +201,20 @@ class ImageFirstReferenceTests(unittest.TestCase):
             with patch.object(rv,"assert_image_authorized"), \
                  patch.object(rv,"load_references",return_value=refs), \
                  patch.object(rv,"create_image",return_value=png) as generate, \
-                 patch.object(rv,"consistency_review",side_effect=["minor_visual","minor_visual","minor_visual","minor_visual","minor_visual","pass"]):
+                 patch.object(rv,"consistency_review",side_effect=[rv.SceneReview("minor_visual","visible line weight mismatch")]*5+[rv.SceneReview("pass")]):
                 with self.assertRaisesRegex(ValueError,"Scene 1 failed"):
                     rv.render_still_assets(scenes,out,locked_style=lock)
             saved=(out/"scene_000.jpg").read_bytes()
             self.assertFalse((out/"scene_001.jpg").exists())
             self.assertTrue((out/"scene_002.jpg").exists(), "later scenes must finish before the review hold")
             self.assertFalse((out/"scene_image_manifest.json").exists())
+            audit=json.loads((out/"scene_qc_attempts.json").read_text())
+            self.assertEqual(rv.repair_feedback(audit,1),"visible line weight mismatch")
             with patch.object(rv,"assert_image_authorized"), \
                  patch.object(rv,"load_references",return_value=refs), \
                  patch.object(rv,"storyboard",side_effect=AssertionError("Must reuse storyboard")), \
                  patch.object(rv,"create_image",return_value=png) as generate, \
-                 patch.object(rv,"consistency_review",return_value=None) as review:
+                 patch.object(rv,"consistency_review",return_value=rv.SceneReview("pass")) as review:
                 files=rv.render_still_assets(scenes,out,locked_style=lock)
                 self.assertEqual(generate.call_count,1)
                 self.assertEqual(review.call_count,1)

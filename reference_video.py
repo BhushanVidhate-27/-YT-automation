@@ -13,6 +13,7 @@ import json
 import math
 import os
 from pathlib import Path
+from typing import NamedTuple
 import re
 import subprocess
 import urllib.error
@@ -438,6 +439,27 @@ def visual_review_outcome(verdict):
                      (details or "missing or uncertain scene/character approval"))
 
 
+class SceneReview(NamedTuple):
+    outcome: str
+    issues: str = ""
+
+
+def repair_feedback(audit, scene_id):
+    """Retain actual visual defects rather than retrying on budget wording alone."""
+    result=[]
+    for row in reversed(audit):
+        if row.get("scene_id")!=scene_id or row.get("passed"):
+            continue
+        reason=str(row.get("reason") or "")
+        if reason.startswith("Minor visual-variation budget exhausted"):
+            reason=reason.partition(" || ")[2]
+        if reason and reason not in result:
+            result.append(reason)
+        if len(result)==2:
+            break
+    return " | ".join(result)
+
+
 def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
     """Vision-based QA: reject character drift or unrelated visuals before publishing."""
     refs=[compact_image(image_bytes),compact_image(anchor_bytes)]
@@ -446,9 +468,10 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
         "Image 1 is a new scene and image 2 is the locked main-character character reference. "
         "Respond JSON keys: character_consistent, matches_action, essential_props_correct, "
         "minor_visual_variation (all boolean), and issues (array of short strings). "
-        "For harmless deviations like an expressive mouth or eyebrow, keep character_consistent true "
-        "if the underlying design remains recognizable, and set minor_visual_variation true only if "
-        "these are the only issues. Do not label incorrect tools, missing essential objects, "
+        "An ordinary scene-appropriate expression, pose, camera perspective or background detail is a "
+        "clean pass, not a mismatch, if the same drawing design and narrated action are preserved. "
+        "Use minor_visual_variation only for a real, small drawing inconsistency with an otherwise "
+        "recognizable character. List exact visible drawing defects. Do not label incorrect tools, missing essential objects, "
         "wrong actions, or a materially different character as minor. When no essential prop is needed, "
         "set essential_props_correct true; if uncertain about required details do not approve. "
         "Use the locked anchor pixels over conflicting appearance prose. Compare actual visible character identity, "
@@ -465,7 +488,8 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
         "Fixed character: "+lock["dna"]["character_bible"]+
         ". Required scene: "+shot["image_prompt"]+"\nNarration: "+shot.get("narration",""),
         max_output_tokens=1800,reference_images=refs)
-    return visual_review_outcome(verdict)
+    outcome=visual_review_outcome(verdict)
+    return SceneReview(outcome,", ".join(str(x)[:110] for x in verdict["issues"][:3]))
 
 def render_still_assets(scenes, out, *, orientation="portrait", locked_style=None):
     """Only generate after every reference has uploaded AND paid image API is approved."""
@@ -557,9 +581,10 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         raise ValueError("Saved scenes exceed minor visual-variation budget")
     blocked=[]
     size=(SHOT_W,SHOT_H) if orientation=="portrait" else (1280,720)
-    def ensure_budget(n,outcome):
-        if outcome=="minor_visual" and str(n) not in used_minor and len(used_minor)>=budget:
-            raise ValueError("Minor visual-variation budget exhausted; need a clean frame")
+    def ensure_budget(n,review):
+        if review.outcome=="minor_visual" and str(n) not in used_minor and len(used_minor)>=budget:
+            raise ValueError("Minor visual-variation budget exhausted; need a clean frame"+
+                             (" || "+review.issues if review.issues else ""))
 
     def accept(n,path,outcome):
         key=str(n)
@@ -590,9 +615,9 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
             # saved image against the original anchor instead of trusting old flags.
             try:
                 check_image(raw)
-                outcome=consistency_review(bundle,lock,shot,raw,anchor)
-                ensure_budget(n,outcome)
-                accept(n,path,outcome)
+                review=consistency_review(bundle,lock,shot,raw,anchor)
+                ensure_budget(n,review)
+                accept(n,path,review.outcome)
                 print("Revalidated recovered scene",n,flush=True)
                 continue
             except ValueError as exc:
@@ -612,12 +637,15 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         )
         last_error=None
         rejected=None
-        previous_issue=next((row.get("reason") for row in reversed(audit)
-                             if row.get("scene_id")==n and not row.get("passed") and row.get("reason")),None)
-        if previous_issue:
-            prompt=("Repair this specific rejected frame while preserving the narrated action "
-                    "and essential objects, keeping props large enough to remain visible after portrait crop. "
-                    "Previous review: "+previous_issue[:650]+"\n"+prompt)
+        previous_issue=repair_feedback(audit,n)
+        if recover:
+            prompt=("Compose this missing panel as a clean continuation of the fixed anchor. "
+                    "Copy the anchor's line weight, facial mark shapes, hands, limb thickness, and base clothing "
+                    "exactly. Keep the background flat and simple so the exact narrated action and props are "
+                    "immediately readable. Keep temporary props separate from permanent clothing. "
+                    "Frame critical props clearly in the middle of the portrait crop. "+
+                    ("Correct these prior visual defects: "+previous_issue[:600] if previous_issue else "")+
+                    "\n"+prompt)
         for attempt in range(4):
             print("Generating locked scene",n,"attempt",attempt+1,flush=True)
             if rejected is not None and attempt in (1,3):
@@ -659,10 +687,10 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                     candidate=io.BytesIO()
                     target.save(candidate,format="JPEG",quality=94,optimize=True)
                     final_bytes=candidate.getvalue()
-                outcome=consistency_review(bundle,lock,shot,final_bytes,anchor)
-                ensure_budget(n,outcome)
+                review=consistency_review(bundle,lock,shot,final_bytes,anchor)
+                ensure_budget(n,review)
                 audit.append({"scene_id":n,"attempt":attempt+1,"passed":True,
-                              "minor_visual":outcome=="minor_visual"})
+                              "minor_visual":review.outcome=="minor_visual"})
                 last_error=None
                 break
             except ValueError as exc:
@@ -678,11 +706,12 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
             blocked.append(reason)
             continue
         path.write_bytes(final_bytes)
-        accept(n,path,outcome)
+        accept(n,path,review.outcome)
         write_json(audit_path,audit)
     if blocked:
         from production_policy import ReviewRequired
         (out/"scene_image_manifest.json").unlink(missing_ok=True)
+        print("Keyframes held for review: "+"; ".join(blocked),flush=True)
         raise ReviewRequired("; ".join(blocked))
     write_json(out/"scene_image_manifest.json",{
         "style_lock_sha256":lock["style_lock_sha256"],

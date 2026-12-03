@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - ops/shorts-recovery-2026-12-03.request
+      - ops/shorts-frame-repair-2026-12-03.request
   workflow_dispatch:
     inputs:
       resume_run_id:
@@ -32,7 +32,7 @@ concurrency:
 jobs:
   authorize_dec3:
     name: Validate the one-time Dec 3 release request
-    if: github.event_name == 'push' && github.event.before == '93194b8eafff796a93eda4a34a4d02fc1ea0dbd0'
+    if: github.event_name == 'push' && github.event.before == 'd9dbfd72cac232cd530b3843be6ef4841034de1d'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -43,9 +43,9 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          test "$(git diff --diff-filter=A --name-only "$BEFORE" "$GITHUB_SHA" -- ops/shorts-recovery-2026-12-03.request)" = 'ops/shorts-recovery-2026-12-03.request'
+          test "$(git diff --diff-filter=A --name-only "$BEFORE" "$GITHUB_SHA" -- ops/shorts-frame-repair-2026-12-03.request)" = 'ops/shorts-frame-repair-2026-12-03.request'
           test "$(TZ=Asia/Kolkata date +%F)" = '2026-12-03'
-          test "$(cat ops/shorts-recovery-2026-12-03.request)" = '2026-12-03 resume 47018824304 English and Hindi'
+          test "$(cat ops/shorts-frame-repair-2026-12-03.request)" = '2026-12-03 resume 47018824304 English and Hindi'
   en_short:
     needs: authorize_dec3
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.authorize_dec3.result == 'success') }}
