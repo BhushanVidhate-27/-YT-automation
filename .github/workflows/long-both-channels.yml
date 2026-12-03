@@ -18,6 +18,15 @@ on:
           - draft-720p
           - delivery-1080p
         default: delivery-1080p
+      narrative_profile:
+        description: "Script format (original narration only)"
+        type: choice
+        options: [standard, vekso-inspired]
+        default: standard
+      english_only:
+        description: "Render English only"
+        type: boolean
+        default: false
       entertainment_mode:
         description: "Experimental entertainment mode"
         type: boolean
@@ -35,14 +44,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate_long_videos:
-    name: Generate EN + HI long-form videos
+    name: Generate private long-video preview
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    container:
-      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     env:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
@@ -60,7 +64,9 @@ jobs:
       VIDEO_WIDTH: ${{ inputs.video_quality == 'delivery-1080p' && '1920' || '1280' }}
       VIDEO_HEIGHT: ${{ inputs.video_quality == 'delivery-1080p' && '1080' || '720' }}
       ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode && 'true' || 'false' }}
-      DOCUMENTARY_TOPIC: ${{ inputs.entertainment_topic }}
+      DOCUMENTARY_NARRATIVE_PROFILE: ${{ inputs.narrative_profile || 'standard' }}
+      DOCUMENTARY_ENGLISH_ONLY: ${{ inputs.english_only }}
+      DOCUMENTARY_TOPIC: ${{ inputs.entertainment_topic || (inputs.narrative_profile == 'vekso-inspired' && 'How Polynesian Wayfinders Found Land Before They Could See It') || '' }}
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
@@ -72,10 +78,25 @@ jobs:
       BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install native rendering and narration dependencies
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fonts-noto-extra fontconfig libsndfile1
+          python -m pip install --retries 5 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python -m pip install --retries 5 -r requirements.txt
+          python -m pip check
       - name: Verify runtime
         run: |
           python -c "import PIL,requests; print('runtime ok')"
           ffmpeg -hide_banner -version | head -n 1
+      - name: Test the narrative profiles and pipeline contracts
+        run: |
+          python -m unittest discover -s tests -p 'test_reference_narrative_profile.py' -v
+          python -m py_compile documentary_v2.py reference_narrative_profile.py
       - name: Restore same-run long-video draft
         uses: actions/cache/restore@v4
         with:
@@ -83,26 +104,26 @@ jobs:
           key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             long-preview-v1-${{ github.run_id }}-
-      - name: Generate long-form EN + HI videos (preview-safe)
-        run: python documentary_v2.py
-      - name: Verify complete bilingual preview files
+      - name: Generate or resume long-form preview (publishing disabled)
+        run: |
+          if [ ! -s output/.verified-long-preview ]; then
+            python -u documentary_v2.py
+          fi
+      - name: Verify complete preview files
         run: |
           test -s output/documentary_en.mp4
-          test -s output/documentary_hi.mp4
           test -s output/captions_en.srt
-          test -s output/captions_hi.srt
           test -s output/quality_report.json
           test -s output/render_report.json
-      - name: Preserve same-run work on failure
-        if: ${{ !cancelled() && failure() }}
-        uses: actions/cache/save@v4
-        with:
-          path: output
-          key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Upload completed bilingual preview
+          if [ "$DOCUMENTARY_ENGLISH_ONLY" != 'true' ]; then
+            test -s output/documentary_hi.mp4
+            test -s output/captions_hi.srt
+          fi
+          printf 'verified\n' > output/.verified-long-preview
+      - name: Upload completed long preview
         uses: actions/upload-artifact@v4
         with:
-          name: long-videos-en-hi
+          name: long-video-preview
           path: |
             output/documentary_en.mp4
             output/documentary_hi.mp4
@@ -115,3 +136,9 @@ jobs:
             output/script_audit.json
           if-no-files-found: error
           retention-days: 14
+      - name: Preserve same-run work on failure
+        if: ${{ !cancelled() && failure() }}
+        uses: actions/cache/save@v4
+        with:
+          path: output
+          key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
