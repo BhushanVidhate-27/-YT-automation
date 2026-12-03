@@ -168,12 +168,12 @@ def outputs(stage):
             frames += [OUT/f"scene_{i:03d}.jpg" for i in range(len(data()["en"]["beats"]))]
         return frames
     if stage=="kaggle": return [p for lang in ("hi","en") for p in [OUT/f"motion_paths_{lang}.json",*[Path(v) for v in read(f"motion_paths_{lang}.json").values()]]]
-    if stage=="edit": return [OUT/f"{prefix}_{lang}.{ext}" for lang in ("hi","en") for prefix,ext in (("short","mp4"),("captions","srt"))]
+    if stage=="edit": return [OUT/f"{prefix}_{lang}.{ext}" for lang in ("hi","en") for prefix,ext in (("short","mp4"),("captions","srt"),("captions","ass"))]
     if stage=="quality": return [OUT/"short_report.json"]
     if stage=="thumbnails": return [OUT/f"thumbnail_{lang}.jpg" for lang in ("hi","en")]
     return []
 
-EDIT_ENCODING_VERSION=2
+EDIT_ENCODING_VERSION=3
 
 
 def checkpoint(stage,fn):

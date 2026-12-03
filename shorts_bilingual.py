@@ -277,10 +277,11 @@ def motion_stage(scripts, *, shared=False):
         motion=generate_motion(images,plan,OUT,lang,kaggle_motion.generate,motion_check)
         save(f"motion_paths_{lang}.json",{str(i):str(p) for i,p in motion.items()})
 
-def encode_short_delivery(listing,mixed,srt,final):
+def encode_short_delivery(listing,mixed,srt,final,*,styled_captions=None):
     """Normalize the release stream at the final encode, not only on its inputs."""
-    filters=(f"subtitles={srt}:force_style='FontName=Noto Sans Devanagari,FontSize=18,MarginV=45,Outline=2',"
-             "scale=720:1280:out_range=tv,setsar=1,fps=24,format=yuv420p")
+    caption_filter=(f"subtitles={styled_captions}" if styled_captions is not None else
+                    f"subtitles={srt}:force_style='FontName=Noto Sans Devanagari,FontSize=18,MarginV=45,Outline=2'")
+    filters=caption_filter+",scale=720:1280:out_range=tv,setsar=1,fps=24,format=yuv420p"
     run("ffmpeg","-v","error","-y","-f","concat","-safe","0","-i",str(listing),"-i",str(mixed),
         "-map","0:v:0","-map","1:a:0","-map_metadata","-1","-vf",filters,
         "-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-color_range","tv",
@@ -291,6 +292,7 @@ def encode_short_delivery(listing,mixed,srt,final):
 
 def edit_stage(scripts,timelines):
     from captioning import save_srt, validate_srt
+    from shorts_caption_styles import write_styled_captions
     from shorts_production import sound_mix
     for lang in ("hi","en"):
         beats=scripts[lang]["beats"]
@@ -314,7 +316,11 @@ def edit_stage(scripts,timelines):
         listing=OUT/f"concat_{lang}.txt"
         listing.write_text("\n".join("file '"+p.name+"'" for p in clips))
         final=OUT/f"short_{lang}.mp4"
-        encode_short_delivery(listing,mixed,srt,final)
+        styled=OUT/f"captions_{lang}.ass"
+        selected=write_styled_captions(srt,styled,lang=lang,
+            profile=os.getenv("SHORTS_CAPTION_STYLE","auto"),title=scripts[lang].get("title",""))
+        print(f"Shorts subtitle profile {lang}: {selected}",flush=True)
+        encode_short_delivery(listing,mixed,srt,final,styled_captions=styled)
 
 def quality_stage(timelines):
     from shorts_production import verify_final

@@ -64,6 +64,7 @@ jobs:
       EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
       MIGRATION_LANGUAGE: 'en'
       SHORTS_RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+      SHORTS_CAPTION_STYLE: ${{ vars.SHORTS_CAPTION_STYLE || 'auto' }}
       PYTHONUNBUFFERED: '1'
       SHORTS_PUBLIC_UPLOAD: 'false'
       SHORTS_GPU_RECOVERY_DIR: short_output/kaggle_pending
@@ -269,6 +270,7 @@ jobs:
           path: |
             short_output/short_en.mp4
             short_output/captions_en.srt
+            short_output/captions_en.ass
             short_output/thumbnail_en*.jpg
             short_output/short_report.json
             short_output/manual_*review.json
@@ -283,9 +285,16 @@ jobs:
           python migration_private_test.py es short_output/short_en.mp4
 
       - name: Save approved output and conditionally publish to verified channel
+        id: publish_short
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test) }}
         timeout-minutes: 40
         run: python -u manual_pipeline.py deliver es
+
+      - name: Require verified receipt for public Shorts
+        if: ${{ !cancelled() && !failure() && env.MANUAL_PUBLIC_RELEASE == 'true' && !inputs.verify_channel }}
+        env:
+          PUBLISH_STEP_OUTCOME: ${{ steps.publish_short.outcome }}
+        run: python -u shorts_release_outcome.py
 
       - name: Preserve Shorts assets after interruption
         if: ${{ !cancelled() && ((failure() || (env.PRODUCTION_HOLD != '' && env.PRODUCTION_HOLD != 'already_published')) && inputs.full_pipeline && !inputs.verify_channel) }}
