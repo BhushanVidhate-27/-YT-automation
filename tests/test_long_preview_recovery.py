@@ -1,4 +1,7 @@
 import os
+import io
+import json
+from PIL import Image
 from pathlib import Path
 import tempfile
 import unittest
@@ -54,6 +57,19 @@ class LongPreviewRecovery(unittest.TestCase):
                 with self.assertRaises(PromptBlocked):
                     d.render_scene_images(plan,"Topic")
             source.assert_not_called()
+
+    def test_cached_azure_provenance_does_not_store_the_private_endpoint(self):
+        payload=io.BytesIO()
+        Image.new("RGB",(300,300),"navy").save(payload,format="PNG")
+        mock=Mock(status_code=200,headers={"content-type":"image/png"},content=payload.getvalue())
+        with tempfile.TemporaryDirectory() as folder, patch.object(d,"WORK",Path(folder)), \
+             patch.dict(os.environ,{"IMAGE_PROVIDER":"azure_vm","AZURE_VM_IMAGE_ENDPOINT":"https://example.invalid/private?sig=private"}), \
+             patch.object(d.requests,"post",return_value=mock):
+            img=d.image("An original watercolor of a stone arch.",0)
+            provenance=json.loads(img.with_suffix(".source.json").read_text())
+        self.assertEqual(provenance["provider"],"azure_vm")
+        self.assertNotIn("endpoint",provenance)
+        self.assertNotIn("private",json.dumps(provenance))
 
     def test_stable_same_run_topic_and_publish_disabled(self):
         self.assertEqual(d.selected_topic("Custom topic","123"),"Custom topic")

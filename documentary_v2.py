@@ -273,7 +273,7 @@ def image(prompt,i,topic="",narration="",fallback=False):
             im.convert("RGB").save(dest,quality=95)
         provenance.write_text(json.dumps({
             "kind":"generated_illustration","provider":"azure_vm",
-            "fingerprint":fingerprint,"endpoint":endpoint}),encoding="utf-8")
+            "fingerprint":fingerprint}),encoding="utf-8")
         return dest
     from image_contracts import schnell_payload
     payload=schnell_payload(prompt[:1900],6)
