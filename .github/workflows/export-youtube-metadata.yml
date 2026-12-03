@@ -1,8 +1,5 @@
 name: Export YouTube titles and descriptions
 on:
-  push:
-    branches: ['tools/youtube-metadata-export']
-    paths: ['.github/workflows/export-youtube-metadata.yml']
   workflow_dispatch:
     inputs:
       channel_handle:
@@ -36,17 +33,3 @@ jobs:
           path: youtube-metadata/*.txt
           if-no-files-found: error
           retention-days: 7
-      - name: Transfer first export to requested attachment
-        if: ${{ github.event_name == 'push' }}
-        run: |
-          python - <<'PY'
-          import base64, gzip, hashlib
-          from pathlib import Path
-          [path] = Path("youtube-metadata").glob("*.txt")
-          data = path.read_bytes()
-          token = base64.b64encode(gzip.compress(data, mtime=0)).decode("ascii")
-          print("EXPORT_FILE_SHA256", hashlib.sha256(data).hexdigest())
-          for index, offset in enumerate(range(0, len(token), 2000), 1):
-              print("EXPORT_FILE_CHUNK", index, token[offset:offset+2000])
-          print("EXPORT_FILE_END", index)
-          PY
