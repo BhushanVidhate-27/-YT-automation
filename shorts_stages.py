@@ -173,14 +173,18 @@ def outputs(stage):
     if stage=="thumbnails": return [OUT/f"thumbnail_{lang}.jpg" for lang in ("hi","en")]
     return []
 
+EDIT_ENCODING_VERSION=2
+
+
 def checkpoint(stage,fn):
     path=OUT/"stage_checkpoints.json"
     records=read(path.name) if path.is_file() else {}
     key=stage if stage not in ("primary","fallback") else "storyboard"
     previous=records.get(key,{})
+    version=EDIT_ENCODING_VERSION if key=="edit" else None
     try:
         files=outputs(key)
-        if previous.get("run_id")==identity() and previous.get("status")=="complete" and files and previous.get("files")=={str(p):file_hash(p) for p in files}:
+        if previous.get("run_id")==identity() and previous.get("status")=="complete" and previous.get("encoding_version")==version and files and previous.get("files")=={str(p):file_hash(p) for p in files}:
             print("Validated checkpoint:",key,flush=True)
             return
     except (OSError,ValueError,KeyError):
@@ -200,6 +204,8 @@ def checkpoint(stage,fn):
     try:
         fn()
         records[key]={"run_id":identity(),"status":"complete","seconds":round(time.monotonic()-start,2),"files":{str(p):file_hash(p) for p in outputs(key)}}
+        if version is not None:
+            records[key]["encoding_version"]=version
     except BaseException as exc:
         records[key]={"run_id":identity(),"status":"failed","seconds":round(time.monotonic()-start,2),"error":type(exc).__name__}
         raise

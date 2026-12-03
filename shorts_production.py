@@ -63,7 +63,10 @@ def verify_final(path,expected):
     audio=next(s for s in info["streams"] if s["codec_type"]=="audio")
     duration=float(info["format"]["duration"])
     if (video["width"],video["height"],video["codec_name"],video["pix_fmt"])!=(720,1280,"h264","yuv420p") or audio["codec_name"]!="aac":
-        raise RuntimeError("Invalid delivery encoding")
+        raise RuntimeError(f"Invalid delivery encoding: video={video.get('codec_name')} "
+                           f"{video.get('width')}x{video.get('height')} "
+                           f"{video.get('pix_fmt')} range={video.get('color_range')}; "
+                           f"audio={audio.get('codec_name')}; need H.264 720x1280 yuv420p and AAC")
     if not 24<=duration<=60 or abs(duration-expected)>.15:
         raise RuntimeError("Delivery duration mismatch")
     subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"],check=True,timeout=180)
