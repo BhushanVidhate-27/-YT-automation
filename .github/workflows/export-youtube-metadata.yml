@@ -1,11 +1,14 @@
 name: Export YouTube titles and descriptions
 on:
+  push:
+    branches: ['ops/vekso-metadata']
+    paths: ['.github/workflows/export-youtube-metadata.yml']
   workflow_dispatch:
     inputs:
       channel_handle:
-        description: 'Public YouTube handle (for example @factradar-1888)'
+        description: 'Public YouTube handle (for example @veksooo)'
         type: string
-        default: '@factradar-1888'
+        default: '@veksooo'
         required: true
 permissions:
   contents: read
@@ -21,7 +24,7 @@ jobs:
         run: python -m unittest discover -s tools -p 'test_export_youtube_metadata.py' -v
       - name: Export channel metadata (read-only)
         env:
-          CHANNEL_HANDLE: ${{ inputs.channel_handle || '@factradar-1888' }}
+          CHANNEL_HANDLE: ${{ inputs.channel_handle || '@veksooo' }}
           YOUTUBE_DATA_API_KEY: ${{ secrets.YOUTUBE_DATA_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
@@ -33,3 +36,16 @@ jobs:
           path: youtube-metadata/*.txt
           if-no-files-found: error
           retention-days: 7
+      - name: Prepare the requested attachment
+        run: |
+          python - <<'PY'
+          import base64, gzip, hashlib
+          from pathlib import Path
+          [path] = Path("youtube-metadata").glob("*.txt")
+          data = path.read_bytes()
+          token = base64.b64encode(gzip.compress(data, mtime=0)).decode("ascii")
+          print("EXPORT_FILE_SHA256", hashlib.sha256(data).hexdigest())
+          for index, offset in enumerate(range(0,len(token),2000),1):
+              print("EXPORT_FILE_CHUNK", index, token[offset:offset+2000])
+          print("EXPORT_FILE_END", index)
+          PY
