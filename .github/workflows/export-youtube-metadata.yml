@@ -1,0 +1,35 @@
+name: Export YouTube titles and descriptions
+on:
+  workflow_dispatch:
+    inputs:
+      channel_handle:
+        description: 'Public YouTube handle (for example @factradar-1888)'
+        type: string
+        default: '@factradar-1888'
+        required: true
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test public filtering, pagination, and Unicode
+        run: python -m unittest discover -s tools -p 'test_export_youtube_metadata.py' -v
+      - name: Export channel metadata (read-only)
+        env:
+          CHANNEL_HANDLE: ${{ inputs.channel_handle || '@factradar-1888' }}
+          YOUTUBE_DATA_API_KEY: ${{ secrets.YOUTUBE_DATA_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+        run: python tools/export_youtube_metadata.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: youtube-titles-and-descriptions
+          path: youtube-metadata/*.txt
+          if-no-files-found: error
+          retention-days: 7
