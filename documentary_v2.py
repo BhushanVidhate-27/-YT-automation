@@ -14,6 +14,7 @@ import script_narration as spoken_script
 import audio_engine
 import editorial_profiles as profiles
 import youtube_packaging as youtube_package
+import reference_narrative_profile as reference_profile
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -62,6 +63,7 @@ def llm(prompt):
 
 def script(topic):
     entertainment=os.getenv("ENTERTAINMENT_MODE","false").lower()=="true"
+    narrative_style=reference_profile.get_profile(os.getenv("DOCUMENTARY_NARRATIVE_PROFILE","standard"))
     sections=[]
     section_checks=[]
     discovery_path = OUT / "discovery.json"
@@ -85,8 +87,10 @@ def script(topic):
     for i in range(5):
         previous=sections[-1] if sections else ""
         act_brief=brief
+        if narrative_style:
+            act_brief={**(brief or {}), "narrative_profile": reference_profile.act_brief(i+1,topic)}
         if entertainment:
-            act_brief={**(brief or {}),
+            act_brief={**(act_brief or {}),
                        "audience_context":entertainment_audience.for_act(audience,i+1)}
         identity=hashlib.sha256(json.dumps([topic, sections, act_brief, spoken_script.SCHEMA_VERSION, entertainment, os.getenv("EXPLAINER_MODE","false"),
                                              os.getenv("TARGET_WORDS_PER_ACT","265") if entertainment else None,
@@ -128,6 +132,7 @@ def script(topic):
         raise ValueError("Unexpected script length: "+str(words))
     report=spoken_script.finalize_script(sections,OUT/"script_audit.json")
     report["entertainment_mode"]=entertainment
+    report["narrative_profile"]=narrative_style or "standard"
     report["section_checks"]=section_checks
     if entertainment:
         budget=5*entertainment_script.section_word_target()
@@ -657,7 +662,7 @@ def main():
     if short_preview:
         english_audio, english_lengths = one_minute_voice(english_audio, english_lengths)
     tracks = {"en": (scenes, english_audio, english_lengths)}
-    if not short_preview:
+    if not short_preview and os.getenv("DOCUMENTARY_ENGLISH_ONLY","false").lower()!="true":
         hindi_scenes = enh.translate_scenes(scenes, llm, OUT)
         spoken_script.narration_manifest(hindi_scenes, OUT / "narration_plan_hi.json", lang="hi")
         if entertainment:

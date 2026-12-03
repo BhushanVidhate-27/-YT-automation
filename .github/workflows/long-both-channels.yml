@@ -1,5 +1,8 @@
 name: "2) Long Videos - Both Channels (EN + HI)"
 on:
+  push:
+    branches: [ops/vekso-preview-pair]
+    paths: [".github/workflows/long-both-channels.yml"]
   workflow_dispatch:
     inputs:
       image_provider:
@@ -18,6 +21,15 @@ on:
           - draft-720p
           - delivery-1080p
         default: delivery-1080p
+      narrative_profile:
+        description: "Script format (original narration only)"
+        type: choice
+        options: [standard, vekso-inspired]
+        default: standard
+      english_only:
+        description: "Render English only"
+        type: boolean
+        default: false
       entertainment_mode:
         description: "Experimental entertainment mode"
         type: boolean
@@ -35,14 +47,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate_long_videos:
-    name: Generate EN + HI long-form videos
+    name: Generate private long-video preview
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    container:
-      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     env:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
@@ -57,10 +64,14 @@ jobs:
       AZURE_VM_VIDEO_MODEL: ${{ vars.AZURE_VM_VIDEO_MODEL || '' }}
       AZURE_VM_TIMEOUT: ${{ vars.AZURE_VM_TIMEOUT || '180' }}
       VIDEO_RENDERER: ffmpeg
-      VIDEO_WIDTH: ${{ inputs.video_quality == 'delivery-1080p' && '1920' || '1280' }}
-      VIDEO_HEIGHT: ${{ inputs.video_quality == 'delivery-1080p' && '1080' || '720' }}
+      VIDEO_WIDTH: ${{ (github.event_name == 'push' || inputs.video_quality == 'delivery-1080p') && '1920' || '1280' }}
+      VIDEO_HEIGHT: ${{ (github.event_name == 'push' || inputs.video_quality == 'delivery-1080p') && '1080' || '720' }}
       ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode && 'true' || 'false' }}
-      DOCUMENTARY_TOPIC: ${{ inputs.entertainment_topic }}
+      DOCUMENTARY_NARRATIVE_PROFILE: ${{ github.event_name == 'push' && 'vekso-inspired' || inputs.narrative_profile || 'standard' }}
+      DOCUMENTARY_ENGLISH_ONLY: ${{ github.event_name == 'push' || inputs.english_only }}
+      DOCUMENTARY_TOPIC: ${{ github.event_name == 'push' && 'How Polynesian Wayfinders Found Land Before They Could See It' || inputs.entertainment_topic }}
+      TARGET_SCENES: ${{ github.event_name == 'push' && '18' || '36' }}
+      MAX_IMAGE_REQUESTS: ${{ github.event_name == 'push' && '20' || '45' }}
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
@@ -71,11 +82,29 @@ jobs:
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
       BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
     steps:
+      - name: Guard the one-time preview window
+        if: ${{ github.event_name == 'push' }}
+        run: test "$(date -u +%F)" = 2026-12-03
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install native rendering and narration dependencies
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fonts-noto-extra fontconfig libsndfile1
+          python -m pip install --retries 5 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python -m pip install --retries 5 -r requirements.txt
+          python -m pip check
       - name: Verify runtime
         run: |
           python -c "import PIL,requests; print('runtime ok')"
           ffmpeg -hide_banner -version | head -n 1
+      - name: Test the narrative profiles and pipeline contracts
+        run: |
+          python -m unittest discover -s tests -p 'test_reference_narrative_profile.py' -v
+          python -m py_compile documentary_v2.py tools/vekso_wayfinding_short.py
       - name: Restore same-run long-video draft
         uses: actions/cache/restore@v4
         with:
@@ -83,26 +112,26 @@ jobs:
           key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             long-preview-v1-${{ github.run_id }}-
-      - name: Generate long-form EN + HI videos (preview-safe)
-        run: python documentary_v2.py
-      - name: Verify complete bilingual preview files
+      - name: Generate or resume long-form preview (publishing disabled)
+        run: |
+          if [ ! -s output/.verified-long-preview ]; then
+            python -u documentary_v2.py
+          fi
+      - name: Verify complete preview files
         run: |
           test -s output/documentary_en.mp4
-          test -s output/documentary_hi.mp4
           test -s output/captions_en.srt
-          test -s output/captions_hi.srt
           test -s output/quality_report.json
           test -s output/render_report.json
-      - name: Preserve same-run work on failure
-        if: ${{ !cancelled() && failure() }}
-        uses: actions/cache/save@v4
-        with:
-          path: output
-          key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Upload completed bilingual preview
+          if [ "$DOCUMENTARY_ENGLISH_ONLY" != 'true' ]; then
+            test -s output/documentary_hi.mp4
+            test -s output/captions_hi.srt
+          fi
+          printf 'verified\n' > output/.verified-long-preview
+      - name: Upload completed long preview
         uses: actions/upload-artifact@v4
         with:
-          name: long-videos-en-hi
+          name: long-video-preview
           path: |
             output/documentary_en.mp4
             output/documentary_hi.mp4
@@ -115,3 +144,23 @@ jobs:
             output/script_audit.json
           if-no-files-found: error
           retention-days: 14
+      - name: Render the one English Short using existing approved artwork
+        if: ${{ github.event_name == 'push' }}
+        run: PYTHONPATH=. python -u tools/vekso_wayfinding_short.py
+      - name: Upload the verified private Short preview
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: wayfinding-short-preview
+          path: |
+            short_preview/wayfinding_short_en.mp4
+            short_preview/captions_en.srt
+            short_preview/short_report.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve same-run work on failure
+        if: ${{ !cancelled() && failure() }}
+        uses: actions/cache/save@v4
+        with:
+          path: output
+          key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
