@@ -158,6 +158,49 @@ def segment(text,target=36):
         else: scenes.append(" ".join(group))
     return scenes
 
+class LongImageRejected(RuntimeError):
+    """A single provider-rejected scene, not an account-wide error."""
+
+
+def cloudflare_image_errors(response):
+    try:
+        data=response.json()
+        rows=data.get("errors",[]) if isinstance(data,dict) else []
+    except (ValueError,TypeError):
+        rows=[]
+    rows=[row for row in rows if isinstance(row,dict)] if isinstance(rows,list) else []
+    codes={str(row.get("code")) for row in rows
+           if re.fullmatch(r"[0-9]{1,9}",str(row.get("code")))}
+    return codes,rows
+
+
+def check_cloudflare_image_response(response, scene):
+    from image_contracts import PromptBlocked, safety_refused
+    status=response.status_code
+    if status<400:
+        return
+    codes,rows=cloudflare_image_errors(response)
+    diagnostic=f"Cloudflare image scene {scene+1}: HTTP {status}, codes={','.join(sorted(codes)) or 'unavailable'}"
+    print(diagnostic,flush=True)
+    if status==401:
+        raise RuntimeError(diagnostic+"; check credentials")
+    if safety_refused(response) or any(
+            re.search(r"moderation|content policy|prompt blocked",str(row.get("message","")),re.I)
+            for row in rows):
+        raise PromptBlocked(diagnostic+"; provider safety refusal, no fallback")
+    if status==429 and "3040" in codes and "3036" not in codes:
+        raise RuntimeError(diagnostic+"; provider capacity unavailable after retries")
+    if enh.is_quota_response(response):
+        raise ImageQuotaExhausted(diagnostic+"; free image quota or rate-limit response")
+    if status==403:
+        raise RuntimeError(diagnostic+"; check account access")
+    if status==400 and codes & {"3003","3039","5004","5007"}:
+        raise RuntimeError(diagnostic+"; check the provider request or model configuration")
+    if status==400 and codes:
+        raise LongImageRejected(diagnostic)
+    raise RuntimeError(diagnostic+"; inspect provider error before retrying")
+
+
 def image(prompt,i,topic="",narration="",fallback=False):
     style_block=standards.active_style_block()
     if style_block not in prompt:
@@ -230,22 +273,26 @@ def image(prompt,i,topic="",narration="",fallback=False):
             im.convert("RGB").save(dest,quality=95)
         provenance.write_text(json.dumps({
             "kind":"generated_illustration","provider":"azure_vm",
-            "fingerprint":fingerprint,"endpoint":endpoint}),encoding="utf-8")
+            "fingerprint":fingerprint}),encoding="utf-8")
         return dest
+    from image_contracts import schnell_payload
+    payload=schnell_payload(prompt[:1900],6)
     account=os.environ["CLOUDFLARE_ACCOUNT_ID"];token=os.environ["CLOUDFLARE_API_TOKEN"]
     url="https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/black-forest-labs/flux-1-schnell"
     for attempt in range(3):
         try:
             r=requests.post(url,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},
-                            json={"prompt":prompt[:1900],"steps":6},timeout=110)
+                            json=payload,timeout=110)
         except (requests.Timeout,requests.ConnectionError):
             if attempt==2:raise
             time.sleep(3*(2**attempt));continue
-        if enh.is_quota_response(r):
-            raise ImageQuotaExhausted("Cloudflare free image quota or rate limit reached")
-        if r.status_code in TRANSIENT and attempt<2:
+        capacity_busy=False
+        if r.status_code==429:
+            codes,_=cloudflare_image_errors(r)
+            capacity_busy="3040" in codes and "3036" not in codes
+        if attempt<2 and (capacity_busy or (r.status_code in TRANSIENT and r.status_code!=429)):
             time.sleep(3*(2**attempt));continue
-        r.raise_for_status()
+        check_cloudflare_image_response(r,i)
         break
     if r.headers.get("content-type","").startswith("image/"): binary=r.content
     else:
@@ -493,6 +540,56 @@ def short_preview_script():
     return scenes
 
 
+def render_scene_images(plan,topic):
+    generated_scenes=set()
+    images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
+    for i,entry in enumerate(plan):
+        try:
+            if fallback_mode:
+                path=None
+            else:
+                path=image(entry["image_prompt"],i,topic,entry["narration"])
+        except LongImageRejected as error:
+            if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+                raise RuntimeError("Explainer scene needs approved original art: "+str(error)) from None
+            print("Trying attributed media for this scene only: "+str(error),flush=True)
+            path=None
+        except ImageQuotaExhausted:
+            if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+                raise RuntimeError("Explainer image quota exhausted; preserve checkpoint, do not replace sentence art with unrelated media")
+            fallback_mode=True
+            print("Image quota reached. Trying properly attributed free media before local graphics.",flush=True)
+            path=None
+        if path is not None:
+            generated_scenes.add(i)
+        if path is None:
+            # Archives first, optionally free stock. Never present sourced media as an AI reconstruction.
+            target=WORK/("image_%03d.jpg"%i)
+            # Search for the actual depicted subject first, not the
+            # generic beginning of the episode title.
+            subject_query=(entry.get("subject","")+" "+entry.get("single_action","")).strip()
+            path,source=free_media.source_image(
+                subject_query or topic,i,target,seen_sources)
+            if path is not None:
+                source_credits.append({"scene":i+1,**source})
+            else:
+                path=enh.local_fallback_card(topic,entry["narration"],i,target)
+                fallback_count+=1
+        images.append(path)
+        print("Visual",i+1,"/",len(plan),flush=True)
+    return images,generated_scenes,source_credits,fallback_count
+
+
+def selected_topic(explicit,run_id):
+    if explicit:
+        return explicit
+    if run_id:
+        # GitHub keeps run_id across attempts; never choose a different episode.
+        index=int(hashlib.sha256(run_id.encode("utf-8")).hexdigest()[:8],16)%len(TOPICS)
+        return TOPICS[index]
+    return random.choice(TOPICS)
+
+
 def main():
     if os.getenv("PUBLISH","false").lower()=="true":
         raise RuntimeError("Publishing blocked pending historical and image review")
@@ -507,7 +604,7 @@ def main():
         topic = "How Roman mortar could seal cracks"
         scenes = short_preview_script()
     else:
-        topic = os.environ.get("DOCUMENTARY_TOPIC") or random.choice(TOPICS)
+        topic = selected_topic(os.getenv("DOCUMENTARY_TOPIC"),os.getenv("GITHUB_RUN_ID"))
         data = script(topic)
         scenes = segment(data["narration"], int(os.getenv("TARGET_SCENES", "36")))
     if len(scenes)>int(os.getenv("MAX_IMAGE_REQUESTS","45")):
@@ -583,37 +680,7 @@ def main():
     if entertainment:
         for metrics in caption_qa.values():
             metrics["timing"]="measured synthesized phrase durations; not word-aligned"
-    generated_scenes=set()
-    images=[];fallback_mode=False;fallback_count=0;source_credits=[];seen_sources=set()
-    for i,entry in enumerate(plan):
-        try:
-            if fallback_mode:
-                path=None
-            else:
-                path=image(entry["image_prompt"],i,topic,entry["narration"])
-        except ImageQuotaExhausted:
-            if os.getenv("EXPLAINER_MODE","false").lower()=="true":
-                raise RuntimeError("Explainer image quota exhausted; preserve checkpoint, do not replace sentence art with unrelated media")
-            fallback_mode=True
-            print("Image quota reached. Trying properly attributed free media before local graphics.",flush=True)
-            path=None
-        if path is not None:
-            generated_scenes.add(i)
-        if path is None:
-            # Archives first, optionally free stock. Never present sourced media as an AI reconstruction.
-            target=WORK/("image_%03d.jpg"%i)
-            # Search for the actual depicted subject first, not the
-            # generic beginning of the episode title.
-            subject_query=(entry.get("subject","")+" "+entry.get("single_action","")).strip()
-            path,source=free_media.source_image(
-                subject_query or topic,i,target,seen_sources)
-            if path is not None:
-                source_credits.append({"scene":i+1,**source})
-            else:
-                path=enh.local_fallback_card(topic,entry["narration"],i,target)
-                fallback_count+=1
-        images.append(path)
-        print("Visual",i+1,"/",len(plan),flush=True)
+    images,generated_scenes,source_credits,fallback_count=render_scene_images(plan,topic)
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     for pic in images:
         standards.validate_source_image(pic)

@@ -26,14 +26,10 @@ on:
         description: "Optional topic (leave blank for auto)"
         type: string
         default: ""
-      max_auto_retries:
-        description: "Auto-retry failed jobs this many times (0 disables)"
-        type: number
-        default: 2
 permissions:
   contents: read
   packages: read
-  actions: write
+  actions: read
 concurrency:
   group: long-both-channels
   cancel-in-progress: false
@@ -72,6 +68,7 @@ jobs:
       ENGLISH_TTS_SPEED: '1.0'
       ENGLISH_VOICE: af_heart
       PUBLISH: 'false'
+      REQUIRE_VISUAL_SOURCE_GATE: 'true'
       BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
     steps:
       - uses: actions/checkout@v4
@@ -79,10 +76,30 @@ jobs:
         run: |
           python -c "import PIL,requests; print('runtime ok')"
           ffmpeg -hide_banner -version | head -n 1
+      - name: Restore same-run long-video draft
+        uses: actions/cache/restore@v4
+        with:
+          path: output
+          key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            long-preview-v1-${{ github.run_id }}-
       - name: Generate long-form EN + HI videos (preview-safe)
         run: python documentary_v2.py
-      - name: Upload artifacts
-        if: always()
+      - name: Verify complete bilingual preview files
+        run: |
+          test -s output/documentary_en.mp4
+          test -s output/documentary_hi.mp4
+          test -s output/captions_en.srt
+          test -s output/captions_hi.srt
+          test -s output/quality_report.json
+          test -s output/render_report.json
+      - name: Preserve same-run work on failure
+        if: ${{ !cancelled() && failure() }}
+        uses: actions/cache/save@v4
+        with:
+          path: output
+          key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload completed bilingual preview
         uses: actions/upload-artifact@v4
         with:
           name: long-videos-en-hi
@@ -96,64 +113,5 @@ jobs:
             output/render_report.json
             output/script.json
             output/script_audit.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
-  self_heal:
-    name: Self-heal on failure
-    needs: [generate_long_videos]
-    if: always() && needs.generate_long_videos.result == 'failure'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      GH_TOKEN: ${{ github.token }}
-      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
-      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
-      MODEL_NAME: ${{ secrets.MODEL_NAME }}
-      MAX_AUTO_RETRIES: ${{ inputs.max_auto_retries }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Diagnose failure with model API
-        id: diag
-        run: |
-          python - <<'PY'
-          import json, os, urllib.request
-          run_id=os.environ['GITHUB_RUN_ID']
-          repo=os.environ['GITHUB_REPOSITORY']
-          token=os.environ['GH_TOKEN']
-          def gh(path):
-            req=urllib.request.Request(f'https://api.github.com/repos/{repo}{path}',headers={'Authorization':f'Bearer {token}','Accept':'application/vnd.github+json'})
-            with urllib.request.urlopen(req,timeout=30) as r: return json.load(r)
-          jobs=gh(f'/actions/runs/{run_id}/jobs?per_page=100').get('jobs',[])
-          failed=[{'name':j['name'],'conclusion':j['conclusion'],'steps':[s['name'] for s in j.get('steps',[]) if s.get('conclusion')=='failure']} for j in jobs if j.get('conclusion')=='failure']
-          prompt='Diagnose these GitHub Actions job failures and suggest the single safest automated recovery action. Return JSON {"summary":str,"retry_failed_jobs":bool}.\n'+json.dumps(failed)[:6000]
-          base=os.environ.get('MODEL_BASE_URL','').rstrip('/')
-          key=os.environ.get('MODEL_API_KEY','')
-          model=os.environ.get('MODEL_NAME','')
-          retry=True
-          summary='Model diagnosis unavailable; defaulting to retry failed jobs.'
-          if base and key and model:
-            try:
-              body=json.dumps({'model':model,'messages':[{'role':'user','content':prompt}],'response_format':{'type':'json_object'}}).encode()
-              req=urllib.request.Request(base+'/chat/completions',data=body,headers={'Authorization':f'Bearer {key}','Content-Type':'application/json'})
-              with urllib.request.urlopen(req,timeout=60) as r: data=json.load(r)
-              msg=json.loads(data['choices'][0]['message']['content'])
-              summary=str(msg.get('summary',summary))[:1000]
-              retry=bool(msg.get('retry_failed_jobs',True))
-            except Exception as e:
-              summary=f'Model diagnosis failed ({type(e).__name__}); defaulting to retry failed jobs.'
-          out=os.environ['GITHUB_OUTPUT']
-          with open(out,'a') as f:
-            f.write('retry='+str(retry).lower()+"\n")
-            f.write('summary<<EOF\n'+summary+'\nEOF\n')
-          print(summary)
-          PY
-      - name: Retry failed jobs
-        if: steps.diag.outputs.retry == 'true' && github.run_attempt <= fromJSON(inputs.max_auto_retries)
-        run: |
-          echo "Auto-retrying failed jobs for run $GITHUB_RUN_ID (attempt ${{ github.run_attempt }})"
-          gh run rerun "$GITHUB_RUN_ID" --failed -R "$GITHUB_REPOSITORY"
-      - name: Mark unrecovered
-        if: steps.diag.outputs.retry != 'true' || github.run_attempt > fromJSON(inputs.max_auto_retries)
-        run: |
-          echo "::warning::Self-heal did not auto-rerun. Summary: ${{ steps.diag.outputs.summary }}"
-          exit 1
