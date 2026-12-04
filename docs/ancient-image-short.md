@@ -1,0 +1,40 @@
+# Ancient-history image Short (private preview)
+
+The simpler image-first path creates a 9:16 historical explainer from a short
+reviewed script and **actual image-model illustrations**, not procedurally drawn
+characters. It reuses one character/art description across the episode and records
+the source IDs and image hash for each beat. No cinematic director, AI video model,
+daily workflow changes, or publishing permissions are involved.
+
+## GitHub Actions
+
+- **demo** replays the Roman-bath preview using checked-in, OpenAI image-generated
+  storyboard art. It uses no external image-generation quota. The studio voice is
+  not used: the demo has an offline Hindi draft voice and exact reviewed captions.
+- **generate** reads a new EN/HI brief using the [example JSON](../creative/ancient-image-short/hypocaust-hi.json).
+  Keep it to four to six scenes, with a visual direction and source IDs for each.
+  It uses the configured Hindi-backup Workers AI FLUX.1 Schnell credentials, keeps
+  one art prompt per beat, and does not retry or switch providers if one fails.
+  Only set `ANCIENT_IMAGE_FREE_CONFIRMED=true` after verifying that account is
+  on Workers Free or that those requests fit verified remaining free allocation.
+  This opt-in guard does not measure the real account balance.
+- Inspect the art and preview before release. The example sources support the
+  heating explanation but do not certify the model-drawn reconstruction. Workflow
+  output is an artifact, not a YouTube upload. The actual provider may draw wrong
+  props, lettering, or inaccurate architecture, and prompt reuse isn't a guarantee
+  of character continuity. Do not publish a mismatched frame.
+
+## Local reproducible mode
+
+With Pillow, FFmpeg with subtitles support, eSpeak NG, and Noto Sans Devanagari:
+
+```sh
+python ancient_image_short.py render creative/ancient-image-short/hypocaust-hi.json out \
+  --art creative/ancient-image-short/hypocaust-image-model.jpg \
+  --art-source "OpenAI ImageGen storyboard (pre-generated)"
+```
+
+For new image-model work without invoking FLUX, supply a directory of approved
+`01.jpg` ... `06.jpg` (one file per beat) or a true 2x2 four-panel model image.
+`--caption-only` permits an offline silent comparison; it does not substitute
+procedural art. Use portrait assets with breathing room around the main action.
