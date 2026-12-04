@@ -49,7 +49,7 @@ class DailyQuotaTests(unittest.TestCase):
             self.assertTrue(skipped.get("skip"))
             self.assertIn("slot",skipped)
     def test_native_trigger_is_self_contained(self):
-        workflow=(Path(w.__file__).parent.parent/".github/workflows/daily-quota-drafts.yml").read_text()
+        workflow=(Path(w.__file__).parent.parent/".github/workflows/dec04-overnight-quota-drafts.yml").read_text()
         self.assertIn("30 14-22 * * *",workflow)
         self.assertIn("DRAFT_WAVE_MARKER",workflow)
         self.assertNotIn("ops/daily-quota-wave.json",workflow)
@@ -123,8 +123,9 @@ class DailyQuotaTests(unittest.TestCase):
         self.assertLess(runner.index('install_history_reference_bank(Path(__file__)'),runner.index('fiction.select=select'))
 
     def test_recovery_trigger_is_scoped(self):
-        workflow=(Path(w.__file__).parent.parent/".github/workflows/daily-quota-drafts.yml").read_text()
-        self.assertIn("paths: ['ops/nightly-recovery-request.json']",workflow)
+        workflow=(Path(w.__file__).parent.parent/".github/workflows/dec04-overnight-quota-drafts.yml").read_text()
+        self.assertIn("branches: [drafts/overnight-dec04-05]",workflow)
+        self.assertIn("'ops/dec04-overnight-wave.json'",workflow)
         self.assertIn("requested != json.loads(sys.argv[1])",workflow)
 
     def test_preflight_rejects_unsupported_narration(self):
