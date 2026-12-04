@@ -14,6 +14,8 @@ import script_narration as spoken_script
 import audio_engine
 import editorial_profiles as profiles
 import youtube_packaging as youtube_package
+import visual_framing
+import reference_narrative_profile as reference_profile
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -62,6 +64,7 @@ def llm(prompt):
 
 def script(topic):
     entertainment=os.getenv("ENTERTAINMENT_MODE","false").lower()=="true"
+    narrative_style=reference_profile.get_profile(os.getenv("DOCUMENTARY_NARRATIVE_PROFILE","standard"))
     sections=[]
     section_checks=[]
     discovery_path = OUT / "discovery.json"
@@ -85,8 +88,10 @@ def script(topic):
     for i in range(5):
         previous=sections[-1] if sections else ""
         act_brief=brief
+        if narrative_style:
+            act_brief={**(brief or {}), "narrative_profile": reference_profile.act_brief(i+1,topic)}
         if entertainment:
-            act_brief={**(brief or {}),
+            act_brief={**(act_brief or {}),
                        "audience_context":entertainment_audience.for_act(audience,i+1)}
         identity=hashlib.sha256(json.dumps([topic, sections, act_brief, spoken_script.SCHEMA_VERSION, entertainment, os.getenv("EXPLAINER_MODE","false"),
                                              os.getenv("TARGET_WORDS_PER_ACT","265") if entertainment else None,
@@ -128,6 +133,7 @@ def script(topic):
         raise ValueError("Unexpected script length: "+str(words))
     report=spoken_script.finalize_script(sections,OUT/"script_audit.json")
     report["entertainment_mode"]=entertainment
+    report["narrative_profile"]=narrative_style or "standard"
     report["section_checks"]=section_checks
     if entertainment:
         budget=5*entertainment_script.section_word_target()
@@ -137,7 +143,8 @@ def script(topic):
     (OUT/"script_audit.json").write_text(
         json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
     result={"title":topic,"narration":" ".join(sections),"word_count":words,
-            "editorial_status":"UNREVIEWED","script_audit":"script_audit.json"}
+            "editorial_status":"UNREVIEWED","script_audit":"script_audit.json",
+            **({"source_urls": reference_profile.SOURCES} if narrative_style and topic==reference_profile.TOPIC else {})}
     (OUT/"script.json").write_text(json.dumps(result,indent=2,ensure_ascii=False),
                                    encoding="utf-8")
     return result
@@ -382,21 +389,14 @@ def clip(src,i,seconds,language="en",edit=None):
     cfg=standards.policy()
     fps=cfg["fps"]
     width,height=cfg["width"],cfg["height"]
-    dest=WORK/("clip_%s_%03d.mp4"%(language,i))
+    dest=WORK/("clip_%s_%s_%03d.mp4"%(visual_framing.FRAMING_VERSION,language,i))
     if dest.exists() and dest.stat().st_size>1000:return dest
     prepared=WORK/("prepared_%03d.jpg"%i)
     edit=edit or {"camera":"push_in","overlay_type":"none","overlay_text":""}
     decorated=WORK/("overlay_%s_%03d.png"%(language,i))
     with Image.open(src) as im:
-        im=im.convert("RGB");w,h=im.size
-        aspect=width/height
-        if w/h>aspect:
-            nw=int(h*aspect);im=im.crop(((w-nw)//2,0,(w+nw)//2,h))
-        else:
-            nh=int(w/aspect);im=im.crop((0,(h-nh)//2,w,(h+nh)//2))
-        # Supersample before camera zoom to reduce integer-pixel jitter.
-        im.resize((width*2,height*2),
-                  Image.Resampling.LANCZOS).save(prepared,quality=91)
+        framed,_=visual_framing.frame_scene(im,(width*2,height*2))
+        framed.save(prepared,quality=94,subsampling=0)
     frames=max(1,round(seconds*fps))
     vf=editor.camera_filter(edit.get("camera","push_in"),frames,
                            fps=fps,size=(width,height))+(
@@ -599,10 +599,35 @@ def main():
             raise RuntimeError("Entertainment stickman animation requires VIDEO_RENDERER=ffmpeg; HyperFrames does not composite the actor yet")
         if os.getenv("DOCUMENTARY_ONE_MINUTE")=="true":
             raise RuntimeError("The one-minute Roman documentary preview is not an entertainment pilot; use Daily production with trial_upload=true")
+    lane=os.getenv("COMPACT_EXPLAINER_LANE", "standard")
+    opening_only=os.getenv("DOCUMENTARY_OUTPUT_MODE","full")=="opening30"
+    if opening_only and (lane=="standard" or os.getenv("DOCUMENTARY_ENGLISH_ONLY")!="true"):
+        raise ValueError("Opening preview requires a compact lane and English-only mode")
     short_preview = os.getenv("DOCUMENTARY_ONE_MINUTE") == "true"
     if short_preview:
         topic = "How Roman mortar could seal cracks"
         scenes = short_preview_script()
+    elif lane!="standard":
+        import compact_explainer as compact
+        topic=os.getenv("DOCUMENTARY_TOPIC","").strip()
+        if os.getenv("ENTERTAINMENT_MODE","false").lower()=="true":
+            raise ValueError("Compact explainer is separate from experimental animation mode")
+        evidence=compact.evidence_rows(os.getenv("COMPACT_SOURCE_BRIEF",""))
+        pinned=OUT/"compact_storyboard.json"
+        prompt=compact.make_prompt(lane,topic,evidence)
+        key=hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+        cached=json.loads(pinned.read_text(encoding="utf-8")) if pinned.exists() else {}
+        if not opening_only and (
+                os.getenv("DOCUMENTARY_APPROVED_OPENING","false")!="true"
+                or not (OUT/"opening_report.json").is_file() or cached.get("key")!=key):
+            raise RuntimeError("Run and review opening30 first, then pass its workflow run ID with the same topic, lane, and source brief")
+        result=cached["result"] if cached.get("key")==key else llm(prompt)
+        compact_plan=compact.validate(result,evidence)
+        pinned.write_text(json.dumps({"key":key,"result":result,"sources":evidence},ensure_ascii=False,indent=2),encoding="utf-8")
+        scenes=[s["narration"] for s in compact_plan]
+        spoken_script.finalize_script(scenes,OUT/"script_audit.json")
+        (OUT/"script.json").write_text(json.dumps({"title":topic,"narration":" ".join(scenes),
+            "source_urls":[s["url"] for s in evidence],"editorial_status":"UNREVIEWED"},ensure_ascii=False,indent=2),encoding="utf-8")
     else:
         topic = selected_topic(os.getenv("DOCUMENTARY_TOPIC"),os.getenv("GITHUB_RUN_ID"))
         data = script(topic)
@@ -625,7 +650,8 @@ def main():
         edits=direction.plan_edit(plan,OUT)
     else:
         bible=enh.master_profile(topic,llm,OUT)
-        plan=enh.plan_visuals(topic,scenes,bible,llm,OUT)
+        plan=enh.plan_visuals(topic,scenes,bible,llm,OUT,
+            visual_directions=[s['visual'] for s in compact_plan] if lane!='standard' and not short_preview else None)
         if os.getenv("EXPLAINER_MODE","false").lower()=="true":
             from explainer_editorial import edit_decisions
             edits=edit_decisions(scenes)
@@ -657,7 +683,7 @@ def main():
     if short_preview:
         english_audio, english_lengths = one_minute_voice(english_audio, english_lengths)
     tracks = {"en": (scenes, english_audio, english_lengths)}
-    if not short_preview:
+    if not short_preview and os.getenv('DOCUMENTARY_ENGLISH_ONLY','false').lower()!='true':
         hindi_scenes = enh.translate_scenes(scenes, llm, OUT)
         spoken_script.narration_manifest(hindi_scenes, OUT / "narration_plan_hi.json", lang="hi")
         if entertainment:
@@ -669,6 +695,12 @@ def main():
         else:
             hindi_audio,hindi_lengths=enh.hindi_audio_with_durations(hindi_scenes,WORK,OUT)
         tracks["hi"] = (hindi_scenes, hindi_audio, hindi_lengths)
+    if opening_only:
+        from opening_preview import render_opening
+        compact.check_runtime(sum(english_lengths))
+        render_opening(OUT,english_audio,english_lengths,scenes,plan,edits,cfg,
+                       topic,render_scene_images,render_language)
+        return
     caption_files = {
         lang: measured_caption_paths.get(lang) or captioning.save_srt(lines, lengths, OUT / f"captions_{lang}.srt")
         for lang, (lines, _, lengths) in tracks.items()
@@ -680,10 +712,14 @@ def main():
     if entertainment:
         for metrics in caption_qa.values():
             metrics["timing"]="measured synthesized phrase durations; not word-aligned"
+    if lane!="standard" and not short_preview:
+        for _,_,lengths in tracks.values():
+            compact.check_runtime(sum(lengths))
     images,generated_scenes,source_credits,fallback_count=render_scene_images(plan,topic)
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     for pic in images:
         standards.validate_source_image(pic)
+    scene_review=visual_framing.make_scene_review(images,plan,OUT,(cfg['width'],cfg['height']))
     visual_mix=standards.visual_source_quality(
         len(images),len(generated_scenes),len(source_credits),fallback_count,
         max_fallback_fraction=float(os.getenv("MAX_PROCEDURAL_FRACTION","0.40")))
@@ -772,7 +808,8 @@ def main():
              "captions_burned_in":burned,
              "i2v_generation_used":any(motion_shots.values()),
              "i2v_shots":motion_shots,
-             "visual_source_mix":visual_mix}
+             "visual_source_mix":visual_mix,
+             "scene_review":scene_review}
     (OUT/"quality_report.json").write_text(json.dumps(quality,ensure_ascii=False,indent=2))
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
             "local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",
