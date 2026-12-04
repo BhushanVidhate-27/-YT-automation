@@ -19,7 +19,16 @@
       "narration": "रोमन स्नानघर का फ़र्श गरम था। पर कमरे में आग नहीं थी।",
       "sources": [
         "eh"
-      ]
+      ],
+      "thumbnail": {
+        "role": "hook",
+        "subject_box": [
+          0.215,
+          0.22,
+          0.715,
+          0.85
+        ]
+      }
     },
     {
       "image_prompt": "Separate service room beside the bath. A stone arch contains a small controlled wood-burning furnace. The same red-tunic stickman observes from a safe distance.",
@@ -27,7 +36,16 @@
       "sources": [
         "eh",
         "bath"
-      ]
+      ],
+      "thumbnail": {
+        "role": "proof",
+        "subject_box": [
+          0.4,
+          0.26,
+          0.91,
+          0.85
+        ]
+      }
     },
     {
       "image_prompt": "Clear architectural cutaway: raised solid tile floor over a shallow hollow chamber. Several short columns made of flat terracotta tiles support the floor; warm air moves between the supports from the side furnace. Stickman stands above on the floor only, no flames in the bath.",
@@ -35,7 +53,10 @@
       "sources": [
         "eh",
         "bath"
-      ]
+      ],
+      "thumbnail": {
+        "role": "spoiler"
+      }
     },
     {
       "image_prompt": "Back in the bath room above the cavity; teal pool at right, red-tunic stickman comfortably stands on warm flat floor, simple ancient rounded arches framing the character, soft atmosphere.",
@@ -43,7 +64,16 @@
       "sources": [
         "eh",
         "bath"
-      ]
+      ],
+      "thumbnail": {
+        "role": "context",
+        "subject_box": [
+          0.16,
+          0.25,
+          0.61,
+          0.84
+        ]
+      }
     }
   ]
 }
