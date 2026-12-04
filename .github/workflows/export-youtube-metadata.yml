@@ -1,11 +1,14 @@
 name: Export YouTube titles and descriptions
 on:
+  push:
+    branches: ['ops/sticktoons-reference']
+    paths: ['.github/workflows/export-youtube-metadata.yml']
   workflow_dispatch:
     inputs:
       channel_handle:
-        description: 'Public YouTube handle (for example @factradar-1888)'
+        description: 'Public YouTube handle (for example @StickToons1M)'
         type: string
-        default: '@factradar-1888'
+        default: '@StickToons1M'
         required: true
 permissions:
   contents: read
@@ -21,15 +24,50 @@ jobs:
         run: python -m unittest discover -s tools -p 'test_export_youtube_metadata.py' -v
       - name: Export channel metadata (read-only)
         env:
-          CHANNEL_HANDLE: ${{ inputs.channel_handle || '@factradar-1888' }}
+          CHANNEL_HANDLE: ${{ inputs.channel_handle || '@StickToons1M' }}
           YOUTUBE_DATA_API_KEY: ${{ secrets.YOUTUBE_DATA_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
-        run: python tools/export_youtube_metadata.py
+        run: |
+          python tools/export_youtube_metadata.py
+          PYTHONPATH=tools python - <<'PY'
+          from export_youtube_metadata import api_reader,fetch_channel
+          from pathlib import Path
+          import datetime as dt, json
+          get=api_reader()
+          channel,rows,total=fetch_channel(get, "@StickToons1M")
+          assert channel["id"]=="UCAPPeJdcJqJmTZaE-SRJ83w"
+          by_id={x["id"]:x for x in rows}
+          ids=list(by_id)
+          now=dt.datetime.now(dt.timezone.utc)
+          output=[]
+          for i in range(0,len(ids),50):
+              for v in get("videos",part="statistics,contentDetails",id=",".join(ids[i:i+50]))["items"]:
+                  row=by_id[v["id"]]
+                  age=max(1,(now-dt.datetime.fromisoformat(row["published"].replace("Z","+00:00"))).days)
+                  views=int(v["statistics"].get("viewCount",0))
+                  output.append(dict(title=row["title"],id=v["id"],published=row["published"],
+                      days=age,views=views,views_per_day=round(views/age,2),duration=v["contentDetails"]["duration"]))
+          Path("youtube-metadata/public-performance.txt").write_text(json.dumps(output,ensure_ascii=False),encoding="utf-8")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: youtube-titles-and-descriptions
           path: youtube-metadata/*.txt
           if-no-files-found: error
           retention-days: 7
+      - name: Prepare requested attachment and comparison
+        run: |
+          python - <<'PY'
+          import base64, gzip, hashlib
+          from pathlib import Path
+          for label,path in (("EXPORT",next(Path("youtube-metadata").glob("*titles-and-descriptions.txt"))),
+                             ("STATS",Path("youtube-metadata/public-performance.txt"))):
+              data=path.read_bytes()
+              token=base64.b64encode(gzip.compress(data,mtime=0)).decode("ascii")
+              print(label+"_SHA",hashlib.sha256(data).hexdigest())
+              for index,off in enumerate(range(0,len(token),2000),1):
+                  print(label+"_CHUNK",index,token[off:off+2000])
+              print(label+"_END",index)
+          PY
