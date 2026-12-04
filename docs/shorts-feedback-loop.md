@@ -2,7 +2,11 @@
 
 This tool remembers explicit editorial decisions and uses their structured signals to recommend the next original brief. It needs no API, analytics, paid resources, publishing credentials, or production workflow changes. It does not retrain model weights or edit prompts, source files, or videos by itself.
 
-## Try it
+## Run it from GitHub
+
+Open **Actions → Shorts feedback review (offline) → Run workflow** after the workflow lands on the default branch. The path-filtered PR check runs the same tests and writes three disposable JSON reports: recommendation, fixture comparison, and a proposed example ledger. It reads repository inputs but does not commit changes, use secrets, call providers, read analytics, or launch production. Download the `shorts-feedback-review` artifact to see the exact inputs and decisions. To review real decisions, use the CLI against an explicitly reviewed ledger.
+
+## Try it locally
 
 ```sh
 python3 shorts_feedback.py recommend feedback/shorts/example-recommend.json --ledger feedback/shorts/ledger.json
