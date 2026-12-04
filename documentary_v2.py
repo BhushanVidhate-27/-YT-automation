@@ -14,6 +14,7 @@ import script_narration as spoken_script
 import audio_engine
 import editorial_profiles as profiles
 import youtube_packaging as youtube_package
+import visual_framing
 
 OUT=Path("output"); OUT.mkdir(exist_ok=True)
 WORK=OUT/"scenes"; WORK.mkdir(exist_ok=True)
@@ -382,21 +383,14 @@ def clip(src,i,seconds,language="en",edit=None):
     cfg=standards.policy()
     fps=cfg["fps"]
     width,height=cfg["width"],cfg["height"]
-    dest=WORK/("clip_%s_%03d.mp4"%(language,i))
+    dest=WORK/("clip_%s_%s_%03d.mp4"%(visual_framing.FRAMING_VERSION,language,i))
     if dest.exists() and dest.stat().st_size>1000:return dest
     prepared=WORK/("prepared_%03d.jpg"%i)
     edit=edit or {"camera":"push_in","overlay_type":"none","overlay_text":""}
     decorated=WORK/("overlay_%s_%03d.png"%(language,i))
     with Image.open(src) as im:
-        im=im.convert("RGB");w,h=im.size
-        aspect=width/height
-        if w/h>aspect:
-            nw=int(h*aspect);im=im.crop(((w-nw)//2,0,(w+nw)//2,h))
-        else:
-            nh=int(w/aspect);im=im.crop((0,(h-nh)//2,w,(h+nh)//2))
-        # Supersample before camera zoom to reduce integer-pixel jitter.
-        im.resize((width*2,height*2),
-                  Image.Resampling.LANCZOS).save(prepared,quality=91)
+        framed,_=visual_framing.frame_scene(im,(width*2,height*2))
+        framed.save(prepared,quality=94,subsampling=0)
     frames=max(1,round(seconds*fps))
     vf=editor.camera_filter(edit.get("camera","push_in"),frames,
                            fps=fps,size=(width,height))+(
@@ -684,6 +678,7 @@ def main():
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     for pic in images:
         standards.validate_source_image(pic)
+    scene_review=visual_framing.make_scene_review(images,plan,OUT,(cfg['width'],cfg['height']))
     visual_mix=standards.visual_source_quality(
         len(images),len(generated_scenes),len(source_credits),fallback_count,
         max_fallback_fraction=float(os.getenv("MAX_PROCEDURAL_FRACTION","0.40")))
@@ -772,7 +767,8 @@ def main():
              "captions_burned_in":burned,
              "i2v_generation_used":any(motion_shots.values()),
              "i2v_shots":motion_shots,
-             "visual_source_mix":visual_mix}
+             "visual_source_mix":visual_mix,
+             "scene_review":scene_review}
     (OUT/"quality_report.json").write_text(json.dumps(quality,ensure_ascii=False,indent=2))
     report={"topic":topic,"scenes":len(scenes),"english_audio_seconds":round(sum(english_lengths),1),
             "local_fallback_scenes":fallback_count,"editor_agent":"Mercury JSON storyboard",

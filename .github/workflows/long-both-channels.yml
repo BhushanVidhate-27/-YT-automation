@@ -113,5 +113,7 @@ jobs:
             output/render_report.json
             output/script.json
             output/script_audit.json
+            output/scene-review.jpg
+            output/scene-review.json
           if-no-files-found: error
           retention-days: 14
