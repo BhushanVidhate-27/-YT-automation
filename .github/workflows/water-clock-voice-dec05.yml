@@ -3,6 +3,9 @@ on:
   push:
     branches: [release/water-clock-dec05]
     paths: [.github/workflows/water-clock-voice-dec05.yml]
+concurrency:
+  group: water-clock-dec05-narration
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -32,7 +35,8 @@ jobs:
           path: water-voice/${{ matrix.lang }}
           key: water-clock-voice-${{ matrix.lang }}-${{ hashFiles('creative/water-clock-dec05/story.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: water-clock-voice-${{ matrix.lang }}-${{ hashFiles('creative/water-clock-dec05/story.json') }}-
-      - run: |
+      - name: Preserve accepted chapters and verify new audio
+        run: |
           python -m py_compile water_clock_dec05.py
           python -u water_clock_dec05.py voice ${{ matrix.lang }}
       - uses: actions/cache/save@v4
