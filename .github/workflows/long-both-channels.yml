@@ -78,6 +78,7 @@ jobs:
       AUDIO_MASTERING: 'true'
       ENGLISH_TTS_SPEED: '1.0'
       ENGLISH_VOICE: af_heart
+      WAYFINDING_REVIEW_PATH: ${{ github.event_name == 'push' && 'ops/wayfinding-reviewed.json' || '' }}
       PUBLISH: 'false'
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
       BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
@@ -104,7 +105,7 @@ jobs:
       - name: Test the narrative profiles and pipeline contracts
         run: |
           python -m unittest discover -s tests -p 'test_reference_narrative_profile.py' -v
-          python -m py_compile documentary_v2.py tools/vekso_wayfinding_short.py
+          python -m py_compile documentary_v2.py tools/vekso_wayfinding_short.py wayfinding_review.py tools/stage_wayfinding_private.py
       - name: Restore same-run long-video draft
         uses: actions/cache/restore@v4
         with:
@@ -112,12 +113,14 @@ jobs:
           key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             long-preview-v1-${{ github.run_id }}-
-            long-preview-v1-47173780459-1
+            long-preview-v1-47233374844-1
       - name: Require cached script and narration plan for the recovery
         if: ${{ github.event_name == 'push' }}
         run: |
           test -s output/narration_plan_en.json
           test -s output/section_01.json
+          test -s output/scene_plan.json
+          test -s output/scenes/image_003.source.json
       - name: Generate or resume long-form preview (publishing disabled)
         run: |
           if [ ! -s output/.verified-long-preview ]; then
@@ -164,6 +167,14 @@ jobs:
             short_preview/short_report.json
           if-no-files-found: error
           retention-days: 14
+      - name: Upload the verified pair privately to the English channel
+        if: ${{ github.event_name == 'push' && github.run_attempt == 1 }}
+        env:
+          EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+        run: PYTHONPATH=. python -u tools/stage_wayfinding_private.py
       - name: Preserve same-run work on failure
         if: ${{ !cancelled() && failure() }}
         uses: actions/cache/save@v4

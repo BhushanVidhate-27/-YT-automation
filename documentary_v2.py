@@ -637,6 +637,18 @@ def main():
             (OUT/"edit_decisions.json").write_text(json.dumps(edits,ensure_ascii=False,indent=2))
         else:
             edits=editor.plan_edit(topic,scenes,plan,llm,OUT)
+    review_path=os.getenv("WAYFINDING_REVIEW_PATH","")
+    if review_path:
+        from wayfinding_review import apply_review
+        scenes, plan, edits, sources = apply_review(topic, scenes, plan, edits, Path(review_path), standards.active_style_block())
+        report=spoken_script.finalize_script(scenes,OUT/"script_audit.json")
+        report["sources"]=sources
+        report["narrative_profile"]="vekso-inspired"
+        report["review"]="Revised narration against linked voyage and wayfinding evidence."
+        (OUT/"script_audit.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+        (OUT/"script.json").write_text(json.dumps({"title":topic,"narration":" ".join(scenes),
+                     "source_urls":sources,"word_count":len(" ".join(scenes).split()),
+                     "editorial_status":"REVISED_PREVIEW"},ensure_ascii=False,indent=2),encoding="utf-8")
     standards.validate_storyboard(plan,len(scenes))
     (OUT/"scene_plan.json").write_text(json.dumps(plan,ensure_ascii=False,indent=2))
     # Pass the same grounded subject/action into any renderer's shot JSON.
