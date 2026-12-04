@@ -1,0 +1,50 @@
+name: Release approved Roman bath Shorts
+on:
+  push:
+    branches: [release/roman-bath-bilingual-20261204]
+    paths: [.github/workflows/roman-bath-release-oneoff.yml]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: roman-bath-bilingual-release-20261204
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47332630137
+          artifact-ids: 15841135623
+          path: input-hi
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47365667011
+          artifact-ids: 15856738479
+          path: input-en
+      - run: python -m pip install 'google-api-python-client>=2,<3' 'google-auth>=2,<3' 'requests>=2,<3'
+      - name: Stage the verified uploads and release only with verified covers
+        env:
+          CHANNEL_ID_HINDI: ${{ secrets.YT_CHANNEL_ID_HINDI }}
+          CLIENT_ID_HINDI: ${{ secrets.YT_CLIENT_ID_HINDI }}
+          CLIENT_SECRET_HINDI: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
+          REFRESH_TOKEN_HINDI: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+          CHANNEL_ID_ENGLISH: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
+          CLIENT_ID_ENGLISH: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+          CLIENT_SECRET_ENGLISH: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+          REFRESH_TOKEN_ENGLISH: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+        run: python tools/roman_bath_release_oneoff.py --publish
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roman-bath-release-receipts
+          path: release-receipts.json
+          if-no-files-found: ignore
+          retention-days: 7
