@@ -1,0 +1,45 @@
+name: Shorts experiment observer
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/shorts-learning.yml'
+      - 'shorts_learning*.py'
+      - 'shorts_zipper_pilot.py'
+      - 'tests/test_shorts_learning.py'
+      - 'feedback/shorts/learning-registry.json'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [test, observe]
+        default: test
+permissions:
+  contents: read
+concurrency:
+  group: shorts-experiment-observer
+  cancel-in-progress: false
+jobs:
+  observer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_shorts_learning.py' -v
+      - name: Observe one registered channel without upload access
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'observe'
+        env:
+          YT_EXPERIMENT_CLIENT_ID: ${{ secrets.YT_EXPERIMENT_CLIENT_ID }}
+          YT_EXPERIMENT_CLIENT_SECRET: ${{ secrets.YT_EXPERIMENT_CLIENT_SECRET }}
+          YT_EXPERIMENT_REFRESH_TOKEN: ${{ secrets.YT_EXPERIMENT_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$YT_EXPERIMENT_CLIENT_ID" ] || [ -z "$YT_EXPERIMENT_CLIENT_SECRET" ] || [ -z "$YT_EXPERIMENT_REFRESH_TOKEN" ]; then
+            echo '::error::Add the read-only experiment credential before enabling live analytics.'
+            exit 1
+          fi
+          python -m pip install 'google-api-python-client>=2,<3' 'google-auth>=2,<3'
+          python shorts_learning_youtube.py feedback/shorts/learning-registry.json
