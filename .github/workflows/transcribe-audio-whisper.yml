@@ -1,0 +1,112 @@
+name: Transcribe audio with Whisper
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Same-repo Actions run ID containing media you may transcribe
+        required: true
+        type: string
+      artifact_id:
+        description: Numeric artifact ID from that run
+        required: true
+        type: string
+      media_path:
+        description: Relative path inside artifact (optional if only one media file)
+        type: string
+      language:
+        description: Spoken language
+        type: choice
+        options: [hi, en, auto]
+        default: auto
+      model:
+        description: CPU model (small is slower)
+        type: choice
+        options: [base, small]
+        default: base
+  pull_request:
+    paths:
+      - .github/workflows/transcribe-audio-whisper.yml
+      - tools/whisper_artifact.py
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  transcribe:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'feat/whisper-artifact-transcription')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SOURCE_RUN: ${{ github.event_name == 'pull_request' && '47332630137' || inputs.source_run_id }}
+      ARTIFACT_ID: ${{ github.event_name == 'pull_request' && '15841135623' || inputs.artifact_id }}
+      MEDIA_PATH: ${{ inputs.media_path }}
+      LANGUAGE: ${{ github.event_name == 'pull_request' && 'hi' || inputs.language }}
+      MODEL: ${{ github.event_name == 'pull_request' && 'base' || inputs.model }}
+      WHISPER_SHA: d1be6fde11ac6e0407606b4e42fe72d34add8037
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate source IDs and limits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]{1,20}$ && "$ARTIFACT_ID" =~ ^[0-9]{1,20}$ ]]
+          [[ "$MODEL" =~ ^(base|small)$ && "$LANGUAGE" =~ ^(en|hi|auto)$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" |
+            jq -e --arg run "$SOURCE_RUN" \
+            '(.workflow_run.id|tostring) == $run and .expired == false and .size_in_bytes > 0 and .size_in_bytes <= 314572800' >/dev/null
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ env.ARTIFACT_ID }}
+          run-id: ${{ env.SOURCE_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/whisper-source
+      - name: Normalize first audio track
+        run: |
+          python3 tools/whisper_artifact.py prepare "$RUNNER_TEMP/whisper-source" "$RUNNER_TEMP/whisper-input.wav"
+      - name: Build pinned whisper.cpp and download public model
+        run: |
+          mkdir -p "$RUNNER_TEMP/whisper-cpp"
+          git -C "$RUNNER_TEMP/whisper-cpp" init -q
+          git -C "$RUNNER_TEMP/whisper-cpp" fetch -q --depth=1 https://github.com/ggml-org/whisper.cpp.git "$WHISPER_SHA"
+          git -C "$RUNNER_TEMP/whisper-cpp" checkout -q --detach FETCH_HEAD
+          cd "$RUNNER_TEMP/whisper-cpp"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF \
+            -DWHISPER_BUILD_SERVER=OFF -DGGML_NATIVE=OFF -DBUILD_SHARED_LIBS=OFF
+          cmake --build build --target whisper-cli --parallel 2
+          bash models/download-ggml-model.sh "$MODEL"
+      - name: Transcribe on CPU
+        run: |
+          mkdir -p transcript-output
+          START="$(date +%s)"
+          "$RUNNER_TEMP/whisper-cpp/build/bin/whisper-cli" \
+            -m "$RUNNER_TEMP/whisper-cpp/models/ggml-$MODEL.bin" \
+            -f "$RUNNER_TEMP/whisper-input.wav" -l "$LANGUAGE" -t 2 -np -ng -otxt -osrt \
+            -of transcript-output/transcript
+          test -s transcript-output/transcript.txt
+          test -s transcript-output/transcript.srt
+          echo "CPU inference: $(($(date +%s)-START)) seconds." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compare with the approved Hindi script
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 tools/whisper_artifact.py compare \
+            creative/ancient-image-short/hypocaust-hi.json \
+            "$RUNNER_TEMP/whisper-source/captions.srt" transcript-output \
+            > transcript-output/demo-comparison.txt
+          grep '^Metric:' transcript-output/demo-comparison.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whisper-transcript
+          path: transcript-output/
+          if-no-files-found: error
+          retention-days: 7
