@@ -25,7 +25,7 @@ AUDIO = Path("water-voice")
 OUT = Path("water-output")
 FPS = 24
 TTS_VOICES = {"hi": "Kore", "en": "Charon"}
-STYLE = ("Landscape 16:9, illustrated animated cinematic storybook, fine-grain ochre stone, deep indigo night, warm amber oil-lamp light, teal water, central Egyptian stick-figure with identical round cream head and black thin limbs, linen sand-colored tunic and narrow teal cloth belt. Expressive simple eyebrows. Authentic ancient Egyptian setting, no modern objects, no text or numbers, no reframing borders, main action easily visible at phone size. Original illustrated reconstruction, not archaeological photo. ")
+STYLE = ("Landscape 16:9, illustrated animated cinematic storybook, fine-grain ochre stone, deep indigo night, warm amber oil-lamp light, teal water, central Egyptian stick-figure with identical round cream head and black thin limbs, linen sand-colored tunic and narrow teal cloth belt. Expressive simple eyebrows. Authentic ancient Egyptian setting, no modern objects, no text or numbers, no reframing borders, main action easily visible at phone size; fit the main subject and water line inside the central horizontal band so a 16:9 crop preserves them. Original illustrated reconstruction, not archaeological photo. ")
 
 
 def ff(args, timeout=300):
@@ -161,7 +161,7 @@ def image():
             continue
         request=urllib.request.Request(
             f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/black-forest-labs/flux-1-schnell",
-            json.dumps({"prompt":STYLE+s["shot"],"steps":4,"width":1280,"height":720}).encode(),
+            json.dumps({"prompt":STYLE+s["shot"],"steps":4}).encode(),
             {"Authorization":"Bearer "+token,"Content-Type":"application/json"},
             method="POST")
         try:
@@ -233,7 +233,6 @@ def render(lang):
         zoomrange=(1.08,1.13) if i%3==1 else (1.02,1.11)
         z0,z1=zoomrange
         az=(z1-z0)/frames
-        second="on/"+str(max(1,frames-frames//2))
         zoom=f"if(lt(on,{frames//2}),{z0:.3f}+on*{az:.6f},{z1+.04:.3f}+(on-{frames//2})*{az/2:.6f})"
         vf=f"scale=3000:-1,zoompan=z='{zoom}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d={frames}:s=1920x1080:fps=24,setsar=1"
         path=work/f"cut{i:02}.mp4"
