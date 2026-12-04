@@ -21,8 +21,8 @@ on:
       model:
         description: CPU model (small is slower)
         type: choice
-        options: [base, small]
-        default: base
+        options: [recommended, base, small]
+        default: recommended
   pull_request:
     paths:
       - .github/workflows/transcribe-audio-whisper.yml
@@ -50,7 +50,7 @@ jobs:
       ARTIFACT_ID: ${{ github.event_name == 'pull_request' && '15841135623' || inputs.artifact_id }}
       MEDIA_PATH: ${{ inputs.media_path }}
       LANGUAGE: ${{ github.event_name == 'pull_request' && 'hi' || inputs.language }}
-      MODEL: ${{ github.event_name == 'pull_request' && 'base' || inputs.model }}
+      MODEL: ${{ github.event_name == 'pull_request' && 'small' || inputs.model }}
       WHISPER_SHA: d1be6fde11ac6e0407606b4e42fe72d34add8037
     steps:
       - uses: actions/checkout@v4
@@ -61,10 +61,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$SOURCE_RUN" =~ ^[0-9]{1,20}$ && "$ARTIFACT_ID" =~ ^[0-9]{1,20}$ ]]
-          [[ "$MODEL" =~ ^(base|small)$ && "$LANGUAGE" =~ ^(en|hi|auto)$ ]]
+          [[ "$MODEL" =~ ^(recommended|base|small)$ && "$LANGUAGE" =~ ^(en|hi|auto)$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" |
             jq -e --arg run "$SOURCE_RUN" \
             '(.workflow_run.id|tostring) == $run and .expired == false and .size_in_bytes > 0 and .size_in_bytes <= 314572800' >/dev/null
+          if [[ "$MODEL" == recommended ]]; then
+            if [[ "$LANGUAGE" == hi ]]; then echo "MODEL=small" >> "$GITHUB_ENV"; else echo "MODEL=base" >> "$GITHUB_ENV"; fi
+          fi
       - uses: actions/download-artifact@v5
         with:
           artifact-ids: ${{ env.ARTIFACT_ID }}
@@ -94,11 +97,15 @@ jobs:
       - name: Transcribe on CPU
         run: |
           mkdir -p transcript-output
+          options=()
+          if [[ "$LANGUAGE" == hi ]]; then
+            options=(--prompt "यह हिंदी में लिखा एक साधारण वाक्य है। कृपया उत्तर देवनागरी में लिखें।")
+          fi
           START="$(date +%s)"
           "$RUNNER_TEMP/whisper-cpp/build/bin/whisper-cli" \
             -m "$RUNNER_TEMP/whisper-cpp/models/ggml-$MODEL.bin" \
             -f "$RUNNER_TEMP/whisper-input.wav" -l "$LANGUAGE" -t 2 -np -ng -otxt -osrt \
-            -of transcript-output/transcript
+            -of transcript-output/transcript "${options[@]}"
           test -s transcript-output/transcript.txt
           test -s transcript-output/transcript.srt
           echo "CPU inference: $(($(date +%s)-START)) seconds." | tee -a "$GITHUB_STEP_SUMMARY"
