@@ -1,11 +1,14 @@
 name: Export YouTube titles and descriptions
 on:
+  push:
+    branches: [ops/pompeii-short-pilot]
+    paths: ['.github/workflows/export-youtube-metadata.yml']
   workflow_dispatch:
     inputs:
       channel_handle:
-        description: 'Public YouTube handle (for example @factradar-1888)'
+        description: 'Public YouTube handle (for example @heyhistorically)'
         type: string
-        default: '@factradar-1888'
+        default: '@heyhistorically'
         required: true
 permissions:
   contents: read
@@ -21,12 +24,32 @@ jobs:
         run: python -m unittest discover -s tools -p 'test_export_youtube_metadata.py' -v
       - name: Export channel metadata (read-only)
         env:
-          CHANNEL_HANDLE: ${{ inputs.channel_handle || '@factradar-1888' }}
+          CHANNEL_HANDLE: ${{ inputs.channel_handle || '@heyhistorically' }}
           YOUTUBE_DATA_API_KEY: ${{ secrets.YOUTUBE_DATA_API_KEY }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
-        run: python tools/export_youtube_metadata.py
+        run: |
+          python tools/export_youtube_metadata.py
+          PYTHONPATH=tools python - <<'PY'
+          import json
+          from pathlib import Path
+          from export_youtube_metadata import api_reader
+          get=api_reader()
+          items=get("videos",part="snippet,statistics,contentDetails,status",id="WZKDv4oMnrg")["items"]
+          [video]=items
+          snip=video["snippet"]
+          assert snip["channelId"]=="UCoZd78hRUdxxsuGiABuHF_A"
+          assert video["status"]["privacyStatus"]=="public"
+          views=int(video["statistics"]["viewCount"])
+          assert views>=1_000_000
+          Path("youtube-metadata/reference-short.txt").write_text(
+             f"Reference views: {views}\nDuration: {video['contentDetails']['duration']}\n"
+             f"URL: https://www.youtube.com/shorts/WZKDv4oMnrg\nTitle: {snip['title']}\n\n"
+             f"Description:\n{snip.get('description') or '[No description]'}\n",encoding="utf-8")
+          print("REFERENCE_VERIFIED",views,video["contentDetails"]["duration"],json.dumps(snip["title"]))
+          print("REFERENCE_DESCRIPTION",json.dumps(snip.get("description") or "[No description]"))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: youtube-titles-and-descriptions
