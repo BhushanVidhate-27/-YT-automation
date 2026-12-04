@@ -247,3 +247,57 @@ class GroundedDramatizationTests(unittest.TestCase):
                 self.assertEqual((dst/f"required_on_screen_labels_{lang}.srt").read_text().count(
                     p.DRAMA_LABELS[lang]),3)
                 self.assertNotIn(p.DRAMA_LABELS[lang],(dst/f"captions_{lang}.srt").read_text())
+
+
+class RecurrenceAdvisoryTests(unittest.TestCase):
+    def setUp(self):
+        fixture=json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        self.brief=fixture["brief"]
+        self.after=fixture["variants"]["after"]["draft"]
+
+    review = ScriptPreviewTests.review
+
+    def test_mark_preserving_normalization(self):
+        self.assertEqual(p.spoken_tokens("क़िला। क्\u200dषेत्र!"), p.spoken_tokens("क़िला, क्षेत्र"))
+        self.assertNotEqual(p.spoken_tokens("किला"), p.spoken_tokens("क़िला"))
+        self.assertNotEqual(p.spoken_tokens("कल"), p.spoken_tokens("काल"))
+        self.assertEqual(p.spoken_tokens("CAFÉ"), p.spoken_tokens("cafe\u0301"))
+
+    def test_empirical_hindi_recurrence_finds_both_scenes_and_clauses(self):
+        lines = ("जब तक वह खामिना नहीं बनता, तब तक वह खामिना नहीं बनता।",
+                 "जब तक वह खामिना बनता है, तब तक वह खामिना बनता है।")
+        for i, line in enumerate(lines, 1):
+            self.after["scenes"][i]["narration_hi"] = line
+        before=p.digest(self.after)
+        packet=p.editor_packet(self.brief,self.after)
+        advisory=packet["recurrence_advisory"]
+        found = {(f["kind"],tuple(f["scene_ids"])) for f in advisory["findings"]
+                 if f["language"]=="hi"}
+        self.assertTrue(advisory["advisory_only"])
+        self.assertIn(("adjacent_overlap",("s02","s03")),found)
+        self.assertIn(("repeated_clause",("s02",)),found)
+        self.assertIn(("repeated_clause",("s03",)),found)
+        self.assertIn('"recurrence_advisory"',packet["prompt"])
+        self.assertIn("ritual prescription is not evidence of a law",packet["prompt"])
+        self.assertEqual(before,p.digest(self.after))
+
+    def test_deliberate_callback_is_not_rejected_and_line_text_is_not_changed(self):
+        texts=("The little bird is back on the crooked branch.",
+               "The little bird is safe on the crooked branch.")
+        for i,line in enumerate(texts,5):
+            self.after["scenes"][i]["narration_en"]=line
+        result=p.finalize(self.brief,self.after,self.review(self.after))
+        self.assertEqual(result["status"],"preview_script_approved")
+        self.assertTrue(any(f["scene_ids"]==["s06","s07"]
+                            for f in result["recurrence_advisory"]["findings"]))
+        self.assertEqual(texts[1],result["preview_handoff"]["scenes"][6]["tts"]["en"])
+        self.assertFalse(result["publish_allowed"])
+
+    def test_punctuation_free_echo_but_not_short_rhythm_or_distinct_ideas(self):
+        self.assertTrue(p._repeated_clauses("Now the cart rolls now the cart rolls",
+                                           p.spoken_tokens("Now the cart rolls now the cart rolls")))
+        for line in ("Slowly. Slowly. Good.", "बहुत बहुत अच्छा लगा।",
+                     "गाड़ी धीरे आगे बढ़ी। एक चिड़िया बाहर झाँकी।"):
+            self.assertFalse(p._repeated_clauses(line,p.spoken_tokens(line)))
+        self.assertFalse(any(f["kind"]=="adjacent_overlap"
+                             for f in p.recurrence_advisory(self.after)["findings"]))
