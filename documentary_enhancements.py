@@ -53,12 +53,17 @@ def master_profile(topic, ask, out_dir):
     return data
 
 
-def plan_visuals(topic, scenes, character, ask, out_dir):
+def plan_visuals(topic, scenes, character, ask, out_dir, visual_directions=None):
     """Ask Mercury for actual cinematography prompts in small batches."""
     dest = Path(out_dir) / "visual_plan.json"
     stamp=Path(out_dir)/"visual_plan.inputs.sha256"
+    inputs=[topic,scenes,character,standards.active_style_block(),os.getenv("EXPLAINER_MODE","false")]
+    if visual_directions is not None:
+        if len(visual_directions)!=len(scenes):
+            raise ValueError("Visual direction count must match narration")
+        inputs.append(visual_directions)
     digest=hashlib.sha256(json.dumps(
-        [topic,scenes,character,standards.active_style_block(),os.getenv("EXPLAINER_MODE","false")],sort_keys=True,
+        inputs,sort_keys=True,
         ensure_ascii=False).encode("utf-8")).hexdigest()
     if dest.exists() and stamp.exists() and stamp.read_text().strip()==digest:
         try:
@@ -79,8 +84,12 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
             "next_narration":scenes[start+i+1][:180] if start+i+1<len(scenes) else "",
             "act_progress_fraction":round((start+i+1)/len(scenes),3),
         } for i,text in enumerate(batch)]
+        if visual_directions is not None:
+            for item in numbered:
+                item["scripted_visible_event"]=visual_directions[item["index"]]
         prompt = (
-            "You are the storyboard director of an ORIGINAL 2D illustrated history documentary. "
+            "You are the storyboard director of an ORIGINAL 2D illustrated explainer. "
+            "If provided, depict the scripted visible event without adding unsupported details. "
             + standards.director_rules() + " "
             "Topic: " + topic + ". You are storyboarding a CAUSAL VISUAL ARGUMENT, "
             "not a random series of attractive portraits or generic scenery. "
