@@ -309,7 +309,8 @@ def writer_packet(raw, *, variant="candidate"):
     b = checked_brief(raw)
     if variant not in {"baseline", "candidate"}:
         raise ValueError("writer variant must be baseline or candidate")
-    priorities = ("\n".join(filter(None, (WRITER_RULES, FAST_HOOK_RULES, entertainment_guidance(b))))\n                  if variant == "candidate" else baseline_priorities(b["format"], b["genre"]))
+    priorities = ("\n".join(filter(None, (WRITER_RULES, FAST_HOOK_RULES, entertainment_guidance(b))))
+                  if variant == "candidate" else baseline_priorities(b["format"], b["genre"]))
     wrapper = ("This is a neutral export schema for comparison, not extra story advice. Set metadata to the "
                "given brief ID and promise ID; narrate and fill the same eight or ordered five-act scenes. "
                "Both variants use identical brief and evidence. " if variant == "baseline" else "")
