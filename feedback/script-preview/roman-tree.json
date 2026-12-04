@@ -130,7 +130,8 @@
             "kind": "fiction",
             "claim_source_ids": []
           }
-        ]
+        ],
+        "visual_bible": "Original hand-drawn 2D cartoon; recurring expressive caretaker with simple linework, terracotta-blue accents, and consistent clothing."
       },
       "editorial_judgment": {
         "failed": [
@@ -253,11 +254,12 @@
             "stakes": "The tree and birdhouse must reach the patch safely",
             "consequence": "The intact birdhouse sways beside another tree",
             "narration_en": "Tree moved. Birdhouse safe. The bird wants to know when we’re moving its neighbors.",
-            "narration_hi": "पेड़ हट गया। घोंसला भी सलामत। अब चिड़िया अपने पड़ोसियों का घर भी हटवाना चाहती है।",
+            "narration_hi": "पेड़ हट गया। घोंसला सलामत। अब चिड़िया कहती है, पड़ोसियों का पेड़ भी हटाओ।",
             "kind": "fiction",
             "claim_source_ids": []
           }
-        ]
+        ],
+        "visual_bible": "Original hand-drawn 2D cartoon; recurring expressive caretaker with simple linework, terracotta-blue accents, and consistent clothing."
       },
       "editorial_judgment": {
         "failed": [],

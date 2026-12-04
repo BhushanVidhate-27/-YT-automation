@@ -1,10 +1,14 @@
 import copy
 import json
+import shutil
+from tempfile import TemporaryDirectory
+import wave
 from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
 import script_editor_preview as p
+import script_editor_bridge as bridge
 from script_editor_demo import demo
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "feedback" / "script-preview" / "roman-tree.json"
@@ -118,3 +122,50 @@ class ScriptPreviewTests(unittest.TestCase):
             self.brief,wrong,origin="mock",route="mock",model="fixture")
         with self.assertRaisesRegex(ValueError,"unverified"):
             p.run_same_model_ab(self.brief,wrong,origin="unverified",route="mock",model="fixture")
+
+    def test_native_shorts_export_preserves_the_exact_strings(self):
+        envelope={"brief":self.brief,"draft":self.after,"review":self.review(self.after)}
+        result=bridge.export(envelope)
+        self.assertFalse(result["publish_allowed"])
+        for lang in p.LANGS:
+            for source, emitted in zip(self.after["scenes"],result["native_shorts_scripts"][lang]["beats"]):
+                self.assertEqual(emitted["narration"],source[f"narration_{lang}"])
+                self.assertEqual(emitted["action"],source["action"])
+        with self.assertRaisesRegex(ValueError,"independent human"):
+            bridge.export({**envelope,"review":self.review(self.after,"model")})
+        changed=copy.deepcopy(self.after);changed["scenes"][0]["narration_hi"]+=" संभलकर!"
+        with self.assertRaisesRegex(ValueError,"different script"):
+            bridge.export({**envelope,"draft":changed})
+
+    @unittest.skipUnless(shutil.which("espeak-ng"),"requires local espeak-ng")
+    def test_actual_offline_bilingual_wav_and_captions_use_reviewed_lines(self):
+        envelope={"brief":self.brief,"draft":self.after,"review":self.review(self.after)}
+        with TemporaryDirectory() as td:
+            output=Path(td)/"audition"
+            result=bridge.render_audio(envelope,output)
+            self.assertFalse(result["publish_allowed"])
+            self.assertEqual(result["draft_digest"],p.digest(self.after))
+            for lang in p.LANGS:
+                cues=(output/f"captions_{lang}.srt").read_text(encoding="utf-8")
+                with wave.open(str(output/f"narration_{lang}.wav"),"rb") as voiced:
+                    self.assertGreater(voiced.getnframes(),0)
+                    measured=round(1000*voiced.getnframes()/voiced.getframerate())
+                ends=[line["end_ms"] for line in result["lines"][lang]]
+                self.assertEqual(ends[-1],measured)
+                self.assertEqual(len(set(ends)),8)
+                for beat in self.after["scenes"]:
+                    self.assertIn(beat[f"narration_{lang}"],cues)
+
+    def test_feedback_prepare_adds_only_scoped_enum_directions(self):
+        rows={"schema_version":1,"feedback":[{
+            "id":"test-fixture-approved-owner","language":"en","reference":"roman-tree-style",
+            "verdict":"rejected","signals":[{"feature":"actor_action_hook","judgment":"prefer"}],
+            "reason":"Sensitive reviewer prose should never be sent to the writer.","source":"owner"
+        }]}
+        prepared=p.prepare_from_feedback(self.brief,reference="roman-tree-style",ledger=rows)
+        prefs=prepared["brief"]["editorial_preferences"]
+        self.assertEqual(prefs["hi"],[])
+        self.assertEqual(prefs["en"][0]["feature"],"actor_action_hook")
+        self.assertNotIn("Sensitive reviewer prose",p.writer_packet(prepared["brief"])["prompt"])
+        with self.assertRaises(ValueError):
+            p.finalize(prepared["brief"],self.after,self.review(self.after))

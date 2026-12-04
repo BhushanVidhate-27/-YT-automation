@@ -11,7 +11,7 @@ This separate, opt-in path improves script briefs for English/Hindi Shorts and l
 
 ## Use it without editing Python
 
-After this workflow is present on the default branch, open **Actions → Script editor preview (offline)** and choose `demo`, `writer`, `editor`, or `finalize`. Paste a JSON envelope no larger than 60 KB for non-demo modes. No secrets or raw private material; authorized artifact viewers can see results. The PR check only runs offline fixtures. CLI equivalents:
+After this workflow is present on the default branch, open **Actions → Script editor preview (offline)** and choose `demo`, `prepare`, `writer`, `editor`, `finalize`, `export`, or `render_audio`. Paste a JSON envelope no larger than 60 KB for non-demo modes. No secrets or raw private material; authorized artifact viewers can see results. The PR check only runs offline fixtures. CLI equivalents:
 
 ```sh
 python3 script_editor_demo.py
@@ -21,11 +21,25 @@ python3 script_editor_preview.py finalize path/to/review-envelope.json
 python3 -m unittest discover -s tests -p 'test_script_editor_preview.py' -v
 ```
 
+0. Optional `prepare` uses `{brief, reference}` (and an optional explicit `ledger`) to add scoped features learned from the versioned Shorts rejection/approval ledger. For the Roman-and-tree example use `reference: "roman-tree-style"`. It never imports feedback notes into prompts. Reuse the returned `brief` exactly in every subsequent stage.
 1. A writer envelope has `brief` and optionally `variant: "baseline"`; omit it for the new candidate. The writer prompt can be copied into an already authorized free model or handled manually; the workflow does not call one. An original factual brief needs supplied, relevant HTTPS source excerpts, not just a topic or links.
 2. An editor envelope has the same `brief` and a writer `draft`. The emitted packet specifies the exact review schema. If a contributor writes the replacement themselves, set `draft.origin: "manual"` and still use the independent review. No API retries are needed. Review notes can direct a later revision; new draft changes invalidate the old review.
 3. A finalize envelope has `brief`, `draft`, and `review`. Copy the exact digests and scene IDs from the editor packet. Record `source: "human"` only for an actual independent human review, never a model or fixture. Self-reported approval is not identity authentication. Even approved results are explicitly preview-only.
 
 The [Roman-and-tree fixture](../feedback/script-preview/roman-tree.json) shows an earlier draft that describes a setting and ends on a generic lesson versus an actor-led rope/birdhouse opening and concrete payoff. It is invented training material; scores/decisions do not represent model output, YouTube views, measured retention, or an owner approval.
+
+## Before TTS and rendering
+
+Use the same **human-reviewed finalize envelope** with `export` or `render_audio`. Both independently validate the brief and exact review-to-draft hashes and reject model/fixture approvals or later edits. The Shorts export supplies native `title / visual_bible / beats` JSON checked by `shorts_bilingual.validate_script` for each language. The long export supplies an ordered, five-act line manifest. These are preview artifacts, not replacements for current episode locks, evidence checks, or scheduled/public inputs. Exported script lines have no post-editor rewriting.
+
+`render_audio` is an actual isolated preview consumer: local eSpeak NG reads each exact EN/HI line, concatenates the matching WAVs, and writes measured SRT cues plus a hash report for the approved script. It uses the text as UTF-8 stdin, no paid voice or external calls. It is rough read-aloud audio for checking lines and pace, **not** a production narration voice or a generated video. Download the workflow's artifact or run locally:
+
+```sh
+python3 script_editor_bridge.py export < reviewed-envelope.json
+python3 script_editor_bridge.py render_audio --output audition-preview < reviewed-envelope.json
+```
+
+Optional `visual_bible` becomes mandatory for native Shorts export and must be included **before** the independent review. Native export needs the existing Shorts duration-facing script rules (including 14 words maximum per line); shorten an overlong draft and get a fresh review instead of automatically truncating speech.
 
 ## Same-model A/B, not a model benchmark
 
