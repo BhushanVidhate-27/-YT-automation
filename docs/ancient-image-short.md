@@ -45,6 +45,15 @@ The Actions preview defaults to Kokoro (Hindi `hf_alpha` or English `am_michael`
 
 ## Thumbnail suggestion
 
+Every new preview brief carries an editor-written `thumbnail_label` with exactly
+two or three words, in the same language as the Short. Name the subject or
+visible clue and leave a question the video answers. Avoid generic hype or
+giving away the whole reveal. For the Roman bath, “गरम फ़र्श कैसे?” tells a
+viewer what the hand and floor mean, even without the title. The compositor
+uses a high-contrast label away from the reviewed gesture and prop. If there is
+no safe space, it gives the label a separate band rather than hiding the subject.
+Check the result at small phone size.
+
 A beat may declare `thumbnail: {role: "hook", subject_box: [x0, y0, x1, y1]}`
 in normalized image coordinates. Mark a first-frame visual curiosity as `hook`,
 an honest supporting detail as `proof`, a generic shot as `context`, or a reveal

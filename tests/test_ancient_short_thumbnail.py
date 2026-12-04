@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from PIL import Image, ImageDraw
-from ancient_short_thumbnail import SIZE, assemble, bounds, choose, crop_box
+from ancient_short_thumbnail import SIZE, add_label, assemble, bounds, checked_label, choose, crop_box
 
 
 def art(color):
@@ -52,3 +52,14 @@ class ThumbnailTests(unittest.TestCase):
             self.assertEqual(r["selection"]["beat"],2)
             self.assertFalse(r["candidates"][0]["eligible"])
             self.assertEqual(json.loads((root/"thumbnail-report.json").read_text())["status"],"suggested_thumbnail")
+
+    def test_label_length_and_phone_composition(self):
+        self.assertEqual(checked_label("गरम फ़र्श कैसे?"),"गरम फ़र्श कैसे?")
+        for bad in ("Wow", "This has far too many words", "Not  Two", "A\n B"):
+            with self.assertRaisesRegex(ValueError,"thumbnail label"):
+                checked_label(bad)
+        im=art("#ae3030")
+        base,_=assemble(im,(.29,.22,.68,.78))
+        labeled,_=add_label(im,(.29,.22,.68,.78),"Warm floor?")
+        self.assertEqual(labeled.size,SIZE)
+        self.assertNotEqual(labeled.tobytes(),base.tobytes())

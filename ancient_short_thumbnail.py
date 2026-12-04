@@ -2,7 +2,7 @@
 import json
 import math
 from pathlib import Path
-from PIL import Image, ImageEnhance, ImageFilter, ImageOps, ImageStat
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps, ImageStat
 
 SIZE=(720,1280)
 ROLES={"hook":3,"proof":2,"context":1,"spoiler":0}
@@ -62,7 +62,67 @@ def assemble(im, box):
     return back,"full scene retained; padded to portrait"
 
 
-def choose(beats, audit, work, out):
+def checked_label(text):
+    if not isinstance(text,str) or not text or text!=text.strip() or len(text)>40:
+        raise ValueError("thumbnail label must have two or three short words")
+    if any(not (c.isalpha() or c==" " or 0x900<=ord(c)<=0x97f or c in "?–-’':") for c in text):
+        raise ValueError("thumbnail label should use plain readable words")
+    words=text.split(" ")
+    if len(words) not in {2,3} or any(not any(c.isalpha() for c in word) for word in words):
+        raise ValueError("thumbnail label must have exactly two or three words")
+    return text
+
+
+def add_label(im, box, text):
+    text=checked_label(text)
+    source_crop=crop_box(im.size,box)
+    poster,mode=assemble(im,box)
+    w,h=SIZE
+    if source_crop:
+        x0,y0,x1,y1=source_crop
+        subject=((box[0]*im.width-x0)*w/(x1-x0),(box[1]*im.height-y0)*h/(y1-y0),
+                 (box[2]*im.width-x0)*w/(x1-x0),(box[3]*im.height-y0)*h/(y1-y0))
+    else:
+        work=ImageOps.contain(im,SIZE)
+        x0,y0=(w-work.width)/2,(h-work.height)/2
+        subject=tuple((x0 if i%2==0 else y0)+v*(work.width if i%2==0 else work.height)
+                      for i,v in enumerate(box))
+    devanagari=any(0x900<=ord(c)<=0x97f for c in text)
+    path=("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf" if devanagari
+          else "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf")
+    draw=ImageDraw.Draw(poster)
+    for size in range(82,37,-3):
+        f=ImageFont.truetype(path,size)
+        l,t,r,b=draw.textbbox((0,0),text,font=f)
+        if r-l<=w-162:
+            break
+    else:
+        raise ValueError("thumbnail label does not fit on a phone")
+    width,height=r-l+60,b-t+38
+    left=(w-width)//2
+    def overlaps(rect):
+        return (rect[0]<subject[2]+18 and rect[2]>subject[0]-18 and
+                rect[1]<subject[3]+18 and rect[3]>subject[1]-18)
+    for cy in (258,170,1040,1120):
+        rect=(left,cy-height//2,left+width,cy+height//2)
+        if not overlaps(rect):
+            break
+    else:
+        # If the reviewer boxed most of the frame, give the text its own band.
+        poster=Image.new("RGB",SIZE,"#1C2026")
+        work=ImageOps.contain(im,(w,h-230),Image.Resampling.LANCZOS)
+        poster.paste(work,((w-work.width)//2,190+(h-230-work.height)//2))
+        draw=ImageDraw.Draw(poster)
+        rect=(left,115-height//2,left+width,115+height//2)
+        mode+="; dedicated label band"
+    draw.rounded_rectangle(rect,24,fill="#1C2026")
+    draw.text((rect[0]+30-l,rect[1]+19-t),text,font=f,fill="#FFF6D6")
+    return poster,mode
+
+
+def choose(beats, audit, work, out, *, label=None):
+    if label is not None:
+        checked_label(label)
     if len(beats)!=len(audit):
         raise ValueError("thumbnail art must match rendered beats")
     candidates=[]
@@ -96,9 +156,9 @@ def choose(beats, audit, work, out):
     if best:
         _,i,box,cue=best
         with Image.open(Path(work)/f"{i:02}.jpg") as src:
-            poster,mode=assemble(src.convert("RGB"),box)
+            poster,mode=(add_label(src.convert("RGB"),box,label) if label is not None else assemble(src.convert("RGB"),box))
         poster.save(Path(out)/"thumbnail.jpg",quality=92,optimize=True)
-        report["selection"]={**cue,"layout":mode,"asset":"thumbnail.jpg"}
+        report["selection"]={**cue,"layout":mode,"asset":"thumbnail.jpg","label":label}
         report["status"]="suggested_thumbnail"
     (Path(out)/"thumbnail-report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     return report
