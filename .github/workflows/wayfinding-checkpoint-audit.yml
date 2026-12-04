@@ -1,0 +1,31 @@
+name: Inspect the saved wayfinding storyboard
+on:
+  push:
+    branches: [ops/vekso-preview-pair]
+    paths: ['.github/workflows/wayfinding-checkpoint-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: output
+          key: long-preview-v1-47233374844-1
+          fail-on-cache-miss: true
+      - name: Review scene context without generating or uploading
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          root=Path("output")
+          plan=json.loads((root/"scene_plan.json").read_text())
+          assert len(plan)==17
+          for i in range(3,6):
+              entry=plan[i]
+              print("WAYFINDING_SCENE",i+1,json.dumps({k:entry.get(k) for k in ("narration","subject","single_action","image_prompt")},ensure_ascii=False))
+          for p in sorted((root/"scenes").glob("image_*.source.json")):
+              print("WAYFINDING_ART",p.name,json.loads(p.read_text()).get("kind"))
+          PY
