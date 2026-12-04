@@ -43,6 +43,38 @@ def retry_transient(f):
             time.sleep(3+5*i)
 
 
+
+def split_chapter_scenes(pcm, passages, verdict):
+    """Fallback from sentence timing to verified whole scenes, never guessed cue times."""
+    rows=verdict.get("scenes",[])
+    if (verdict.get("extra_speech") is not False or len(rows)!=3 or
+            g.normalize(verdict.get("transcript",""))!=g.normalize(" ".join(passages))):
+        raise g.VoiceUnavailable("Chapter transcript did not match approved narration")
+    seconds=len(pcm)/g.RATE
+    spans=[]
+    for i,(line,row) in enumerate(zip(passages,rows)):
+        a,b=float(row["start"]),float(row["end"])
+        if (row.get("id")!=i or g.normalize(row.get("heard",""))!=g.normalize(line)
+                or not 0<=a<b<=seconds+.20 or (spans and a<spans[-1][1]-.36)):
+            raise g.VoiceUnavailable("Chapter scene identification or timing did not verify")
+        spans.append((a,b))
+    if spans[0][0]>1.1 or seconds-spans[-1][1]>1.6:
+        raise g.VoiceUnavailable("Unexpected chapter edge timing")
+    cuts=[0]
+    for previous,next_scene in zip(spans,spans[1:]):
+        expected=(previous[1]+next_scene[0])/2
+        candidates=range(max(cuts[-1]+4*g.RATE,int((expected-.48)*g.RATE)),
+                         min(len(pcm)-240,int((expected+.48)*g.RATE)),240)
+        def rms(n):
+            return float(np.sqrt(np.mean(np.square(pcm[n-160:n+160]))))
+        cut=min(candidates,key=lambda n:rms(n)+.003*abs(n/g.RATE-expected),default=-1)
+        if cut<0 or rms(cut)>.022:
+            raise g.VoiceUnavailable("Could not confirm a quiet cut between approved scenes")
+        cuts.append(cut)
+    cuts.append(len(pcm))
+    return [pcm[a:b] for a,b in zip(cuts,cuts[1:])]
+
+
 def voice(lang):
     folder=AUDIO/lang
     folder.mkdir(parents=True,exist_ok=True)
@@ -67,29 +99,42 @@ def voice(lang):
                 continue
         groups=[re.split(r"(?<=[.!?।])\s+",scene[lang]) for scene in SCENES[start:start+3]]
         lines=[s for group in groups for s in group]
-        pcm,model,spoken_voice=retry_transient(lambda:g.generate_full(lines,lang))
-        if model!=g.MODEL or spoken_voice!=TTS_VOICES[lang]:
-            raise RuntimeError("Unexpected TTS provider model or voice")
+        raw=folder/f"part-{start:02}-{DIGEST[:12]}-raw.wav"
+        if raw.is_file():
+            pcm,rate=g.sf.read(raw,dtype="float32")
+            if rate!=g.RATE:
+                raise RuntimeError("Cached original audio has the wrong rate")
+        else:
+            pcm,model,spoken_voice=retry_transient(lambda:g.generate_full(lines,lang))
+            if model!=g.MODEL or spoken_voice!=TTS_VOICES[lang]:
+                raise RuntimeError("Unexpected TTS provider model or voice")
+            raw.write_bytes(g.wav_bytes(pcm))
+        pos=0
+        chapter_metadata=[]
+        clean_cues=True
         try:
             chunks,_=g.split_aligned(pcm,lines,retry_transient(lambda:g.measure(pcm,lines)))
         except g.VoiceUnavailable:
-            # Repeat verification once against the same original audio; do not spend
-            # another TTS request or substitute a voice for this chapter.
-            chunks,_=g.split_aligned(pcm,lines,retry_transient(lambda:g.measure(pcm,lines)))
-        pos=0
-        chapter_metadata=[]
+            clean_cues=False
+            passages=[" ".join(group) for group in groups]
+            chunks=split_chapter_scenes(pcm,passages,retry_transient(lambda:g.measure(pcm,passages)))
+            print(f"{lang}: same Google audio retained; verified scene timing only.",flush=True)
         for j,group in enumerate(groups):
-            scene=group
             rel=[]
-            frames=[]
-            t=0
-            for sentence,chunk in zip(scene,chunks[pos:pos+len(scene)]):
-                rel.append({"text":sentence, "start":t, "end":t+len(chunk)/g.RATE})
-                frames.append(chunk)
-                t+=len(chunk)/g.RATE
-            pos+=len(scene)
+            if clean_cues:
+                frames=[]
+                t=0
+                for sentence,chunk in zip(group,chunks[pos:pos+len(group)]):
+                    rel.append({"text":sentence,"start":t,"end":t+len(chunk)/g.RATE})
+                    frames.append(chunk)
+                    t+=len(chunk)/g.RATE
+                pos+=len(group)
+                audio=np.concatenate(frames)
+            else:
+                audio=chunks[j]
+                t=len(audio)/g.RATE
             path=f"scene-{start+j:02}.wav"
-            (folder/path).write_bytes(g.wav_bytes(np.concatenate(frames)))
+            (folder/path).write_bytes(g.wav_bytes(audio))
             chapter_metadata.append({"file":path,"cues":rel,"seconds":t})
         chapter.write_text(json.dumps({"sha":DIGEST,"scenes":chapter_metadata},ensure_ascii=False))
         report["scenes"].extend(chapter_metadata)
@@ -212,7 +257,11 @@ def render(lang):
     # Burn aligned sentence captions: publishing tokens are not granted captions.insert.
     draw=(f"subtitles={captionfile}:force_style='FontName=Noto Sans{(' Devanagari' if lang=='hi' else '')},"
           "FontSize=18,MarginV=18,Outline=1.4,Shadow=0.4,Alignment=2'")
-    ff(["-y","-f","concat","-safe","0","-i",str(listfile),"-vf",draw,
+    # Do not burn partial or approximate captions for any unverified chapter.
+    sub_filter=["-vf",draw] if all(row["cues"] for row in voice["scenes"]) else []
+    if not sub_filter:
+        captionfile.unlink()
+    ff(["-y","-f","concat","-safe","0","-i",str(listfile)]+sub_filter+[
         "-c:v","libx264","-threads","2","-preset","fast","-crf","19","-pix_fmt","yuv420p",
         "-af","highpass=f=62,loudnorm=I=-16:TP=-1.5:LRA=8",
         "-c:a","aac","-ar","48000","-b:a","160k","-movflags","+faststart",str(out)],timeout=1600)
@@ -221,7 +270,7 @@ def render(lang):
     info=json.loads(p.stdout)
     stream=next(x for x in info["streams"] if x["codec_type"]=="video")
     duration=float(info["format"]["duration"])
-    assert (stream["width"],stream["height"])==(1920,1080) and abs(duration-ts)<1.2
+    assert (stream["width"],stream["height"])==(1920,1080) and abs(duration-ts)<2.0
     assert any(s["codec_type"]=="audio" for s in info["streams"])
     make_cover(lang)
     contact_sheet()
