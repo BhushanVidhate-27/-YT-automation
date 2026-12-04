@@ -1,0 +1,66 @@
+name: Verify morning release permissions without publishing
+on:
+  push:
+    branches: [drafts/overnight-dec04-05]
+    paths: [.github/workflows/dec05-release-permissions.yml]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CHANNEL_EN: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
+      CHANNEL_HI: ${{ secrets.YT_CHANNEL_ID_HINDI }}
+      CLIENT_EN: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+      KEY_EN: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+      TOKEN_EN: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+      CLIENT_HI: ${{ secrets.YT_CLIENT_ID_HINDI }}
+      KEY_HI: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
+      TOKEN_HI: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+      CLIENT_LEGACY: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      KEY_LEGACY: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      TOKEN_LEGACY: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+    steps:
+      - name: Inspect only authorized channel identity, granted scope and candidate status
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.parse, urllib.error
+
+          update = {"youtube","youtube.force-ssl","youtubepartner"}
+          ids = {"EN": ("mACAZCbebi8", "f5F1o8UxmYk"), "HI": ("He0BsdGIkr8", "XJyHJf3A4ZY")}
+          known = {l:os.getenv("CHANNEL_"+l,"") for l in ids}
+          def call(url, token=None, data=None):
+              req = urllib.request.Request(url,data=urllib.parse.urlencode(data).encode() if data else None)
+              if token:
+                  req.add_header("Authorization","Bearer "+token)
+              with urllib.request.urlopen(req,timeout=15) as conn:
+                  return json.load(conn)
+          for profile in ("EN","HI","LEGACY"):
+              client, key, refresh = (os.getenv(k+"_"+profile,"") for k in ("CLIENT","KEY","TOKEN"))
+              if not all((client,key,refresh)):
+                  print(f"{profile}: not configured")
+                  continue
+              try:
+                  row=call("https://oauth2.googleapis.com/token",data=dict(client_id=client,client_secret=key,refresh_token=refresh,grant_type="refresh_token"))
+                  token=row["access_token"]
+                  scopes={x.rsplit("/",1)[-1] for x in row.get("scope","").split()}
+                  data=call("https://youtube.googleapis.com/youtube/v3/channels?part=id&mine=true",token)
+                  channels=[i["id"] for i in data["items"]]
+                  lang=next((l for l,channel in known.items() if channel and channels==[channel]),None)
+                  if not lang or (profile!="LEGACY" and profile!=lang):
+                      print(f"{profile}: not the verified matching channel")
+                      continue
+                  print(f"{profile}: verified={lang} visibility_update={'yes' if scopes & update else 'no' if scopes else 'unknown'}")
+                  query=urllib.parse.urlencode({"part":"snippet,status,contentDetails","id":",".join(ids[lang])})
+                  videos=call("https://youtube.googleapis.com/youtube/v3/videos?"+query,token)
+                  for item in videos.get("items", []):
+                      if item["snippet"]["channelId"] != known[lang]:
+                          continue
+                      stats=item["status"]
+                      print(item["id"],"privacy="+stats.get("privacyStatus","unknown"),
+                            "publishAt="+stats.get("publishAt","unset"),
+                            "thumbnail="+str(item["contentDetails"].get("hasCustomThumbnail",False)))
+              except urllib.error.HTTPError as err:
+                  print(f"{profile}: read-only check unavailable (HTTP {err.code})")
+          PY
