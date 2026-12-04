@@ -10,7 +10,8 @@ daily workflow changes, or publishing permissions are involved.
 
 - **demo** replays the Roman-bath preview using checked-in, OpenAI image-generated
   storyboard art. It uses no external image-generation quota. The studio voice is
-  not used: the demo has an offline Hindi draft voice and exact reviewed captions.
+  not used: the demo now uses Kokoro's local neural narration with exact captions.
+  Select the cheaper-to-install eSpeak draft option only when needed.
 - **generate** reads a new EN/HI brief using the [example JSON](../creative/ancient-image-short/hypocaust-hi.json).
   Keep it to four to six scenes, with a visual direction and source IDs for each.
   It uses the configured Hindi-backup Workers AI FLUX.1 Schnell credentials, keeps
@@ -38,3 +39,5 @@ For new image-model work without invoking FLUX, supply a directory of approved
 `01.jpg` ... `06.jpg` (one file per beat) or a true 2x2 four-panel model image.
 `--caption-only` permits an offline silent comparison; it does not substitute
 procedural art. Use portrait assets with breathing room around the main action.
+
+The Actions preview defaults to Kokoro (Hindi `hf_alpha` or English `am_michael`). The model weights download on first use, but narration runs on the runner, not a paid speech endpoint. Locally choose `--voice-model kokoro` with the same dependencies; the eSpeak CLI default remains available for an offline draft. Captions retime to each generated line. The mix is speech-only, with a high-pass filter and a loudness target of -16 LUFS.
