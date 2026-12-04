@@ -71,6 +71,12 @@ jobs:
           run-id: ${{ env.SOURCE_RUN }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/whisper-source
+      - name: Install FFmpeg when missing
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -o Acquire::Retries=2
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
       - name: Normalize first audio track
         run: |
           python3 tools/whisper_artifact.py prepare "$RUNNER_TEMP/whisper-source" "$RUNNER_TEMP/whisper-input.wav"
