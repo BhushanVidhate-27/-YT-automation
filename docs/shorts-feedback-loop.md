@@ -4,7 +4,14 @@ This tool remembers explicit editorial decisions and uses their structured signa
 
 ## Run it from GitHub
 
-Open **Actions → Shorts feedback review (offline) → Run workflow** after the workflow lands on the default branch. The path-filtered PR check runs the same tests and writes three disposable JSON reports: recommendation, fixture comparison, and a proposed example ledger. It reads repository inputs but does not commit changes, use secrets, call providers, read analytics, or launch production. Download the `shorts-feedback-review` artifact to see the exact inputs and decisions. To review real decisions, use the CLI against an explicitly reviewed ledger.
+After this workflow lands on the default branch, open **Actions → Shorts feedback review (offline) → Run workflow**. Choose a mode:
+
+- **demo:** no payload. Runs the example and attaches three fixture reports.
+- **recommend:** paste a JSON envelope shaped like `feedback/shorts/example-recommend.json`. Include `ledger` only if you want to override the repository ledger.
+- **record:** paste a JSON envelope shaped like `feedback/shorts/example-record.json`. Output is a proposed ledger, never committed. Include `ledger` to review an unsaved ledger version.
+- **evaluate:** paste a JSON envelope shaped like `feedback/shorts/example-evaluate.json` with `baseline`, `candidate` and optional `approval`. Fixture evaluations always stay fixture-only.
+
+For manual input, only the JSON artifact is returned. The payload is limited to 16 KiB and is not printed to the logs. Do not provide credentials, private metrics, or sensitive material: anyone authorized to view the workflow's artifact can read the resulting report. Review and commit a real ledger change separately if desired. No mode launches production or modifies GitHub contents.
 
 ## Try it locally
 

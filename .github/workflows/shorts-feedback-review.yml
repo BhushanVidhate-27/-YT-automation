@@ -2,10 +2,23 @@ name: Shorts feedback review (offline)
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Offline review mode"
+        type: choice
+        default: demo
+        options: [demo, recommend, evaluate, record]
+      payload:
+        description: "JSON envelope; not needed for demo. Do not include secrets."
+        type: string
+        required: false
+        default: ''
   pull_request:
     paths:
       - '.github/workflows/shorts-feedback-review.yml'
       - 'shorts_feedback.py'
+      - 'shorts_feedback_action.py'
+      - 'tests/test_shorts_feedback_action.py'
       - 'feedback/shorts/**'
       - 'tests/test_shorts_feedback.py'
       - 'docs/shorts-feedback-loop.md'
@@ -25,8 +38,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: Test feedback ranking and human review gates
-        run: python -m unittest discover -s tests -p 'test_shorts_feedback.py' -v
+        run: python -m unittest discover -s tests -p 'test_shorts_feedback*.py' -v
       - name: Produce example review reports (fixtures, not YouTube results)
+        if: github.event_name == 'pull_request' || inputs.mode == 'demo'
         run: |
           mkdir feedback-report
           python shorts_feedback.py recommend feedback/shorts/example-recommend.json --ledger feedback/shorts/ledger.json > feedback-report/recommendation.json
@@ -51,6 +65,14 @@ jobs:
               f.write(f"Suggested brief: {title}\n\n")
               f.write("The comparison is fixture-only. No YouTube metrics, approval or production changes.\n")
           PY
+      - name: Review a manual JSON envelope offline
+        if: github.event_name == 'workflow_dispatch' && inputs.mode != 'demo'
+        env:
+          FEEDBACK_MODE: ${{ inputs.mode }}
+          FEEDBACK_PAYLOAD: ${{ inputs.payload }}
+        run: |
+          mkdir feedback-report
+          python shorts_feedback_action.py > feedback-report/result.json
       - name: Attach offline review JSON
         uses: actions/upload-artifact@v4
         with:
