@@ -1,0 +1,56 @@
+name: Render one original Roman sacred-grove Short
+on:
+  push:
+    branches: [ops/roman-grove-short-preview]
+    paths: ['.github/workflows/roman-grove-short-preview.yml']
+permissions:
+  contents: read
+concurrency:
+  group: roman-grove-private-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: ${{ github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DOWNLOAD_TIMEOUT: '120'
+      ROMAN_OUTPUT: roman-grove-preview
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install free local media and voice dependencies
+        run: |
+          sudo apt-get update -o Acquire::Retries=1
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng libsndfile1 fonts-dejavu-core
+          python -m pip install --timeout 30 --retries 2 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python -m pip install --timeout 30 --retries 2 'kokoro>=0.9,<1' 'Pillow>=11,<13' 'numpy>=1.26,<3'
+      - name: Render and verify one Short without uploading
+        run: |
+          python -u tools/render_roman_grove_short.py
+          ffmpeg -v error -xerror -i roman-grove-preview/Roman_Sacred_Grove_Short.mp4 -f null -
+          python - <<'PY'
+          import json, subprocess
+          p='roman-grove-preview/Roman_Sacred_Grove_Short.mp4'
+          j=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',p]))
+          v,a=j["streams"]
+          assert (v["width"],v["height"],v["codec_name"],a["codec_name"])==(720,1280,"h264","aac")
+          assert 25<=float(j["format"]["duration"])<=40
+          print("ROMAN_PREVIEW_VERIFIED", j["format"]["duration"])
+          PY
+      - name: Save preview, captions and contact sheet
+        uses: actions/upload-artifact@v4
+        with:
+          name: roman-sacred-grove-short
+          path: |
+            roman-grove-preview/Roman_Sacred_Grove_Short.mp4
+            roman-grove-preview/Roman_Sacred_Grove_Contact_Sheet.jpg
+            roman-grove-preview/Roman_Sacred_Grove_Captions.srt
+          if-no-files-found: error
+          retention-days: 14
