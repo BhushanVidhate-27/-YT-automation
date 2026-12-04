@@ -1,0 +1,37 @@
+name: One-off same-voice script read-aloud
+on:
+  push:
+    branches: [ops/script-read-aloud-dec04]
+    paths: ['.github/workflows/script-read-aloud-dec04.yml']
+permissions:
+  contents: read
+jobs:
+  audition:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DOWNLOAD_TIMEOUT: '90'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install the free offline voice stack
+        run: |
+          sudo apt-get update -o Acquire::Retries=1
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng libsndfile1
+          python -m pip install --timeout 30 --retries 2 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python -m pip install --timeout 30 --retries 2 'kokoro>=0.9,<1' 'numpy>=1.26,<3'
+      - name: Audition the writing with the exact same voice within each comparison
+        run: python -u tools/script_read_aloud_dec04.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: script-read-aloud
+          path: script-listening/
+          retention-days: 7
+          if-no-files-found: error
