@@ -9,6 +9,13 @@ This separate, opt-in path improves script briefs for English/Hindi Shorts and l
 - The editor uses active spoken clauses, natural Devanagari Hindi rather than rigid translation, first-beat physical causality, visible stakes, and a payoff to the same title promise. In long, give viewers something concrete early. Neither a claimed three-second rule nor a word count guarantees retention.
 - The preview freezes the exact approved string for each TTS sentence and caption source. It records scene IDs and hashes the exact draft and source packet. It will not silently revise, retranslate, realign or publish. Source links and source IDs are traceability checks; even passing IDs do not establish truth without independent review.
 
+## Entertainment hooks and easy listening
+
+- For a Short, think of two ways to show the same opening beat. Use the one that reads without sound or backstory: an odd image, a problem already happening, or a bad choice. One short spoken line sets the stakes; the next beat shows a small consequence. No requirement to use a question or shock. For long videos, show what the title promised up front, give away one useful piece early, and build from there.
+- Use everyday words, one thought per sentence, and no pileups of names, dates or clauses. Let the visual do some of the work. Spoken Hindi should sound like someone telling a friend, not a translation. The editor flags longer sentences by language as a read-aloud cue, not a rewrite, duration estimate, or release gate.
+- Entertainment can follow a silly invented rule as long as it stays understandable and causes the ending. Example: “He pulls. The road zips shut.” / “उसने खींचा। सड़क ज़िप की तरह बंद हो गई।” Make pretend obvious at the start. On factual briefs, nothing invented becomes evidence; mixed briefs visibly separate pretend beats from fact.
+- References: [YouTube Shorts creator discussion](https://blog.youtube/creator-and-artist-stories/youtube-shorts-deep-dive/), [YouTube guidance on viewer expectations and retention](https://support.google.com/youtube/answer/9314415), and [Knight Center: Writing for the Ear](https://journalismcourses.org/wp-content/uploads/2020/11/Module_2_Writing_for_the_ear.pdf). These are writing heuristics, not a claim the change improves analytics.
+
 ## Use it without editing Python
 
 After this workflow is present on the default branch, open **Actions → Script editor preview (offline)** and choose `demo`, `prepare`, `writer`, `editor`, `finalize`, `export`, or `render_audio`. Paste a JSON envelope no larger than 60 KB for non-demo modes. No secrets or raw private material; authorized artifact viewers can see results. The PR check only runs offline fixtures. CLI equivalents:
