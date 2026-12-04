@@ -5,6 +5,8 @@ on:
       - '.github/workflows/long-both-channels.yml'
       - '.github/workflows/long-preview-checks.yml'
       - 'documentary_v2.py'
+      - 'compact_explainer.py'
+      - 'tests/test_compact_explainer.py'
       - 'image_contracts.py'
       - 'tests/test_documentary_v2.py'
       - 'tests/test_long_preview_recovery.py'
@@ -32,3 +34,4 @@ jobs:
           python -m unittest discover -s tests -p 'test_documentary_v2.py' -v
           python -m unittest discover -s tests -p 'test_long_preview_recovery.py' -v
           python -m unittest discover -s tests -p 'test_offline_bilingual_film.py' -v
+          python -m unittest discover -s tests -p 'test_compact_explainer.py' -v
