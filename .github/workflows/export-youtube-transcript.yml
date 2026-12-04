@@ -1,0 +1,54 @@
+name: Export YouTube transcript
+on:
+  pull_request:
+    paths:
+      - .github/workflows/export-youtube-transcript.yml
+      - tools/export_youtube_transcript.py
+      - tools/test_export_youtube_transcript.py
+  workflow_dispatch:
+    inputs:
+      video:
+        description: YouTube video URL or ID (caption-edit permission required)
+        type: string
+        required: true
+      language:
+        description: Caption language, e.g. en or hi
+        type: string
+        default: en
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tools -p test_export_youtube_transcript.py -v
+  export:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download an authorized caption track
+        env:
+          TRANSCRIPT_VIDEO: ${{ inputs.video }}
+          TRANSCRIPT_LANGUAGE: ${{ inputs.language }}
+          TRANSCRIPT_CLIENT_ID: ${{ secrets.TRANSCRIPT_CLIENT_ID }}
+          TRANSCRIPT_CLIENT_SECRET: ${{ secrets.TRANSCRIPT_CLIENT_SECRET }}
+          TRANSCRIPT_REFRESH_TOKEN: ${{ secrets.TRANSCRIPT_REFRESH_TOKEN }}
+        run: python3 tools/export_youtube_transcript.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: youtube-transcript
+          path: transcript-output/
+          if-no-files-found: error
+          retention-days: 7
