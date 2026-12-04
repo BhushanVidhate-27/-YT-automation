@@ -119,3 +119,38 @@ Old preview and daily production modes are unchanged. CLI:
 | 3.20–4.40 | Medium reaction. The stickman freezes and follows the apple with his eyes. Keep the gap on the same side. | Hold for the reaction, then follow the apple. |
 
 This is a director's example, not a replacement render or a change to the existing pilot.
+
+
+## Render (offline FFmpeg pilot)
+
+The [Render reviewed shot plan](../.github/workflows/script-shot-render.yml)
+manual workflow runs on main. It never changes a production checkpoint or uploads
+to YouTube. It accepts one trusted artifact in the **same private repository**, named
+`shot-render-input`, and returns `shot-render-preview` with the actual MP4 and a
+shot-by-shot JSON report. Only use approved local assets and a reviewed script.
+
+```
+envelope.json              # approved brief, draft, review, measured shot_timing,
+                           # same audition_report, validated director_plan
+assets/s01-01.mp4          # first shot of scene s01 (motion footage)
+assets/s01-02.png          # second shot of scene s01 (only if no in-frame change)
+assets/s02-01.mp4          # continue exactly in approved scene order
+audition/narration_hi.wav  # or narration_en.wav, exactly the selected audition
+```
+
+Make the narration WAV and timing report with `render_audio`. Build a measured
+director plan against that report, and supply the corresponding approved shot assets.
+Upload the project directory's contents as the named artifact from your asset
+workflow, then pass the numeric run ID to this renderer. Alternatively, run
+`python script_shot_render.py project-directory new-output-directory` locally
+with FFmpeg, FFprobe and Noto Sans Devanagari installed. No API key is required.
+
+Cuts use frame-rounded absolute boundaries at 24 fps, not independent rounding
+per shot. The renderer fits rather than crops source artwork, burns the exact
+reviewed captions, and includes any mandatory staging label. Planned in-frame
+action requires a motion file; if a motion file ends before its planned cut the
+render stops rather than silently freezing or looping it. There is still a visual
+review: the renderer verifies timing and asset type, not whether the supplied
+footage really shows the approved action. Clips are capped at 160 shots or ten
+minutes here; premium provider footage, automatic asset generation, the daily
+renderer, and publication all remain independent.
