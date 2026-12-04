@@ -24,7 +24,7 @@ class ScriptPreviewTests(unittest.TestCase):
         pack=p.editor_packet(self.brief,draft)
         return {"schema_version":1,"source":source,"brief_digest":pack["brief_digest"],
             "draft_digest":pack["draft_digest"],"scene_ids":[s["id"] for s in draft["scenes"]],
-            "verdict":"approve","checks":dict.fromkeys(p.CHECKS,True),"notes":[]}
+            "verdict":"approve","checks":dict.fromkeys(p.required_checks(self.brief),True),"notes":[]}
 
     def test_before_after_fixture_reports_quality_not_live_performance(self):
         report=demo(self.fixture)
@@ -169,3 +169,76 @@ class ScriptPreviewTests(unittest.TestCase):
         self.assertNotIn("Sensitive reviewer prose",p.writer_packet(prepared["brief"])["prompt"])
         with self.assertRaises(ValueError):
             p.finalize(prepared["brief"],self.after,self.review(self.after))
+
+
+class GroundedDramatizationTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture=json.loads(EXAMPLE.with_name("cato-sacred-grove.json").read_text(encoding="utf-8"))
+        self.brief=self.fixture["brief"]
+        self.after=self.fixture["variants"]["after"]["draft"]
+
+    review = ScriptPreviewTests.review
+
+    def test_cato_source_and_fiction_are_separate(self):
+        self.assertEqual(len(self.after["scenes"]),8)
+        self.assertEqual([x["claim_source_ids"] for x in self.after["scenes"]], [[],[],[]]+[["cato-139"]]*5)
+        result = demo(self.fixture)["variants"]["after"]
+        self.assertEqual(result["status"],"fixture_only")
+        self.assertNotIn("preview_handoff",result)
+        fact_only={**self.brief,"genre":"factual"}
+        with self.assertRaisesRegex(ValueError,"explicit brief opt-in"):
+            p.checked_draft(self.after,fact_only)
+        for kind in ("fiction","connective"):
+            changed=copy.deepcopy(self.after)
+            changed["scenes"][1]["kind"]=kind
+            with self.assertRaisesRegex(ValueError,"separates staging"):
+                p.checked_draft(changed,self.brief)
+
+    def test_rejects_historical_actor_misplaced_sources_missing_label_and_unsourced_payoff(self):
+        changes=[
+            (1, {"actor":"Cato"}, "generic fictional actor"),
+            (1, {"claim_source_ids":["cato-139"]},"must not imply attribution"),
+            (0, {"narration_hi":"एक वार में काम हो जाएगा।"},"spoken signal"),
+            (4, {"claim_source_ids":[]},"claims require linked evidence"),
+            (7, {"kind":"dramatized","actor":"Fictional helper","claim_source_ids":[]}, "sourced payoff"),
+        ]
+        for index, update, message in changes:
+            with self.subTest(update=update):
+                changed=copy.deepcopy(self.after)
+                changed["scenes"][index].update(update)
+                with self.assertRaisesRegex(ValueError,message):
+                    p.checked_draft(changed,self.brief)
+
+    def test_requires_specific_human_review_exact_hash_and_no_unlabeled_export(self):
+        review=self.review(self.after)
+        envelope={"brief":self.brief,"draft":self.after,"review":review}
+        for check in p.DRAMA_CHECKS:
+            with self.subTest(check=check):
+                failed={**review,"checks":{**review["checks"],check:False}}
+                with self.assertRaisesRegex(ValueError,"cannot approve"):
+                    p.finalize(self.brief,self.after,failed)
+        missing={**review,"checks":dict.fromkeys(p.CHECKS,True)}
+        with self.assertRaisesRegex(ValueError,"explicit boolean"):
+            p.finalize(self.brief,self.after,missing)
+        with self.assertRaisesRegex(ValueError,"independent human"):
+            bridge.export({**envelope,"review":self.review(self.after,"model")})
+        result=bridge.export(envelope)
+        self.assertNotIn("native_shorts_scripts",result)
+        self.assertFalse(result["publish_allowed"])
+        for row in result["reviewed_scene_manifest"][:3]:
+            self.assertEqual(row["required_on_screen_label"],p.DRAMA_LABELS)
+            self.assertEqual(row["tts"],row["caption_source"])
+
+    @unittest.skipUnless(shutil.which("espeak-ng"),"requires local espeak-ng")
+    def test_audition_emits_timed_bilingual_overlay_separate_from_spoken_srt(self):
+        envelope={"brief":self.brief,"draft":self.after,"review":self.review(self.after)}
+        with TemporaryDirectory() as td:
+            dst=Path(td)/"audition"
+            result=bridge.render_audio(envelope,dst)
+            for lang in p.LANGS:
+                timings=result["required_on_screen_overlays"][lang]
+                self.assertEqual([row["id"] for row in timings],["s01","s02","s03"])
+                self.assertEqual(timings[-1]["end_ms"],result["lines"][lang][2]["end_ms"])
+                self.assertEqual((dst/f"required_on_screen_labels_{lang}.srt").read_text().count(
+                    p.DRAMA_LABELS[lang]),3)
+                self.assertNotIn(p.DRAMA_LABELS[lang],(dst/f"captions_{lang}.srt").read_text())

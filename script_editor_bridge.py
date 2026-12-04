@@ -7,7 +7,7 @@ import subprocess
 import sys
 import wave
 
-from script_editor_preview import LANGS, MAX_INPUT_BYTES, digest, finalize, object_
+from script_editor_preview import DRAMA_GENRE, LANGS, MAX_INPUT_BYTES, digest, finalize, object_
 
 OFFLINE_VOICES = {"en": "en-us", "hi": "hi"}
 
@@ -32,7 +32,11 @@ def export(envelope):
               "ordered_lines": {lang: [{"id": row["id"], "act": row["act"], "text": row["tts"][lang]}
                                       for row in handoff["scenes"]] for lang in LANGS},
               "applied": False, "publish_allowed": False}
-    if result["format"] == "shorts":
+    if envelope["brief"]["genre"] == DRAMA_GENRE:
+        # The old renderer schema cannot preserve mandatory on-screen labels.
+        result["native_export_disabled"] = "Native renderer does not support mandatory staging overlays"
+        result["reviewed_scene_manifest"] = handoff["scenes"]
+    elif result["format"] == "shorts":
         from shorts_bilingual import validate_script
 
         bible = draft.get("visual_bible")
@@ -75,7 +79,7 @@ def render_audio(envelope, output, *, synthesize=offline_voice):
     output.mkdir(parents=True, exist_ok=False)
     handoff = report["preview_handoff"]
     rows = handoff["scenes"]
-    durations = {}
+    durations, overlays = {}, {}
     for lang in LANGS:
         wav_folder = output / ("lines_" + lang)
         wav_folder.mkdir()
@@ -115,10 +119,23 @@ def render_audio(envelope, output, *, synthesize=offline_voice):
                     offset += count
         (output / f"captions_{lang}.srt").write_text("\n".join(cues)+"\n", encoding="utf-8")
         durations[lang] = measured
+        overlays[lang] = [
+            {"id": row["id"], "text": row["required_on_screen_label"][lang],
+             "start_ms": timing["start_ms"], "end_ms": timing["end_ms"]}
+            for row, timing in zip(rows, measured) if row["required_on_screen_label"]]
+        if overlays[lang]:
+            overlay_cues = []
+            for i, item in enumerate(overlays[lang], 1):
+                overlay_cues.extend((str(i),
+                    f'{timestamp(item["start_ms"])} --> {timestamp(item["end_ms"])}',
+                    item["text"], ""))
+            (output / f"required_on_screen_labels_{lang}.srt").write_text(
+                "\n".join(overlay_cues) + "\n", encoding="utf-8")
     result = {"schema_version": 1, "status":"offline_audio_preview_only",
               "audio_engine": "espeak-ng (local read-aloud voice, not production)",
               "brief_digest": report["brief_digest"], "draft_digest": report["draft_digest"],
               "handoff_digest": report["preview_handoff_digest"], "lines": durations,
+              "required_on_screen_overlays": overlays,
               "applied": False, "publish_allowed": False}
     (output / "audition_report.json").write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8")
     return result

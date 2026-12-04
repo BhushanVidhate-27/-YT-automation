@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "origin": "hand_authored_source_grounded_fixture_not_model_output",
+  "brief": {
+    "schema_version": 1,
+    "id": "cato-sacred-grove",
+    "format": "shorts",
+    "genre": "grounded_dramatization",
+    "premise": "Anonymous fictional grove workers set up an explanation of the ritual in Cato, De Agri Cultura §139. The source records a prescription, not the skit or evidence of universal practice.",
+    "promise_id": "before-the-cut",
+    "promise": "What does Cato say comes before thinning a sacred grove?",
+    "opening": {
+      "actor": "Fictional worker",
+      "action": "Raises an axe toward a branch in a grove",
+      "stakes": "He is about to cut too soon"
+    },
+    "original_assets": true,
+    "original_story": true,
+    "sources": [
+      {
+        "id": "cato-139",
+        "url": "https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Cato/De_Agricultura/I%2A.html#139",
+        "excerpt": "English evidence summary of Cato, De Agri Cultura §139 (W. D. Hooper and H. B. Ash, Loeb, 1934): Cato prescribes a pig sacrifice and a prayer for thinning a sacred grove in the Roman manner. The prayer addresses the god or goddess to whom the grove is dedicated, covers whether the person or their delegate acts, and asks favor for the person, household and children."
+      }
+    ]
+  },
+  "variants": {
+    "after": {
+      "draft": {
+        "schema_version": 1,
+        "brief_id": "cato-sacred-grove",
+        "origin": "manual",
+        "promise_id": "before-the-cut",
+        "payoff": {
+          "promise_id": "before-the-cut",
+          "scene_id": "s08"
+        },
+        "titles": {
+          "en": "Why stop before cutting a sacred grove?",
+          "hi": "पवित्र वन में कुल्हाड़ी चलाने से पहले क्यों रुके?"
+        },
+        "visual_bible": "Original expressive 2D stickman cartoon. Show anonymous figures, never a portrait of Cato. Keep Cato's text separate from the staged action. No graphic depiction of sacrifice.",
+        "scenes": [
+          {
+            "id": "s01",
+            "act": 1,
+            "actor": "Fictional worker",
+            "action": "Raises an axe toward a branch in a grove",
+            "stakes": "He is about to cut too soon",
+            "consequence": "A helper motions for him to stop",
+            "narration_en": "Imagine this: One swing and I'm done.",
+            "narration_hi": "सोचो ज़रा: बस एक वार, और काम ख़त्म।",
+            "kind": "dramatized",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s02",
+            "act": 1,
+            "actor": "Fictional helper",
+            "action": "Holds up a hand beside the raised axe",
+            "stakes": "The axe is still in the air",
+            "consequence": "The worker freezes mid-swing",
+            "narration_en": "Hold it. Not in this grove.",
+            "narration_hi": "रुको। यहाँ ऐसे नहीं।",
+            "kind": "dramatized",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s03",
+            "act": 1,
+            "actor": "Fictional worker",
+            "action": "Lowers the axe and turns to the helper",
+            "stakes": "He still doesn't know why he had to stop",
+            "consequence": "The action gives way to an explanation",
+            "narration_en": "Wait, what did I miss?",
+            "narration_hi": "अरे, मुझसे क्या छूट गया?",
+            "kind": "dramatized",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s04",
+            "act": 1,
+            "actor": "Narrator",
+            "action": "Moves from the drawn grove to a page cited as Cato section 139",
+            "stakes": "The audience needs to know what is recorded",
+            "consequence": "The source identifies the grove as sacred",
+            "narration_en": "Cato's farming handbook gives a ritual for thinning a sacred grove.",
+            "narration_hi": "काटो की खेती वाली किताब बताती है कि पवित्र वन की छँटाई से पहले क्या करना था।",
+            "kind": "claim",
+            "claim_source_ids": [
+              "cato-139"
+            ]
+          },
+          {
+            "id": "s05",
+            "act": 1,
+            "actor": "Narrator",
+            "action": "Shows a non-graphic pig icon beside the page",
+            "stakes": "The ritual needs a concrete explanation",
+            "consequence": "The viewer sees what was offered",
+            "narration_en": "It calls for a pig sacrifice and a prayer.",
+            "narration_hi": "काटो के मुताबिक, सूअर की बलि देनी थी और प्रार्थना करनी थी।",
+            "kind": "claim",
+            "claim_source_ids": [
+              "cato-139"
+            ]
+          },
+          {
+            "id": "s06",
+            "act": 1,
+            "actor": "Narrator",
+            "action": "Adds two neutral deity symbols beside the prayer",
+            "stakes": "The deity may be male or female",
+            "consequence": "The viewer sees why the prayer addresses either",
+            "narration_en": "The prayer addresses whichever god or goddess the grove belongs to.",
+            "narration_hi": "प्रार्थना उस देवता या देवी से थी, जिसे वह वन समर्पित था।",
+            "kind": "claim",
+            "claim_source_ids": [
+              "cato-139"
+            ]
+          },
+          {
+            "id": "s07",
+            "act": 1,
+            "actor": "Narrator",
+            "action": "Shows a neutral household icon beside the written prayer",
+            "stakes": "The viewer needs to know what the prayer asks for",
+            "consequence": "The viewer sees that the prayer includes the household",
+            "narration_en": "It asks for favor for the household and children.",
+            "narration_hi": "प्रार्थना में घर-परिवार और बच्चों के लिए कृपा माँगी जाती थी।",
+            "kind": "claim",
+            "claim_source_ids": [
+              "cato-139"
+            ]
+          },
+          {
+            "id": "s08",
+            "act": 1,
+            "actor": "Narrator",
+            "action": "Shows the cited ritual summary before a pruning symbol",
+            "stakes": "The viewer needs the answer to the opening pause",
+            "consequence": "The source answers why work waits for the rite",
+            "narration_en": "So in Cato's instructions, the offering and prayer come first. Then the pruning.",
+            "narration_hi": "तो काटो के बताए तरीके में पहले बलि और प्रार्थना। छँटाई उसके बाद।",
+            "kind": "claim",
+            "claim_source_ids": [
+              "cato-139"
+            ]
+          }
+        ]
+      },
+      "editorial_judgment": {
+        "failed": [],
+        "notes": [
+          "Fixture only. The invented near-swing and dialogue have no historical attribution. The claims paraphrase §139 as a prescription, not a recorded incident or universal practice. The overlay plan requires a label throughout every invented beat."
+        ]
+      }
+    }
+  }
+}
