@@ -48,9 +48,10 @@ class DailyQuotaTests(unittest.TestCase):
             skipped=w.current_marker(dt.datetime(2026,12,1,hour,minute,tzinfo=utc))
             self.assertTrue(skipped.get("skip"))
             self.assertIn("slot",skipped)
-    def test_native_trigger_is_self_contained(self):
+    def test_one_night_trigger_is_self_contained(self):
         workflow=(Path(w.__file__).parent.parent/".github/workflows/dec04-overnight-quota-drafts.yml").read_text()
-        self.assertIn("30 14-22 * * *",workflow)
+        self.assertNotIn("cron:",workflow)
+        self.assertIn("One-night wave expired",workflow)
         self.assertIn("DRAFT_WAVE_MARKER",workflow)
         self.assertNotIn("ops/daily-quota-wave.json",workflow)
         self.assertNotIn("CF_ANALYTICS_TOKEN",workflow)
