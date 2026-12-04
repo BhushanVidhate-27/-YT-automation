@@ -7,6 +7,11 @@ on:
         type: choice
         options: [demo, generate]
         default: demo
+      voice:
+        description: "Narration engine (draft voice is optional)"
+        type: choice
+        options: [kokoro, espeak]
+        default: kokoro
       brief:
         description: "Reviewed ancient-history brief as JSON, only for generate (max 10 KiB, no secrets)"
         type: string
@@ -25,7 +30,11 @@ concurrency:
 jobs:
   preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 17
+    env:
+      PREVIEW_VOICE: ${{ inputs.voice || 'kokoro' }}
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DOWNLOAD_TIMEOUT: '90'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,13 +42,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: sudo apt-get update -o Acquire::Retries=2 && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core
+      - run: sudo apt-get update -o Acquire::Retries=2 && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core libsndfile1
       - run: python -m pip install 'Pillow>=11,<14'
+      - name: Install the reusable local neural voice
+        if: github.event_name == 'pull_request' || inputs.voice == 'kokoro'
+        run: |
+          python -m pip install --timeout 30 --retries 2 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python -m pip install --timeout 30 --retries 2 'kokoro>=0.9,<1' 'numpy>=1.26,<3'
       - run: python -m unittest discover -s tests -p 'test_ancient_image_short.py' -v
       - name: Render with verified image-model demo art
         if: github.event_name == 'pull_request' || inputs.mode == 'demo'
         run: |
-          python ancient_image_short.py render creative/ancient-image-short/hypocaust-hi.json ancient-preview --art creative/ancient-image-short/hypocaust-image-model.jpg --art-source 'OpenAI ImageGen storyboard (pre-generated)'
+          python ancient_image_short.py render creative/ancient-image-short/hypocaust-hi.json ancient-preview --art creative/ancient-image-short/hypocaust-image-model.jpg --art-source 'OpenAI ImageGen storyboard (pre-generated)' --voice-model "$PREVIEW_VOICE"
       - name: Generate a new set of ancient-history illustrations and render
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'generate'
         env:
@@ -55,7 +69,7 @@ jobs:
               raise SystemExit("Brief too large")
           pathlib.Path("brief.json").write_text(json.dumps(json.loads(text)))
           PY
-          python ancient_image_short.py generate brief.json ancient-preview
+          python ancient_image_short.py generate brief.json ancient-preview --voice-model "$PREVIEW_VOICE"
       - uses: actions/upload-artifact@v4
         with:
           name: ancient-history-preview

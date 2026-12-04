@@ -16,6 +16,41 @@ from PIL import Image, ImageEnhance, ImageFilter, ImageOps, ImageStat
 MODEL="@cf/black-forest-labs/flux-1-schnell"
 WIDTH, HEIGHT, FPS = 720, 1280, 24
 VOICES={"hi":"hi","en":"en-us"}
+KOKORO_VOICES={"hi":("h","hf_alpha"),"en":("a","am_michael")}
+
+
+def kokoro_voice(b, speed=.98):
+    """Load once, cook individual subtitle-aligned lines off-network after model download."""
+    import numpy as np
+    from kokoro import KPipeline
+
+    code, voice=KOKORO_VOICES[b["language"]]
+    pipe=KPipeline(lang_code=code,repo_id="hexgrad/Kokoro-82M")
+
+    def speak(text, path):
+        pieces=[]
+        for part in pipe(text,voice=voice,speed=speed):
+            audio=part.audio if hasattr(part,"audio") else part[2]
+            if audio is None:
+                continue
+            if hasattr(audio,"detach"):
+                audio=audio.detach().cpu().numpy()
+            pieces.append(np.asarray(audio,dtype=np.float32).reshape(-1))
+        if not pieces:
+            raise ValueError("Kokoro returned empty narration")
+        pcm=np.concatenate(pieces)
+        if not np.isfinite(pcm).all() or len(pcm)<2400 or len(pcm)>24_000*15:
+            raise ValueError("Kokoro narration length or samples invalid")
+        live=np.flatnonzero(np.abs(pcm)>.014)
+        if len(live)<400:
+            raise ValueError("Kokoro produced a nearly silent line")
+        # Leave margin around audible vowels and consonants; don't remove internal pauses.
+        pcm=pcm[max(0,live[0]-1920):min(len(pcm),live[-1]+2400)]
+        with wave.open(str(path),"wb") as out:
+            out.setparams((1,2,24000,0,"NONE","not compressed"))
+            out.writeframes((np.clip(pcm,-.99,.99)*32767).astype("<i2").tobytes())
+
+    return speak
 
 
 def bounded(value, name, limit):
@@ -137,7 +172,7 @@ def ffprobe(media):
     return float(data)
 
 
-def render(b,out,art,provenance,caption_only=False):
+def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
     out.mkdir(exist_ok=False,parents=True)
     work=out/"work"; work.mkdir()
     if art.is_file():
@@ -148,6 +183,9 @@ def render(b,out,art,provenance,caption_only=False):
             if not src.is_file() or src.is_symlink():
                 raise ValueError(f"missing generated art for beat {i:02}")
             graphic(src.read_bytes()).save(work/src.name,quality=93)
+    if voice_model not in {"kokoro","espeak"}:
+        raise ValueError("unknown preview voice")
+    synth=kokoro_voice(b) if not caption_only and voice_model=="kokoro" else None
     cuts=[]; cues=[]; starts=0; audit=[]
     ff=["ffmpeg","-nostdin","-loglevel","error","-threads","2","-filter_threads","1"]
     for i,row in enumerate(b["beats"],1):
@@ -159,13 +197,17 @@ def render(b,out,art,provenance,caption_only=False):
         if caption_only:
             dur=4.6
         else:
-            exe=shutil.which("espeak-ng")
-            if not exe:
-                raise ValueError("install eSpeak NG for narrated previews, or use captions only")
-            subprocess.run([exe,"-b","1","-v",VOICES[b["language"]],"-s","155","-w",str(voice),"--stdin"],
-                           input=row["narration"].encode(),check=True,capture_output=True,timeout=25)
+            if synth:
+                synth(row["narration"],voice)
+            else:
+                exe=shutil.which("espeak-ng")
+                if not exe:
+                    raise ValueError("install eSpeak NG, choose Kokoro, or use captions only")
+                subprocess.run([exe,"-b","1","-v",VOICES[b["language"]],"-s","155","-w",str(voice),"--stdin"],
+                               input=row["narration"].encode(),check=True,capture_output=True,timeout=25)
             with wave.open(str(voice),"rb") as f:
-                dur=f.getnframes()/f.getframerate()+.55
+                duration=f.getnframes()/f.getframerate()
+                dur=duration+(.28 if synth else .55)
         # Use shared frame counts for footage and caption start/end. No whole-video
         # generative claims: these remain actual model-drawn illustration stills.
         frames=max(3*FPS,round(dur*FPS))
@@ -189,13 +231,14 @@ def render(b,out,art,provenance,caption_only=False):
     (work/"cuts.txt").write_text("\n".join(cuts)+"\n",encoding="utf-8")
     output=out/f"{b['id']}-{b['language']}.mp4"
     vf="subtitles=captions.srt:force_style='FontName=Noto Sans Devanagari,FontSize=12,MarginV=23,Outline=2,Alignment=2'"
-    capture(ff+["-f","concat","-safe","1","-i","cuts.txt","-vf",vf,"-c:v","libx264","-preset","fast","-c:a","aac",
+    mix=[] if caption_only else ["-af","highpass=f=65,loudnorm=I=-16:TP=-1.5:LRA=8","-ar","48000","-b:a","128k"]
+    capture(ff+["-f","concat","-safe","1","-i","cuts.txt","-vf",vf,"-c:v","libx264","-preset","fast","-c:a","aac"]+mix+[
              "-pix_fmt","yuv420p","-movflags","+faststart",str(output.resolve())],cwd=work)
     duration=ffprobe(output)
     if not 12<=duration<=61:
         raise ValueError("unexpected final preview duration")
     notes={"id":b["id"],"title":b["title"],"image_provenance":provenance,
-           "method":"model illustrations, cuts, and captions","narration":"none" if caption_only else "eSpeak NG preview",
+           "method":"model illustrations, cuts, and captions","narration":"none" if caption_only else (f"Kokoro-82M / {KOKORO_VOICES[b['language']][1]}" if synth else "eSpeak NG preview"),
            "duration":duration,"sources":b["sources"],"beats":audit,"human_visual_review_required":True,"publish_allowed":False}
     (out/"report.json").write_text(json.dumps(notes,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     shutil.copyfile(work/"captions.srt",out/"captions.srt")
@@ -210,6 +253,7 @@ def main():
     p.add_argument("--art",type=Path)
     p.add_argument("--art-source",default="operator supplied image model art")
     p.add_argument("--caption-only",action="store_true")
+    p.add_argument("--voice-model",choices=("espeak","kokoro"),default="espeak")
     a=p.parse_args()
     b=brief(json.loads(a.brief.read_text(encoding="utf-8")))
     if a.mode=="generate":
@@ -220,7 +264,7 @@ def main():
             raise SystemExit("pass model art using --art")
         art=a.art
         source=bounded(a.art_source,"model provenance",180)
-    print(render(b,a.output,art,source,a.caption_only))
+    print(render(b,a.output,art,source,a.caption_only,a.voice_model))
 
 
 if __name__=="__main__":
