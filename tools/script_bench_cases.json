@@ -1,0 +1,50 @@
+[
+  {
+    "id": "rom-en",
+    "language": "English",
+    "format": "complete 30–40 second Short",
+    "beats": 7,
+    "title": "Why a Roman Woodcutter Needed a Pig",
+    "source": "Cato §139 prescribes a pig offering and a prayer addressed to the god or goddess of a sacred grove when thinning that grove. It is not a law about all Roman trees. Invented scene: an anonymous woodcutter raising an axe is interrupted. A pig may appear alive; no sacrifice depicted."
+  },
+  {
+    "id": "rom-hi",
+    "language": "spoken Hindi in Devanagari",
+    "format": "complete 30–40 second Short",
+    "beats": 7,
+    "title": "पेड़ काटने आया था। सूअर क्यों चाहिए?",
+    "source": "Cato §139 prescribes a pig offering and a prayer addressed to the god or goddess of a sacred grove when thinning that grove. It is not a law about all Roman trees. Invented scene: an anonymous woodcutter raising an axe is interrupted. A pig may appear alive; no sacrifice depicted."
+  },
+  {
+    "id": "motion-en",
+    "language": "English",
+    "format": "complete 30–40 second Short",
+    "beats": 7,
+    "title": "Why a Stop-Motion Puppet Never Moves on Camera",
+    "source": "Aardman describes a physically static puppet moving when separately captured frames are played back. For a generic demonstration, an animator moves the puppet a little between still photos. Do not name a real performer or invent production schedules, dates or frame rates."
+  },
+  {
+    "id": "shop-hi",
+    "language": "spoken Hindi in Devanagari",
+    "format": "complete 30–40 second Short",
+    "beats": 7,
+    "title": "पोम्पेई के खाने की दुकान में काउंटर पर छेद क्यों थे?",
+    "source": "Pompeii Archaeological Park identifies Regio V thermopolium as a place for hot food and beverages. Large jars sat in the counter. No facts about exactly what each jar held or how it heated food. Fictional demonstration: stickman customer notices a hole is the mouth of a jar."
+  },
+  {
+    "id": "way-en",
+    "language": "English",
+    "format": "first 40–55 seconds of a long explainer",
+    "beats": 8,
+    "title": "How Polynesian Wayfinders Found Land Before They Could See It",
+    "source": "Polynesian Voyaging Society: ocean swells can help hold direction when clouds obscure stars. Near land some island-returning seabirds can suggest land direction in late afternoon. Swell is not a position fix and no single bird is a guarantee. Use a hypothetical unnamed canoe navigator, no documented voyage invented."
+  },
+  {
+    "id": "motion-hi",
+    "language": "spoken Hindi in Devanagari",
+    "format": "first 40–55 seconds of a long explainer",
+    "beats": 8,
+    "title": "बिना वीडियो शूट किए पपेट स्क्रीन पर चलता कैसे है?",
+    "source": "Aardman describes a physically static puppet moving when separately captured frames are played back. Generic demonstration with animator, puppet, camera shutter and playback: move puppet a little between still photos, then play the frames. No production statistics or protected character copy."
+  }
+]

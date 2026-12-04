@@ -1,0 +1,47 @@
+name: Bounded script-only local-model experiment
+on:
+  push:
+    branches: [ops/script-bench-dec04]
+    paths: ['.github/workflows/script-bench-dec04.yml']
+permissions:
+  contents: read
+jobs:
+  local-model:
+    if: github.run_attempt == 1
+    timeout-minutes: 38
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [4b, 8b]
+    env:
+      BENCH_SIZE: ${{ matrix.size }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch public test binaries and open weights only
+        run: |
+          set -eu
+          curl -fsSL --connect-timeout 20 --max-time 100 https://github.com/ggml-org/llama.cpp/releases/download/b12758/llama-b12758-bin-ubuntu-x64.tar.gz -o "$RUNNER_TEMP"/llama.tar.gz
+          tar -xzf "$RUNNER_TEMP"/llama.tar.gz -C "$RUNNER_TEMP"
+          case "$BENCH_SIZE" in
+            4b) SIZE=4B; BYTES=2497280256 ;;
+            8b) SIZE=8B; BYTES=5027783488 ;;
+            *) exit 2 ;;
+          esac
+          curl -fsSL --connect-timeout 20 --max-time 550 "https://huggingface.co/Qwen/Qwen3-${SIZE}-GGUF/resolve/main/Qwen3-${SIZE}-Q4_K_M.gguf" -o "$RUNNER_TEMP"/model.gguf
+          test "$(stat -c%s "$RUNNER_TEMP/model.gguf")" = "$BYTES"
+          "$RUNNER_TEMP"/llama-b12758/llama-completion --version
+      - name: Run bounded A/B prompts with no publishing credentials
+        run: python -u tools/script_bench_dec04.py "$BENCH_SIZE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: script-editor-bench-${{ matrix.size }}
+          path: bench-results/
+          if-no-files-found: warn
+          retention-days: 7
