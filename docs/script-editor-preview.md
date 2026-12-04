@@ -18,7 +18,7 @@ This separate, opt-in path improves script briefs for English/Hindi Shorts and l
 
 ## Use it without editing Python
 
-After this workflow is present on the default branch, open **Actions → Script editor preview (offline)** and choose `demo`, `prepare`, `writer`, `editor`, `finalize`, `export`, or `render_audio`. Paste a JSON envelope no larger than 60 KB for non-demo modes. No secrets or raw private material; authorized artifact viewers can see results. The PR check only runs offline fixtures. CLI equivalents:
+After this workflow is present on the default branch, open **Actions → Script editor preview (offline)** and choose `demo`, `prepare`, `writer`, `editor`, `finalize`, `export`,  `render_audio`, `director`, or `shots`. Paste a JSON envelope no larger than 60 KB for non-demo modes. No secrets or raw private material; authorized artifact viewers can see results. The PR check only runs offline fixtures. CLI equivalents:
 
 ```sh
 python3 script_editor_demo.py
@@ -71,3 +71,51 @@ An independent human editor must explicitly check `fictional_speakers_only`, `vi
 The optional offline editor report flags high lexical overlap between consecutive lines and repeated clauses within one line, with the language and ordered scene IDs. It normalizes Unicode without dropping Hindi vowel signs, halants or nuktas. Use the warnings to reread the flagged pair out loud and check that each beat adds an action, consequence or idea. Keep intentional callbacks and rhythms when they work. The check does not change scripts or review requirements, block approval or certify fluency when there are no warnings.
 
 This was prompted by one bounded Qwen 4B preview: Hindi lines such as “जब तक वह खामिना नहीं बनता, तब तक वह खामिना नहीं बनता।” were structurally valid but repeated a nonsensical clause. The same trial showed a generic English hook and factual drift: calling a documented Roman prescription a “law” and inserting a statue the notes never mentioned. Those are different problems. Editors must still judge hooks, idiomatic meaning, and claim-by-claim evidence, including any invented details in visuals. The warning is not a fluency score, a facts check, or a model comparison.
+
+
+## Direct each shot before you render
+
+Use `director` with the same human-reviewed `{brief, draft, review}` plus
+`shot_timing: {basis: "planned", language: "hi", scene_ms: {"s01": 2600, ...}}`.
+Use each scene ID exactly once. For a timing pass bound to offline read-aloud, set
+`basis: "measured"` and include the exact `audition_report` returned by `render_audio`;
+fill each duration with its end time minus start time. Do not call a guess audio timing.
+
+Send the director packet to your writer/director. Add its response as `director_plan`
+on the same envelope and run `shots`. The result is an ordered shot manifest with
+absolute edit times, image directions, visible changes, and mandatory staging labels.
+It is not an upload, a generator call, or proof that an illustrated frame matches.
+Old preview and daily production modes are unchanged. CLI:
+`python script_cinematography.py director plan-input.json` and
+`python script_cinematography.py shots plan-with-response.json`.
+
+### Film lessons applied
+
+- **Opening:** A viewer should understand what is odd or going wrong with sound off.
+  Show a visual question or expose the problem before the character spots it. The first
+  real payoff should answer that same question. See [Hitchcock speaking at AFI](https://www.youtube.com/watch?v=-Xs111uH9ss)
+  and [YouTube's Shorts creator conversation](https://blog.youtube/creator-and-artist-stories/youtube-shorts-deep-dive/).
+- **Framing and shooting:** Go wide for geography, medium for a gesture, close for a
+  decision or clue. Give each shot one focal point and choose the angle, direction of
+  light, and negative space on purpose. Keep hands, faces and essential props clear of
+  caption space and mobile controls. Keep action direction, eyeline, props and light
+  consistent; reset with a wide/diagram before reversing. See [Adobe on composing the frame](https://www.adobe.com/in/creativecloud/roc/blog/photography/secrets-of-photography-composition.html),
+  [camera shots](https://www.adobe.com/creativecloud/video/production/cinematography/camera-shots-and-angles.html),
+  and [screen direction](https://www.adobe.com/creativecloud/video/discover/what-is-the-180-degree-rule.html).
+- **Pacing:** A cut should serve the story, feeling, rhythm, or the viewer's eye.
+  An in-frame change can do the job instead. The preview flags missing first-second
+  progression and asks for a cut, action, or a purposeful hold beyond 4.5 seconds for
+  Shorts and 8 seconds for long form. Those are editable planning guardrails, not
+  claims about retention. A named hold is still bounded at twice that budget.
+  See [Walter Murch explaining his editing rules](https://www.youtube.com/watch?v=9-6-7bCBlLU).
+
+### Worked opening: The Road Has a Zipper (fiction)
+
+| Time | Shot and what it looks like | Why it changes |
+| --- | --- | --- |
+| 0.00–0.80 | Detail, locked. Red zipper pull in the middle, over a quiet dark road. A hand yanks it; the teeth start to split. | Show the impossible action first. |
+| 0.80–2.30 | Low medium, match the pull. The road parts at the same spot in frame. A cart rolls toward the gap from the left. | Let the viewer see the problem before the driver. |
+| 2.30–3.20 | Close on the cart wheel. The wheel drops into the gap and an apple jumps up past it. | Pay off the danger with a visible consequence. |
+| 3.20–4.40 | Medium reaction. The stickman freezes and follows the apple with his eyes. Keep the gap on the same side. | Hold for the reaction, then follow the apple. |
+
+This is a director's example, not a replacement render or a change to the existing pilot.

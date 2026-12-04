@@ -1,6 +1,8 @@
 import copy
 import json
 import shutil
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import wave
 from pathlib import Path
@@ -9,6 +11,7 @@ from unittest.mock import Mock
 
 import script_editor_preview as p
 import script_editor_bridge as bridge
+import script_cinematography as cine
 from script_editor_demo import demo
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "feedback" / "script-preview" / "roman-tree.json"
@@ -83,6 +86,93 @@ class ScriptPreviewTests(unittest.TestCase):
             p.checked_draft(draft,factual)
         mixed={**factual,"genre":"mixed"}
         self.assertIn("never as evidence",p.writer_packet(mixed)["prompt"])
+
+    def shot_envelope(self, first_duration=2500):
+        moments={r["id"]:2500 for r in self.after["scenes"]}
+        moments["s01"]=first_duration
+        env={"brief":self.brief,"draft":self.after,"review":self.review(self.after),
+             "shot_timing":{"basis":"planned","language":"en","scene_ms":moments}}
+        key=cine.packet(env)["plan_digest"]
+        shots=[]
+        for i,row in enumerate(self.after["scenes"]):
+            id_=row["id"]
+            shot={"start_ms":0,"end_ms":moments[id_],"size":"medium","angle":"level",
+                  "camera":"locked","side":"left_to_right","entry":"open" if i==0 else "match_action",
+                  "hold":"none","hold_reason":"","focus":"Rope held in the caretaker's hand",
+                  "layout":"Rope mid-frame; leave space for lower captions",
+                  "light":"Warm sidelight separates hands from the wall",
+                  "action":row["action"],"why_now":"Show the result of the last gesture",
+                  "changes":[{"at_ms":650,"see":"The rope pulls taut across the lower wall"}] if i==0 else []}
+            shots.append({"id":id_,"shots":[shot]})
+        env["director_plan"]={"plan_digest":key,"scenes":shots}
+        return env
+
+    def test_director_and_shot_manifest_cli(self):
+        env=self.shot_envelope()
+        self.assertIn("name the visible focal subject",cine.packet(env)["prompt"].lower())
+        root=EXAMPLE.parents[2]
+        with TemporaryDirectory() as tmp:
+            file=Path(tmp)/"plan.json"
+            file.write_text(json.dumps(env),encoding="utf-8")
+            result=subprocess.run([sys.executable,str(root/"script_cinematography.py"),"shots",str(file)],
+                                  check=True,capture_output=True,text=True,cwd=root)
+        manifest=json.loads(result.stdout)
+        self.assertEqual(manifest["frame_format"],"9:16")
+        self.assertEqual(manifest["shots"][1]["start_ms"],2500)
+        self.assertEqual(manifest["shots"][0]["changes"][0]["at_ms"],650)
+        self.assertEqual(manifest["runtime_ms"],20000)
+        self.assertFalse(manifest["publish_allowed"])
+        self.assertIn(self.after["scenes"][0]["actor"],manifest["shots"][0]["image_direction"])
+
+    def test_director_rejects_unmotivated_hold_but_allows_timed_action(self):
+        env=self.shot_envelope(6200)
+        with self.assertRaisesRegex(ValueError,"without progression"):
+            cine.validate(env)
+        s=env["director_plan"]["scenes"][0]["shots"][0]
+        s["changes"].append({"at_ms":3500,"see":"The birdhouse swings into view above him"})
+        self.assertEqual(cine.validate(env)["runtime_ms"],23700)
+
+    def test_bounded_purposeful_hold_and_continuity(self):
+        env=self.shot_envelope(6500)
+        first=env["director_plan"]["scenes"][0]["shots"][0]
+        first.update(hold="reaction",hold_reason="Leave a beat for the caretaker to spot the wobbling birdhouse.")
+        self.assertTrue(cine.validate(env)["review_notes"])
+        second=env["director_plan"]["scenes"][1]["shots"][0]
+        third=env["director_plan"]["scenes"][2]["shots"][0]
+        third["side"]="right_to_left"
+        with self.assertRaisesRegex(ValueError,"direction reversed"):
+            cine.validate(env)
+        second.update(side="reset",size="wide")
+        for s in env["director_plan"]["scenes"][3:]:
+            s["shots"][0]["side"]="right_to_left"
+        self.assertEqual(cine.validate(env)["shots"][2]["side"],"right_to_left")
+
+    def test_shot_plan_cannot_change_review_input_or_forget_timeline(self):
+        env=self.shot_envelope()
+        env["shot_timing"]["scene_ms"]["s01"]+=10
+        with self.assertRaisesRegex(ValueError,"different approved script or timing"):
+            cine.validate(env)
+        env=self.shot_envelope()
+        env["director_plan"]["scenes"][1]["shots"][0]["start_ms"]=50
+        with self.assertRaisesRegex(ValueError,"contiguous"):
+            cine.validate(env)
+        env=self.shot_envelope()
+        env["review"]["source"]="fixture"
+        with self.assertRaisesRegex(ValueError,"independent human"):
+            cine.packet(env)
+
+    def test_measured_timing_is_bound_to_exact_audition_words(self):
+        env=self.shot_envelope()
+        report=bridge.approved_handoff(env)
+        env["shot_timing"]["basis"]="measured"
+        env["audition_report"]={"handoff_digest":report["preview_handoff_digest"],"lines":{"en":[
+            {"id":row["id"],"start_ms":i*2500,"end_ms":(i+1)*2500,"text_digest":p.digest(row["tts"]["en"])}
+            for i,row in enumerate(report["preview_handoff"]["scenes"])]}}
+        env["director_plan"]["plan_digest"]=cine.packet(env)["plan_digest"]
+        self.assertEqual(cine.validate(env)["timing_basis"],"measured")
+        env["audition_report"]["lines"]["en"][0]["text_digest"]="different"
+        with self.assertRaisesRegex(ValueError,"approved text"):
+            cine.validate(env)
 
     def test_facts_must_link_to_supplied_sources(self):
         brief={**self.brief,"genre":"mixed","sources":[{"id":"museum","url":"https://museum.example/trial","excerpt":"The gallery describes hand tools."}]}

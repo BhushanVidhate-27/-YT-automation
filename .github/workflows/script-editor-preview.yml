@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Script-only action"
+        description: "Script and shot-planning action"
         type: choice
         default: demo
-        options: [demo, prepare, writer, editor, finalize, export, render_audio]
+        options: [demo, prepare, writer, editor, finalize, export, render_audio, director, shots]
       payload:
         description: "JSON envelope; not needed for demo. Do not include secrets."
         type: string
@@ -19,6 +19,7 @@ on:
       - 'script_editor_preview.py'
       - 'script_editor_demo.py'
       - 'script_editor_bridge.py'
+      - 'script_cinematography.py'
       - 'tests/test_script_editor_preview.py'
       - 'feedback/script-preview/**'
       - 'docs/script-editor-preview.md'
@@ -63,6 +64,7 @@ jobs:
           import wave
           from script_editor_preview import process
           from script_editor_bridge import export, render_audio
+          from script_cinematography import packet, validate
 
           payload = os.environ.get("PREVIEW_JSON", "")
           if not payload or len(payload.encode("utf-8")) > 60_000:
@@ -72,6 +74,10 @@ jobs:
               envelope = json.loads(payload)
               if mode == "render_audio":
                   result = render_audio(envelope, "script-preview-report/audition")
+              elif mode == "director":
+                  result = packet(envelope)
+              elif mode == "shots":
+                  result = validate(envelope)
               elif mode == "export":
                   result = export(envelope)
               else:
