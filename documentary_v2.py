@@ -599,10 +599,28 @@ def main():
             raise RuntimeError("Entertainment stickman animation requires VIDEO_RENDERER=ffmpeg; HyperFrames does not composite the actor yet")
         if os.getenv("DOCUMENTARY_ONE_MINUTE")=="true":
             raise RuntimeError("The one-minute Roman documentary preview is not an entertainment pilot; use Daily production with trial_upload=true")
+    lane=os.getenv("COMPACT_EXPLAINER_LANE", "standard")
     short_preview = os.getenv("DOCUMENTARY_ONE_MINUTE") == "true"
     if short_preview:
         topic = "How Roman mortar could seal cracks"
         scenes = short_preview_script()
+    elif lane!="standard":
+        import compact_explainer as compact
+        topic=os.getenv("DOCUMENTARY_TOPIC","").strip()
+        if os.getenv("ENTERTAINMENT_MODE","false").lower()=="true":
+            raise ValueError("Compact explainer is separate from experimental animation mode")
+        evidence=compact.evidence_rows(os.getenv("COMPACT_SOURCE_BRIEF",""))
+        pinned=OUT/"compact_storyboard.json"
+        prompt=compact.make_prompt(lane,topic,evidence)
+        key=hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+        cached=json.loads(pinned.read_text(encoding="utf-8")) if pinned.exists() else {}
+        result=cached["result"] if cached.get("key")==key else llm(prompt)
+        compact_plan=compact.validate(result,evidence)
+        pinned.write_text(json.dumps({"key":key,"result":result,"sources":evidence},ensure_ascii=False,indent=2),encoding="utf-8")
+        scenes=[s["narration"] for s in compact_plan]
+        spoken_script.finalize_script(scenes,OUT/"script_audit.json")
+        (OUT/"script.json").write_text(json.dumps({"title":topic,"narration":" ".join(scenes),
+            "source_urls":[s["url"] for s in evidence],"editorial_status":"UNREVIEWED"},ensure_ascii=False,indent=2),encoding="utf-8")
     else:
         topic = selected_topic(os.getenv("DOCUMENTARY_TOPIC"),os.getenv("GITHUB_RUN_ID"))
         data = script(topic)
@@ -625,7 +643,8 @@ def main():
         edits=direction.plan_edit(plan,OUT)
     else:
         bible=enh.master_profile(topic,llm,OUT)
-        plan=enh.plan_visuals(topic,scenes,bible,llm,OUT)
+        plan=enh.plan_visuals(topic,scenes,bible,llm,OUT,
+            visual_directions=[s['visual'] for s in compact_plan] if lane!='standard' and not short_preview else None)
         if os.getenv("EXPLAINER_MODE","false").lower()=="true":
             from explainer_editorial import edit_decisions
             edits=edit_decisions(scenes)
@@ -680,6 +699,9 @@ def main():
     if entertainment:
         for metrics in caption_qa.values():
             metrics["timing"]="measured synthesized phrase durations; not word-aligned"
+    if lane!="standard" and not short_preview:
+        for _,_,lengths in tracks.values():
+            compact.check_runtime(sum(lengths))
     images,generated_scenes,source_credits,fallback_count=render_scene_images(plan,topic)
     (OUT/"media_credits.json").write_text(json.dumps(source_credits,ensure_ascii=False,indent=2))
     for pic in images:

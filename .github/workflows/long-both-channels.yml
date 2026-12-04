@@ -18,6 +18,15 @@ on:
           - draft-720p
           - delivery-1080p
         default: delivery-1080p
+      explainer_lane:
+        description: 'Choose standard or a compact 3–5 minute explainer lane'
+        type: choice
+        options: [standard, entertainment-explainer, ancient-history-explainer]
+        default: standard
+      source_brief:
+        description: 'For compact only: verified JSON array of id, url, and fact'
+        type: string
+        default: ""
       entertainment_mode:
         description: "Experimental entertainment mode"
         type: boolean
@@ -67,6 +76,8 @@ jobs:
       AUDIO_MASTERING: 'true'
       ENGLISH_TTS_SPEED: '1.0'
       ENGLISH_VOICE: af_heart
+      COMPACT_EXPLAINER_LANE: ${{ inputs.explainer_lane || 'standard' }}
+      COMPACT_SOURCE_BRIEF: ${{ inputs.source_brief }}
       PUBLISH: 'false'
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
       BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
@@ -113,5 +124,6 @@ jobs:
             output/render_report.json
             output/script.json
             output/script_audit.json
+            output/compact_storyboard.json
           if-no-files-found: error
           retention-days: 14
