@@ -23,9 +23,9 @@ jobs:
           root=Path("output")
           plan=json.loads((root/"scene_plan.json").read_text())
           assert len(plan)==17
-          for i in range(3,6):
+          for i in range(len(plan)):
               entry=plan[i]
-              print("WAYFINDING_SCENE",i+1,json.dumps({k:entry.get(k) for k in ("narration","subject","single_action","image_prompt")},ensure_ascii=False))
+              print("WAYFINDING_SCENE",i+1,json.dumps({k:entry.get(k) for k in ("narration","subject","single_action")},ensure_ascii=False))
           for p in sorted((root/"scenes").glob("image_*.source.json")):
               print("WAYFINDING_ART",p.name,json.loads(p.read_text()).get("kind"))
           PY
