@@ -1,0 +1,20 @@
+{
+  "feedback": {
+    "id": "revision-training-only",
+    "language": "en",
+    "reference": "roman-tree-style",
+    "verdict": "approved",
+    "signals": [
+      {
+        "feature": "actor_action_hook",
+        "judgment": "prefer"
+      },
+      {
+        "feature": "visible_stakes",
+        "judgment": "prefer"
+      }
+    ],
+    "reason": "Synthetic demonstration of an actor-led revision, not an owner approval.",
+    "source": "fixture"
+  }
+}
