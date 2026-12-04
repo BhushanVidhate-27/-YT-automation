@@ -182,6 +182,10 @@ class GroundedDramatizationTests(unittest.TestCase):
     def test_cato_source_and_fiction_are_separate(self):
         self.assertEqual(len(self.after["scenes"]),8)
         self.assertEqual([x["claim_source_ids"] for x in self.after["scenes"]], [[],[],[]]+[["cato-139"]]*5)
+        self.assertEqual(self.after["scenes"][0]["narration_en"], "Wait. Where’s the pig?")
+        self.assertEqual(self.after["scenes"][0]["narration_hi"], "रुको। सूअर कहाँ है?")
+        for lang in p.LANGS:
+            self.assertTrue(self.after["scenes"][3][f"narration_{lang}"].startswith(p.DRAMA_TRANSITION[lang]))
         result = demo(self.fixture)["variants"]["after"]
         self.assertEqual(result["status"],"fixture_only")
         self.assertNotIn("preview_handoff",result)
@@ -198,9 +202,9 @@ class GroundedDramatizationTests(unittest.TestCase):
         changes=[
             (1, {"actor":"Cato"}, "generic fictional actor"),
             (1, {"claim_source_ids":["cato-139"]},"must not imply attribution"),
-            (0, {"narration_hi":"एक वार में काम हो जाएगा।"},"spoken signal"),
+            (3, {"narration_hi":"काटो ने यह हिदायत अपनी किताब में दी थी।"},"spoken staging distinction"),
             (4, {"claim_source_ids":[]},"claims require linked evidence"),
-            (7, {"kind":"dramatized","actor":"Fictional helper","claim_source_ids":[]}, "sourced payoff"),
+            (7, {"kind":"dramatized","actor":"Fictional helper","claim_source_ids":[]}, "before factual exposition"),
         ]
         for index, update, message in changes:
             with self.subTest(update=update):
@@ -238,6 +242,7 @@ class GroundedDramatizationTests(unittest.TestCase):
             for lang in p.LANGS:
                 timings=result["required_on_screen_overlays"][lang]
                 self.assertEqual([row["id"] for row in timings],["s01","s02","s03"])
+                self.assertEqual(timings[0]["start_ms"], 0)
                 self.assertEqual(timings[-1]["end_ms"],result["lines"][lang][2]["end_ms"])
                 self.assertEqual((dst/f"required_on_screen_labels_{lang}.srt").read_text().count(
                     p.DRAMA_LABELS[lang]),3)

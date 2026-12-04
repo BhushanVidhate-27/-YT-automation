@@ -20,7 +20,7 @@ DRAMA_CHECKS = ("fictional_speakers_only", "visible_bilingual_staging_labels",
                 "invented_details_not_presented_as_fact")
 DRAMA_ACTORS = frozenset(("Fictional worker", "Fictional helper", "Fictional bystander"))
 DRAMA_LABELS = {"en": "Dramatization", "hi": "काल्पनिक दृश्य"}
-DRAMA_SPOKEN = {"en": "Imagine this: ", "hi": "सोचो ज़रा: "}
+DRAMA_TRANSITION = {"en": "That skit is made up. ", "hi": "वह दृश्य काल्पनिक था। "}
 INTRO = {
     "en": re.compile(r"^\W*(?:welcome back\b|hey guys\b|in (?:this|today's) video\b|did you know\b|imagine for a moment\b)", re.I),
     "hi": re.compile(r"^\s*(?:नमस्कार|स्वागत है|आज के इस वीडियो|इस वीडियो में|क्या आप जानते हैं)"),
@@ -44,7 +44,7 @@ Read each version as spontaneous voice-over. Flag generic opening, essay or tran
 SCHEMA_HINT = """Return one JSON object: schema_version=1, brief_id, origin ('writer' or 'manual'), titles={en,hi}, optional visual_bible (shared portrait art direction, required for native Shorts export), promise_id, payoff={promise_id,scene_id}, and scenes=[{id,act,actor,action,stakes,consequence,narration_en,narration_hi,kind,claim_source_ids}]. Scene IDs are s01, s02 etc. kind is fiction, claim, connective, or dramatized (grounded_dramatization only). Only claim scenes carry one or more listed source IDs. Shorts have eight scenes in act 1. Long drafts span ordered acts 1–5, at least two scenes in each, with 18–60 scenes total. A scene is an editorial unit, not a video timing guarantee."""
 
 
-DRAMA_RULES = """Grounded dramatization is optional and distinct from factual-only. Start with a dramatized scene using one of these exact visual actors: Fictional worker, Fictional helper, Fictional bystander. Use invented dialogue only in dramatized scenes, only for anonymous fictional roles, with no real names, quotes, or alleged historical events. Start the first line with 'Imagine this: ' in English and 'सोचो ज़रा: ' in Hindi. The renderer contract requires a visible bilingual staging label for every dramatized beat. Do not put evidence IDs on staging. Include source-linked, third-person claim scenes for every historical statement and end on a sourced payoff. Never give named historical people fictional dialogue or show invented beats as documentary evidence. The independent human reviewer must check these conditions explicitly."""
+DRAMA_RULES = """Grounded dramatization is optional and distinct from factual-only. Start with a dramatized scene using one of these exact visual actors: Fictional worker, Fictional helper, Fictional bystander. Use invented dialogue only in dramatized scenes, only for anonymous fictional roles, with no real names, quotes, or alleged historical events. Keep the opening dialogue immediate, with no spoken preamble. Keep dramatized beats together at the start. The first sourced claim must begin with 'That skit is made up. ' in English and 'वह दृश्य काल्पनिक था। ' in Hindi, then explain what the source actually says. The renderer contract requires a visible bilingual staging label for every dramatized beat from its first frame. Do not put evidence IDs on staging. Include source-linked, third-person claim scenes for every historical statement and end on a sourced payoff. Never give named historical people fictional dialogue or show invented beats as documentary evidence. The independent human reviewer must check these conditions explicitly."""
 
 def required_checks(brief):
     return CHECKS + (DRAMA_CHECKS if brief["genre"] == DRAMA_GENRE else ())
@@ -199,6 +199,7 @@ def checked_draft(raw, brief):
     rows = _rows(raw, brief)
     source_ids = {s["id"] for s in brief["sources"]}
     acts, repeats = [], {lang: set() for lang in LANGS}
+    grounded_claim_started = False
     for i, item in enumerate(rows, 1):
         row = object_(item, "scene")
         id_ = f"s{i:02d}"
@@ -218,6 +219,8 @@ def checked_draft(raw, brief):
         if row["kind"] == "fiction" and brief["genre"] == "factual":
             raise ValueError(f"{id_} fictional scene is not allowed in a factual-only brief")
         if row["kind"] == DRAMA_KIND:
+            if grounded_claim_started:
+                raise ValueError(f"{id_} staged beats must stay together before factual exposition")
             if brief["genre"] != DRAMA_GENRE:
                 raise ValueError(f"{id_} dramatization requires explicit brief opt-in")
             if row["actor"] not in DRAMA_ACTORS:
@@ -231,10 +234,14 @@ def checked_draft(raw, brief):
             raise ValueError(f"{id_} claims require linked evidence; fiction/connective beats must not imply attribution")
         if row["kind"] == "claim" and brief["genre"] == "fiction":
             raise ValueError(f"{id_} a fiction-only draft cannot claim a historical fact")
+        needs_transition = (brief["genre"] == DRAMA_GENRE and row["kind"] == "claim"
+                            and not grounded_claim_started)
+        if needs_transition:
+            grounded_claim_started = True
         for lang in LANGS:
             line = _spoken(row[f"narration_{lang}"], f"{id_}.{lang}", lang, first=(i == 1))
-            if brief["genre"] == DRAMA_GENRE and i == 1 and not line.startswith(DRAMA_SPOKEN[lang]):
-                raise ValueError(f"{id_}.{lang} needs a spoken signal that the opening is invented")
+            if needs_transition and not line.startswith(DRAMA_TRANSITION[lang]):
+                raise ValueError(f"{id_}.{lang} first sourced line needs a spoken staging distinction")
             if (brief["genre"] == DRAMA_GENRE and row["kind"] == "claim"
                     and re.search(r'["“”«»]', line)):
                 raise ValueError(f"{id_}.{lang} sourced exposition cannot contain quoted dialogue")

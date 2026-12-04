@@ -8,11 +8,11 @@
     "genre": "grounded_dramatization",
     "premise": "Anonymous fictional grove workers set up an explanation of the ritual in Cato, De Agri Cultura §139. The source records a prescription, not the skit or evidence of universal practice.",
     "promise_id": "before-the-cut",
-    "promise": "What does Cato say comes before thinning a sacred grove?",
+    "promise": "Why does the fictional worker stop and ask for a pig before cutting?",
     "opening": {
       "actor": "Fictional worker",
-      "action": "Raises an axe toward a branch in a grove",
-      "stakes": "He is about to cut too soon"
+      "action": "Stops with an axe raised toward a branch",
+      "stakes": "The branch is one swing away from being cut"
     },
     "original_assets": true,
     "original_story": true,
@@ -36,8 +36,8 @@
           "scene_id": "s08"
         },
         "titles": {
-          "en": "Why stop before cutting a sacred grove?",
-          "hi": "पवित्र वन में कुल्हाड़ी चलाने से पहले क्यों रुके?"
+          "en": "Why ask for a pig before cutting a branch?",
+          "hi": "डाल काटने से पहले सूअर क्यों चाहिए था?"
         },
         "visual_bible": "Original expressive 2D stickman cartoon. Show anonymous figures, never a portrait of Cato. Keep Cato's text separate from the staged action. No graphic depiction of sacrifice.",
         "scenes": [
@@ -45,11 +45,11 @@
             "id": "s01",
             "act": 1,
             "actor": "Fictional worker",
-            "action": "Raises an axe toward a branch in a grove",
-            "stakes": "He is about to cut too soon",
-            "consequence": "A helper motions for him to stop",
-            "narration_en": "Imagine this: One swing and I'm done.",
-            "narration_hi": "सोचो ज़रा: बस एक वार, और काम ख़त्म।",
+            "action": "Stops with an axe raised toward a branch",
+            "stakes": "The branch is one swing away from being cut",
+            "consequence": "He lowers the axe a little and looks for the pig",
+            "narration_en": "Wait. Where’s the pig?",
+            "narration_hi": "रुको। सूअर कहाँ है?",
             "kind": "dramatized",
             "claim_source_ids": []
           },
@@ -57,11 +57,11 @@
             "id": "s02",
             "act": 1,
             "actor": "Fictional helper",
-            "action": "Holds up a hand beside the raised axe",
+            "action": "Looks from the worker to his raised axe",
             "stakes": "The axe is still in the air",
             "consequence": "The worker freezes mid-swing",
-            "narration_en": "Hold it. Not in this grove.",
-            "narration_hi": "रुको। यहाँ ऐसे नहीं।",
+            "narration_en": "A pig? I thought we were cutting a branch.",
+            "narration_hi": "सूअर? मुझे लगा बस एक डाल काटनी है।",
             "kind": "dramatized",
             "claim_source_ids": []
           },
@@ -72,8 +72,8 @@
             "action": "Lowers the axe and turns to the helper",
             "stakes": "He still doesn't know why he had to stop",
             "consequence": "The action gives way to an explanation",
-            "narration_en": "Wait, what did I miss?",
-            "narration_hi": "अरे, मुझसे क्या छूट गया?",
+            "narration_en": "Not yet. Something comes before the axe.",
+            "narration_hi": "अभी नहीं। कुल्हाड़ी चलाने से पहले कुछ करना है।",
             "kind": "dramatized",
             "claim_source_ids": []
           },
@@ -84,8 +84,8 @@
             "action": "Moves from the drawn grove to a page cited as Cato section 139",
             "stakes": "The audience needs to know what is recorded",
             "consequence": "The source identifies the grove as sacred",
-            "narration_en": "Cato's farming handbook gives a ritual for thinning a sacred grove.",
-            "narration_hi": "काटो की खेती वाली किताब बताती है कि पवित्र वन की छँटाई से पहले क्या करना था।",
+            "narration_en": "That skit is made up. Cato’s instructions for thinning a sacred grove are real.",
+            "narration_hi": "वह दृश्य काल्पनिक था। लेकिन पवित्र वन की छँटाई पर काटो की हिदायत सच में लिखी हुई है।",
             "kind": "claim",
             "claim_source_ids": [
               "cato-139"
@@ -140,8 +140,8 @@
             "action": "Shows the cited ritual summary before a pruning symbol",
             "stakes": "The viewer needs the answer to the opening pause",
             "consequence": "The source answers why work waits for the rite",
-            "narration_en": "So in Cato's instructions, the offering and prayer come first. Then the pruning.",
-            "narration_hi": "तो काटो के बताए तरीके में पहले बलि और प्रार्थना। छँटाई उसके बाद।",
+            "narration_en": "That’s why the pig comes first in the skit: Cato calls for an offering and a prayer before the cut.",
+            "narration_hi": "इसीलिए उस दृश्य में सूअर पहले आता है: काटो ने छँटाई से पहले बलि और प्रार्थना बताई थी।",
             "kind": "claim",
             "claim_source_ids": [
               "cato-139"
