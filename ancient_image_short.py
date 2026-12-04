@@ -188,7 +188,7 @@ def render(b,out,art,provenance,caption_only=False):
     (work/"captions.srt").write_text("\n".join(cues),encoding="utf-8")
     (work/"cuts.txt").write_text("\n".join(cuts)+"\n",encoding="utf-8")
     output=out/f"{b['id']}-{b['language']}.mp4"
-    vf="subtitles=captions.srt:force_style='FontName=Noto Sans Devanagari,FontSize=16,MarginV=43,Outline=2,Alignment=2'"
+    vf="subtitles=captions.srt:force_style='FontName=Noto Sans Devanagari,FontSize=12,MarginV=23,Outline=2,Alignment=2'"
     capture(ff+["-f","concat","-safe","1","-i","cuts.txt","-vf",vf,"-c:v","libx264","-preset","fast","-c:a","aac",
              "-pix_fmt","yuv420p","-movflags","+faststart",str(output.resolve())],cwd=work)
     duration=ffprobe(output)
