@@ -1,0 +1,76 @@
+{
+  "title": {
+    "en": "How Did Ancient Egyptians Tell Time at Night?",
+    "hi": "पुराने मिस्र में रात का समय कैसे पता चलता था?"
+  },
+  "label": {
+    "en": "Time Without Sun",
+    "hi": "रात की घड़ी"
+  },
+  "sources": [
+    "https://www.metmuseum.org/essays/telling-time-in-ancient-egypt",
+    "https://mci.si.edu/node/1259383"
+  ],
+  "scenes": [
+    {
+      "shot": "Wide dusk courtyard in ancient Egyptian temple, slender stone shadow clock on a low table, last sunlight leaves the small stick figure's open palm; deep cobalt beyond warm sandstone, simple bold silhouette, medium-wide eye-level framing",
+      "en": "The sun is gone. You lean over your sundial, hoping for one last shadow. Nothing. In ancient Egypt, that was a real problem. How do you tell how much of the night has passed when your clock needs sunlight?",
+      "hi": "सूरज डूब चुका है। आप धूपघड़ी पर झुककर आखिरी परछाईं ढूँढ़ते हैं। कुछ नहीं। पुराने मिस्र में यह एक असली मुश्किल थी। जब घड़ी धूप से चलती हो, तो रात का बीता हुआ समय कैसे पता चले?"
+    },
+    {
+      "shot": "Low-angle close-up of a single bright droplet below the pierced side of a broad stone bowl, thin torchlight rim, matched circular shape against deep indigo, round-headed stick figure blurred in background",
+      "en": "The answer starts with one drop. Not a spring. Not a gear. Just water escaping from a stone bowl. That sounds like a very slow leak. Give the bowl a few marks, though, and the leak starts telling time.",
+      "hi": "जवाब शुरू होता है एक बूँद से। कोई स्प्रिंग नहीं। कोई पहिया नहीं। बस पत्थर के एक बर्तन से टपकता पानी। सुनने में यह एक धीमा रिसाव है। लेकिन बर्तन पर कुछ निशान बना दो, और यही पानी समय बताने लगता है।"
+    },
+    {
+      "shot": "Top-down macro view into a wide-rimmed tapering Egyptian stone bowl, simple tick marks carved on inner wall, still blue-green water reflecting a torch at rim, stickman's thin hands steady either side, absolutely no numbers or letters",
+      "en": "Picture a stone bowl, wide at the top, narrower at the bottom. Inside are columns of little marks. Near the base is a tiny hole. Fill it to the right line when night begins, then watch where the water meets the wall.",
+      "hi": "एक पत्थर का कटोरा सोचिए। ऊपर से चौड़ा, नीचे से सँकरा। उसकी भीतरी दीवार पर निशानों की कतारें हैं। तली के पास एक छोटा छेद है। रात शुरू होते ही पानी सही निशान तक भरो, फिर उसकी सतह पर नज़र रखो।"
+    },
+    {
+      "shot": "Side cutaway of one carved stone bowl at eye level, deep blue water surface clearly inside container, hole through lower side with separate downward water drop, stick person pointing from right, sandstone night courtyard",
+      "en": "As water drips out, the surface falls. When it reaches the next mark, another part of the night has passed. You aren't counting the drops. You're reading the water that's still in the bowl. That's the whole trick, at least at first.",
+      "hi": "पानी टपकता है, तो उसकी सतह नीचे जाती है। अगले निशान तक पहुँची, तो रात का एक और हिस्सा बीत गया। आपको बूँदें नहीं गिननी हैं। कटोरे में बचा पानी देखना है। शुरू में तो तरकीब बस इतनी ही लगती है।"
+    },
+    {
+      "shot": "Two identical tapered clay vessel silhouettes side by side, left fuller visibly stronger narrow stream, right nearly empty with one separated drop, calm uncluttered cutaway composition on solid indigo with torch accents, no labels",
+      "en": "Now try an experiment. Fill two cups with the same hole. Leave one almost empty. The fuller cup pushes water out faster. The almost empty one barely drips. Same hole, different speed. A clock can't just guess its way around that.",
+      "hi": "अब एक छोटा प्रयोग सोचिए। दो बर्तनों में एक जैसा छेद है। एक भरा है, दूसरा लगभग खाली। भरे बर्तन से पानी ज़्यादा तेज़ निकलता है। दूसरे से मुश्किल से बूँद टपकती है। छेद वही है, रफ़्तार अलग है।"
+    },
+    {
+      "shot": "Side-profile of ancient stone bowl tapering toward base, cutaway with calm water line and carved rows of marks; an Egyptian stick figure examines the taper at torchlight, varied dark background with empty margin",
+      "en": "That's why the shape matters. A narrow lower section holds less water for the same drop in level. It helps compensate as the flow slows. The bowl's shape and the marks work together. It isn't perfect, but it's a clever physical answer.",
+      "hi": "इसीलिए बर्तन की बनावट मायने रखती है। नीचे का हिस्सा सँकरा है। वहाँ सतह को उतना ही नीचे लाने के लिए कम पानी निकलना पड़ता है। इससे धीमे बहाव की कुछ भरपाई होती है। बर्तन का आकार और निशान, दोनों मिलकर काम करते हैं।"
+    },
+    {
+      "shot": "Cinematic winter-blue and summer-amber split between two clean views of the same Egyptian temple horizon under a long and a short arc of stars; simple stick figure and bowl in foreground, no printed graphics",
+      "en": "Then the sky adds a second problem. A winter night is longer than a summer night. In ancient Egypt, the night was divided into twelve hours. So a winter night-hour could be longer than a summer one. The clock had to account for that, too.",
+      "hi": "अब आसमान एक दूसरी मुश्किल खड़ी करता है। सर्दी की रात, गर्मी की रात से लंबी होती है। पुराने मिस्र में रात को बारह घंटों में बाँटा जाता था। यानी सर्दी में रात का एक घंटा भी लंबा हो सकता था। घड़ी को यह फ़र्क भी सँभालना था।"
+    },
+    {
+      "shot": "Low raking torchlight across several columns of very simple small marks inside the same wide tapered stone bowl, clear unmarked central water surface, observing thin stick silhouette behind, especially clean close-up composition",
+      "en": "Some Egyptian clocks had columns for different months. Instead of asking the bowl to keep one kind of hour all year, you chose the right scale for the season. It's a reminder that an hour hasn't always meant what it means on your phone.",
+      "hi": "मिस्र की कुछ जलघड़ियों में अलग-अलग महीनों के लिए अलग निशान थे। साल भर कटोरे से एक जैसा घंटा नापने को कहने के बजाय, मौसम के हिसाब से सही कतार चुनी जाती थी। यानी हर ज़माने में घंटे का मतलब एक जैसा नहीं था।"
+    },
+    {
+      "shot": "Dramatic museum-style recreation of a single broad carved stone outflow vessel standing alone on sandstone plinth before suggestive Karnak temple columns, faint broad shape not museum photograph or exact replica, amber and teal lighting",
+      "en": "A surviving water clock from Karnak gives researchers something concrete to study. That's important. We aren't guessing from a story about a magical bowl. We have an object, a shape, and scales to examine. Exactly how well it worked is a more interesting question.",
+      "hi": "कर्नाक से मिली एक जलघड़ी शोधकर्ताओं को जाँचने के लिए असली चीज़ देती है। यह किसी जादुई कटोरे की कहानी नहीं है। हमारे पास बर्तन है, उसका आकार है, और निशान हैं। अब दिलचस्प सवाल है, यह घड़ी कितनी ठीक चलती थी?"
+    },
+    {
+      "shot": "Intimate shot of simple neutral stickman at night cupping a torch with one hand and lowering his eye to a water line, cabinet-like royal blue shadows, tiny drop below off to side, subtle worried brow",
+      "en": "It wasn't a stopwatch. You had to start at the right moment and read a moving line accurately. A clogged hole or a different starting level could throw things off. Still, you could check how the night was passing, without waiting for the sun.",
+      "hi": "वह कोई स्टॉपवॉच नहीं थी। सही वक्त पर शुरुआत करनी थी और हिलती सतह को ध्यान से पढ़ना था। छेद अटक जाए, या शुरू में पानी थोड़ा कम हो, तो हिसाब बिगड़ सकता था। फिर भी समय जानने के लिए सूरज का इंतज़ार नहीं था।"
+    },
+    {
+      "shot": "Friendly ancient Egyptian single stick figure pauses with finger above a stone bowl beneath brilliant stars, amusing expression one raised brow, lamp casting amber pool, broad negative space and clean cinematic composition",
+      "en": "Think about the choice. You could look up at the stars. Or you could look down at a quiet bowl and see the night measured in little steps. One is in the sky. The other fits in your hands. That's what makes this clock feel so inventive.",
+      "hi": "सोचिए, आपके पास दो रास्ते थे। ऊपर तारों को देखना। या नीचे एक शांत कटोरे में रात को छोटे-छोटे हिस्सों में बीतते देखना। एक तरीका आसमान में है। दूसरा आपके हाथों में समा जाता है। इसीलिए यह घड़ी इतनी कमाल की लगती है।"
+    },
+    {
+      "shot": "Cinematic final return to the unlit sundial in still courtyard, foreground sharp amber-rimmed bowl casting a circle, tiny final drop in focus, dark indigo ancient Egyptian sky and round-headed stickman smiling softly, one clear focal thread",
+      "en": "Back at the sundial, there's still no shadow. Nothing changed about the sky. But one drop falls, the water reaches a mark, and now you know a little more about where you are in the night. The sun stopped telling time. The water didn't.",
+      "hi": "धूपघड़ी के पास लौटें, तो परछाईं अब भी नहीं है। आसमान में कुछ नहीं बदला। लेकिन एक बूँद गिरी, पानी अगले निशान पर पहुँचा, और अब आप जानते हैं कि रात कितनी आगे बढ़ी। सूरज ने समय बताना छोड़ दिया। पानी ने नहीं।"
+    }
+  ]
+}
