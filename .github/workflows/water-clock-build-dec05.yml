@@ -1,0 +1,102 @@
+name: Build bilingual water-clock long after free quota reset
+on:
+  push:
+    branches: [release/water-clock-dec05]
+    paths: [ops/water-clock-launch-dec05.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: water-clock-dec05-build
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      voice-run: ${{ steps.inputs.outputs.voice_run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate exact day and morning render window
+        id: inputs
+        run: |
+          python - <<'PY'
+          import datetime as d, json, os, re
+          from pathlib import Path
+          start=d.datetime(2026,12,5,0,0,tzinfo=d.timezone.utc)
+          now=d.datetime.now(d.timezone.utc)
+          m=json.loads(Path("ops/water-clock-launch-dec05.json").read_text())
+          v=str(m.get("voice_run",""))
+          assert start<=now<=start+d.timedelta(minutes=48), "Outside 05:30–06:18 IST generation window"
+          assert m.get("day")=="2026-12-05" and re.fullmatch(r"\d{8,20}",v)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              print("voice_run="+v,file=out)
+          PY
+  illustrations:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    env:
+      IMAGE_FREE_ONLY: 'true'
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install 'Pillow>=11,<14' 'numpy>=1.26,<3' 'requests>=2,<3' 'soundfile>=0.12,<1'
+      - uses: actions/cache/restore@v4
+        with:
+          path: water-art/
+          key: water-clock-art-${{ hashFiles('creative/water-clock-dec05/story.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: water-clock-art-${{ hashFiles('creative/water-clock-dec05/story.json') }}-
+      - run: python -u water_clock_dec05.py image
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: water-art/
+          key: water-clock-art-${{ hashFiles('creative/water-clock-dec05/story.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: water-clock-model-art
+          path: water-art/*.jpg
+          if-no-files-found: error
+          retention-days: 7
+  long:
+    needs: [prepare, illustrations]
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, hi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 43
+    env:
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: water-clock-model-art
+          path: water-art
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.prepare.outputs.voice-run }}
+          name: water-clock-voice-${{ matrix.lang }}
+          path: water-voice/${{ matrix.lang }}
+      - run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libsndfile1
+          python -m pip install 'Pillow>=11,<14' 'numpy>=1.26,<3' 'requests>=2,<3' 'soundfile>=0.12,<1'
+      - run: python -u water_clock_dec05.py render ${{ matrix.lang }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: water-clock-long-${{ matrix.lang }}
+          path: water-output/
+          if-no-files-found: error
+          retention-days: 14
