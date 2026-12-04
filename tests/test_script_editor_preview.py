@@ -41,6 +41,49 @@ class ScriptPreviewTests(unittest.TestCase):
         self.assertIn("not literal English",new["prompt"])
         self.assertIn("Independently review",p.editor_packet(self.brief,self.after)["prompt"])
 
+    def test_short_hook_policy_guides_candidate_without_leaking_to_baseline(self):
+        old=p.writer_packet(self.brief,variant="baseline")
+        new=p.writer_packet(self.brief)
+        self.assertIn("two genuinely different",new["prompt"])
+        self.assertIn("small consequence",new["prompt"])
+        self.assertIn("impossible props",new["prompt"])
+        self.assertNotIn("impossible props",old["prompt"])
+        pack=p.editor_packet(self.brief,self.after)
+        self.assertIn("first frame with sound off",pack["prompt"])
+        self.assertIn("without replaying",pack["prompt"])
+
+    def test_spoken_load_flags_both_languages_without_blocking_manual_words(self):
+        draft=copy.deepcopy(self.after)
+        draft["origin"]="manual"
+        draft["scenes"][0].update(
+            narration_en="The worker tries to move the tree while his neighbor explains why nobody has ever been allowed to cut it down.",
+            narration_hi="वह पेड़ खींचता रहा लेकिन उसके पास खड़ा आदमी उसे समझाता रहा कि गली के लोग इस पेड़ को क्यों नहीं काटना चाहते।")
+        pack=p.editor_packet(self.brief,draft)
+        hint=pack["spoken_load_advisory"]
+        self.assertTrue(hint["advisory_only"])
+        self.assertEqual({x["language"] for x in hint["findings"] if x["scene_id"]=="s01"},{"en","hi"})
+        result=p.finalize(self.brief,draft,self.review(draft))
+        self.assertEqual(result["preview_handoff"]["scenes"][0]["tts"]["en"],draft["scenes"][0]["narration_en"])
+        self.assertFalse(result["publish_allowed"])
+
+    def test_spoken_load_counts_sentences_not_whole_beat(self):
+        draft={"scenes":[{"id":"s01","narration_en":"Don't pull that rope. The road just zipped shut.",
+                          "narration_hi":"रस्सी मत खींच। सड़क बंद हो गई।"}]}
+        self.assertEqual(p.spoken_load_advisory(draft,"shorts")["findings"],[])
+
+    def test_absurd_fiction_allowed_but_not_in_factual_lane(self):
+        draft=copy.deepcopy(self.after)
+        draft["scenes"][0]["consequence"]="The street zips shut like a jacket"
+        draft["scenes"][0]["narration_en"]="He pulls. The road zips shut."
+        draft["scenes"][0]["narration_hi"]="उसने खींचा। सड़क ज़िप की तरह बंद हो गई।"
+        self.assertIs(p.checked_draft(draft,self.brief),draft)
+        factual={**self.brief,"genre":"factual","sources":[{"id":"museum","url":"https://museum.example/street","excerpt":"An account of a street."}]}
+        self.assertNotIn("impossible props",p.writer_packet(factual)["prompt"])
+        with self.assertRaisesRegex(ValueError,"fictional scene is not allowed"):
+            p.checked_draft(draft,factual)
+        mixed={**factual,"genre":"mixed"}
+        self.assertIn("never as evidence",p.writer_packet(mixed)["prompt"])
+
     def test_facts_must_link_to_supplied_sources(self):
         brief={**self.brief,"genre":"mixed","sources":[{"id":"museum","url":"https://museum.example/trial","excerpt":"The gallery describes hand tools."}]}
         draft=copy.deepcopy(self.after)
