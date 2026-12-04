@@ -12,7 +12,7 @@ import subprocess
 from urllib import error, request
 import wave
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps, ImageStat
-from ancient_short_thumbnail import ROLES, bounds, choose
+from ancient_short_thumbnail import ROLES, bounds, checked_label, choose
 
 MODEL="@cf/black-forest-labs/flux-1-schnell"
 WIDTH, HEIGHT, FPS = 720, 1280, 24
@@ -67,6 +67,7 @@ def brief(b):
     if b.get("language") not in VOICES:
         raise ValueError("select Hindi or English")
     bounded(b.get("title"),"title",110)
+    checked_label(b.get("thumbnail_label"))
     bounded(b.get("style"),"shared visual style",650)
     src=b.get("sources")
     if not isinstance(src,list) or not 1<=len(src)<=8:
@@ -247,7 +248,7 @@ def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
     notes={"id":b["id"],"title":b["title"],"image_provenance":provenance,
            "method":"model illustrations, cuts, and captions","narration":"none" if caption_only else (f"Kokoro-82M / {KOKORO_VOICES[b['language']][1]}" if synth else "eSpeak NG preview"),
            "duration":duration,"sources":b["sources"],"beats":audit,"human_visual_review_required":True,"publish_allowed":False}
-    suggestion=choose(b["beats"],audit,work,out)
+    suggestion=choose(b["beats"],audit,work,out,label=b["thumbnail_label"])
     selected=suggestion.get("selection")
     if selected:
         at=selected["suggested_video_frame_ms"]/1000
