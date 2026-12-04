@@ -1,0 +1,109 @@
+name: Publish one verified overnight Short per approved channel
+on:
+  push:
+    branches: [release/water-clock-dec05]
+    paths: [ops/dec05-short-release.json]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: dec05-reviewed-short-release
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      candidates: ${{ steps.plan.outputs.candidates }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate one authorized original candidate per language
+        id: plan
+        run: |
+          python - <<'PY'
+          import json,os,re
+          from datetime import datetime,timezone
+          from pathlib import Path
+          now=datetime.now(timezone.utc)
+          assert datetime(2026,12,5,0,30,tzinfo=timezone.utc)<=now<datetime(2026,12,5,1,20,tzinfo=timezone.utc), "Outside authorized morning Short release window"
+          data=json.loads(Path("ops/dec05-short-release.json").read_text())
+          assert data["date"]=="2026-12-05" and data["confirmed"]=="reviewed-drafts-never-uploaded"
+          entries=[]
+          for lang,row in data["candidates"].items():
+              assert lang in ("en","hi")
+              assert all(re.fullmatch(r"\d{8,20}",str(row[k])) for k in ("run","artifact","episode"))
+              assert re.fullmatch(r"[a-f0-9]{64}",row["video_sha256"])
+              entries.append({**row,"lang":lang,"suffix":"ENGLISH" if lang=="en" else "HINDI",
+                              "code":"es" if lang=="en" else "hs"})
+          assert 1<=len(entries)<=2
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("candidates="+json.dumps(entries,separators=(",",":")),file=f)
+          PY
+  release:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: ${{ fromJSON(needs.plan.outputs.candidates) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CODE: ${{ matrix.candidate.code }}
+      CHOSEN_EPISODE: ${{ matrix.candidate.episode }}
+      CHECKED_SHA: ${{ matrix.candidate.video_sha256 }}
+      MIGRATION_LANGUAGE: ${{ matrix.candidate.lang }}
+      MANUAL_FULL_PIPELINE: 'true'
+      MANUAL_PUBLIC_RELEASE: 'true'
+      MANUAL_PRIVATE_TEST: 'false'
+      LEGACY_TEST: 'false'
+      EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets[format('YT_CHANNEL_ID_{0}', matrix.candidate.suffix)] }}
+      YOUTUBE_CLIENT_ID: ${{ secrets[format('YT_CLIENT_ID_{0}', matrix.candidate.suffix)] }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets[format('YT_CLIENT_SECRET_{0}', matrix.candidate.suffix)] }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets[format('YT_REFRESH_TOKEN_{0}', matrix.candidate.suffix)] }}
+      GOOGLE_CLIENT_ID: ${{ secrets[format('GOOGLE_CLIENT_ID_{0}', matrix.candidate.suffix)] }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets[format('GOOGLE_CLIENT_SECRET_{0}', matrix.candidate.suffix)] }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets[format('GOOGLE_DRIVE_REFRESH_TOKEN_{0}', matrix.candidate.suffix)] }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars[format('GOOGLE_DRIVE_FOLDER_ID_{0}', matrix.candidate.suffix)] }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.candidate.run }}
+          artifact-ids: ${{ matrix.candidate.artifact }}
+          path: short_output
+      - run: python -m pip install 'Pillow>=11,<14' 'google-api-python-client>=2,<3' 'google-auth>=2,<3' 'requests>=2,<3'
+      - name: Confirm draft receipt, original identity and review, then use existing public delivery
+        run: |
+          python - <<'PY'
+          import hashlib,json,os
+          from datetime import datetime,timezone
+          from pathlib import Path
+          from manual_pipeline import deliver
+          root=Path("short_output")
+          lang,code,episode=(os.environ[k] for k in ("MIGRATION_LANGUAGE","CODE","CHOSEN_EPISODE"))
+          ready=json.loads((root/"DRAFT_READY.json").read_text())
+          review=json.loads((root/"manual_release_review.json").read_text())
+          actual=hashlib.sha256((root/f"short_{lang}.mp4").read_bytes()).hexdigest()
+          assert ready["draft_only"] is True and ready["run_id"]==episode and ready["code"]==code
+          assert review["passed"] is True and review["run_id"]==episode and 10<=review["seconds"]<=60
+          assert actual==review["video_sha256"]==os.environ["CHECKED_SHA"]
+          assert datetime(2026,12,5,0,30,tzinfo=timezone.utc)<=datetime.now(timezone.utc)<datetime(2026,12,5,1,20,tzinfo=timezone.utc)
+          os.environ["GITHUB_RUN_ID"]=episode
+          os.environ["SHORTS_RESUME_RUN_ID"]=episode
+          deliver(code)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dec05-short-public-${{ matrix.candidate.lang }}
+          path: |
+            short_output/manual_published.json
+            short_output/manual_upload_intent.json
+            short_output/thumbnail_delivery.json
+          if-no-files-found: ignore
+          retention-days: 14
