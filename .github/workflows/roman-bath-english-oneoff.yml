@@ -1,0 +1,63 @@
+name: Roman bath English Google voice
+on:
+  push:
+    branches: [release/roman-bath-bilingual-20261204]
+    paths: [.github/workflows/roman-bath-english-oneoff.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47332630137
+          artifact-ids: 15841135623
+          path: approved-hindi
+      - run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libsndfile1
+          python -m pip install 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - name: Render matching English narration with Google
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_ENGLISH }}
+          GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+          GOOGLE_TTS_VOICE_EN: Charon
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from ancient_image_short import brief, render
+
+          original = Path("approved-hindi")
+          hi_report = json.loads((original/"report.json").read_text())
+          assert hi_report["voice_report"]["provider"] == "Google Gemini TTS"
+          b = json.loads(Path("creative/ancient-image-short/hypocaust-hi.json").read_text())
+          b.update(language="en", title="How Did Romans Heat Their Bath Floors?")
+          narration = [
+              "The floor of this Roman bath was warm. But there was no fire in the room.",
+              "The furnace was next door. Hot air flowed under the floor.",
+              "Small pillars held the floor up. Hot air passed between them.",
+              "The fire stayed outside the room. But you could feel the heat under your feet.",
+          ]
+          for i, (row, spoken) in enumerate(zip(b["beats"], narration), 1):
+              art = original/f"work/{i:02}.jpg"
+              assert hashlib.sha256(art.read_bytes()).hexdigest() == hi_report["beats"][i-1]["image_sha256"]
+              row["narration"] = spoken
+          render(brief(b),Path("english-release"),original/"work","Approved Roman bath illustration panels",voice_model="google")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roman-bath-english-approved-art
+          path: |
+            english-release/*.mp4
+            english-release/captions.srt
+            english-release/report.json
+          if-no-files-found: error
+          retention-days: 7
