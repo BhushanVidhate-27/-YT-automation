@@ -31,9 +31,21 @@ jobs:
           GOOGLE_TTS_VOICE_EN: Charon
         run: |
           python - <<'PY'
-          import hashlib, json
+          import hashlib, json, time
           from pathlib import Path
           from ancient_image_short import brief, render
+          import shorts_google_voice as voice
+
+          measure = voice.measure
+          def measure_retry(samples, lines):
+              for attempt in range(3):
+                  try:
+                      return measure(samples, lines)
+                  except voice.VoiceUnavailable as exc:
+                      if attempt == 2 or not any(str(exc).endswith(str(n)) for n in (500,502,503,504)):
+                          raise
+                      time.sleep(4 * (attempt + 1))
+          voice.measure = measure_retry
 
           original = Path("approved-hindi")
           hi_report = json.loads((original/"report.json").read_text())
