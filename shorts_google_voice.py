@@ -59,10 +59,15 @@ def direction(lang):
             "pause at paragraph boundaries, without long dead air. Read only the exact script "
             "below, verbatim, without reading directions or adding words, music or effects.")
 
-def generate_full(lines,lang):
+def generate_full(lines,lang,*,minimum_seconds=24,maximum_seconds=59,performance=None):
     model=os.getenv("GOOGLE_TTS_MODEL",MODEL)
     voice=os.getenv(f"GOOGLE_TTS_VOICE_{lang.upper()}",os.getenv("GOOGLE_TTS_VOICE",VOICE))
-    prompt=direction(lang)+"\n\nSCRIPT:\n"+"\n\n".join(lines)
+    if not 5<=minimum_seconds<maximum_seconds<=59:
+        raise ValueError("unsafe narration duration bounds")
+    style=direction(lang)
+    if performance:
+        style+=" "+performance
+    prompt=style+"\n\nSCRIPT:\n"+"\n\n".join(lines)
     payload={"contents":[{"parts":[{"text":prompt}]}],
              "generationConfig":{"responseModalities":["AUDIO"],
                   "speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":voice}}}}}
@@ -86,7 +91,7 @@ def generate_full(lines,lang):
         clips.append(samples)
     if not clips:raise VoiceUnavailable("No audio returned")
     samples=np.concatenate(clips)
-    if not 24<=len(samples)/RATE<=59 or not np.isfinite(samples).all() or np.max(np.abs(samples))<.01:
+    if not minimum_seconds<=len(samples)/RATE<=maximum_seconds or not np.isfinite(samples).all() or np.max(np.abs(samples))<.01:
         raise VoiceUnavailable("Full narration duration or signal outside limits")
     return samples,model,voice
 
@@ -119,7 +124,7 @@ def measure(samples,lines):
                             "temperature":0.1}})
     return json.loads("".join(p.get("text","") for p in parts if not p.get("thought")))
 
-def split_aligned(samples,lines,alignment):
+def split_aligned(samples,lines,alignment,*,normalize_for=normalize):
     """Snap model-estimated passage boundaries to a local low-energy frame.
 
     No per-scene time stretching: retain the actual full-story performance.
@@ -128,12 +133,12 @@ def split_aligned(samples,lines,alignment):
     """
     total=len(samples)/RATE
     rows=alignment.get("scenes",[])
-    if alignment.get("extra_speech") is not False or normalize(alignment.get("transcript",""))!=normalize(" ".join(lines)):
+    if alignment.get("extra_speech") is not False or normalize_for(alignment.get("transcript",""))!=normalize_for(" ".join(lines)):
         raise VoiceUnavailable("Narration transcript did not match approved script")
     if not isinstance(rows,list) or len(rows)!=len(lines):raise VoiceUnavailable("Incomplete alignment")
     previous=0
     for i,(row,line) in enumerate(zip(rows,lines)):
-        if row.get("id")!=i or normalize(row.get("heard",""))!=normalize(line):
+        if row.get("id")!=i or normalize_for(row.get("heard",""))!=normalize_for(line):
             raise VoiceUnavailable("Scene narration mismatch")
         start,end=float(row["start"]),float(row["end"])
         if not (math.isfinite(start) and math.isfinite(end) and 0<=start<end<=total+.12 and start>=previous-.12):

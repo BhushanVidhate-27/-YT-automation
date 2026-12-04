@@ -1,5 +1,8 @@
 name: Ancient history image-model Short (preview)
 on:
+  push:
+    branches: [try/ancient-preview-google-voice]
+    paths: ['.github/workflows/ancient-image-short.yml']
   workflow_dispatch:
     inputs:
       mode:
@@ -10,7 +13,7 @@ on:
       voice:
         description: "Narration engine (draft voice is optional)"
         type: choice
-        options: [kokoro, espeak]
+        options: [kokoro, espeak, google]
         default: kokoro
       brief:
         description: "Reviewed ancient-history brief as JSON, only for generate (max 10 KiB, no secrets)"
@@ -32,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 17
     env:
-      PREVIEW_VOICE: ${{ inputs.voice || 'kokoro' }}
+      PREVIEW_VOICE: ${{ (github.event_name == 'push' && 'google') || inputs.voice || 'kokoro' }}
       HF_HUB_DISABLE_TELEMETRY: '1'
       HF_HUB_DOWNLOAD_TIMEOUT: '90'
     steps:
@@ -49,15 +52,23 @@ jobs:
         run: |
           python -m pip install --timeout 30 --retries 2 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
           python -m pip install --timeout 30 --retries 2 'kokoro>=0.9,<1' 'numpy>=1.26,<3'
+      - name: Install Google voice adapter dependencies
+        if: github.event_name == 'push' || inputs.voice == 'google'
+        run: python -m pip install 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
       - run: python -m unittest discover -s tests -p 'test_ancient_image_short.py' -v
       - name: Render with verified image-model demo art
-        if: github.event_name == 'pull_request' || inputs.mode == 'demo'
+        if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.mode == 'demo'
+        env:
+          GEMINI_API_KEY: ${{ (github.event_name == 'push' || inputs.voice == 'google') && secrets.GEMINI_API_KEY_HINDI || '' }}
+          GOOGLE_TTS_VOICE_HI: Kore
         run: |
           python ancient_image_short.py render creative/ancient-image-short/hypocaust-hi.json ancient-preview --art creative/ancient-image-short/hypocaust-image-model.jpg --art-source 'OpenAI ImageGen storyboard (pre-generated)' --voice-model "$PREVIEW_VOICE"
       - name: Generate a new set of ancient-history illustrations and render
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'generate'
         env:
           BRIEF: ${{ inputs.brief }}
+          GEMINI_API_KEY: ${{ inputs.voice == 'google' && secrets.GEMINI_API_KEY_HINDI || '' }}
+          GOOGLE_TTS_VOICE_HI: Kore
           ANCIENT_IMAGE_FREE_CONFIRMED: ${{ vars.ANCIENT_IMAGE_FREE_CONFIRMED }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}

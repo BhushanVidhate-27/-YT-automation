@@ -172,6 +172,52 @@ def ffprobe(media):
     return float(data)
 
 
+def google_voice(b, work):
+    from collections import deque
+    import numpy as np
+    import shorts_google_voice as g
+    import unicodedata
+
+    groups=[re.split(r"(?<=[।!?\.])\s+",row["narration"]) for row in b["beats"]]
+    lines=[line for group in groups for line in group if line.strip()]
+    if not 4<=len(lines)<=14:
+        raise ValueError("too many sentence cues for Google speech preview")
+    performance=("Use friendly, story-led performance rather than plain reading. "
+                 "Treat each printed line as one sentence. Leave a clearly audible pause after each sentence. "
+                 "Ask the opening question with genuine curiosity. Slow down on the hidden furnace, "
+                 "then land the last contrast with a light smile. Don't act exaggerated or add words.")
+    pcm,model,voice=g.generate_full(lines,b["language"],minimum_seconds=11,maximum_seconds=55,performance=performance)
+    def normalize_spelling(text):
+        return unicodedata.normalize('NFD',g.normalize(text)).replace('़','')
+    chunks,_=g.split_aligned(pcm,lines,g.measure(pcm,lines),normalize_for=normalize_spelling)
+    pending=iter(chunks)
+    planned=deque()
+    # Preserve recorded speech; trim only quiet edges, leave a margin,
+    # and put explicit silence between sentences, not inside a spoken word.
+    target_pause=round(g.RATE*.36)
+    pauses=[]
+    for group in groups:
+        row=[]
+        for i in range(len(group)):
+            part=next(pending)
+            audible=np.flatnonzero(np.abs(part)>.010)
+            if not len(audible):
+                raise ValueError("a Google voice sentence contained no detected speech")
+            start=max(0,int(audible[0])-round(g.RATE*.065))
+            end=min(len(part),int(audible[-1])+round(g.RATE*.08))
+            row.append(part[start:end])
+            if i<len(group)-1:
+                row.append(np.zeros(target_pause,dtype=np.float32))
+                pauses.append(360)
+        planned.append(np.concatenate(row))
+
+    def speak(text,path):
+        if not planned:
+            raise ValueError("Google voice grid and script diverged")
+        path.write_bytes(g.wav_bytes(planned.popleft()))
+    return speak,{"provider":"Google Gemini TTS","model":model,"voice":voice,"internal_pauses_ms":pauses}
+
+
 def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
     out.mkdir(exist_ok=False,parents=True)
     work=out/"work"; work.mkdir()
@@ -183,9 +229,12 @@ def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
             if not src.is_file() or src.is_symlink():
                 raise ValueError(f"missing generated art for beat {i:02}")
             graphic(src.read_bytes()).save(work/src.name,quality=93)
-    if voice_model not in {"kokoro","espeak"}:
+    if voice_model not in {"google","kokoro","espeak"}:
         raise ValueError("unknown preview voice")
     synth=kokoro_voice(b) if not caption_only and voice_model=="kokoro" else None
+    voice_report=None
+    if not caption_only and voice_model=="google":
+        synth,voice_report=google_voice(b,work)
     cuts=[]; cues=[]; starts=0; audit=[]
     ff=["ffmpeg","-nostdin","-loglevel","error","-threads","2","-filter_threads","1"]
     for i,row in enumerate(b["beats"],1):
@@ -238,7 +287,8 @@ def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
     if not 12<=duration<=61:
         raise ValueError("unexpected final preview duration")
     notes={"id":b["id"],"title":b["title"],"image_provenance":provenance,
-           "method":"model illustrations, cuts, and captions","narration":"none" if caption_only else (f"Kokoro-82M / {KOKORO_VOICES[b['language']][1]}" if synth else "eSpeak NG preview"),
+           "method":"model illustrations, cuts, and captions","narration":"none" if caption_only else ((f"{voice_report['provider']} / {voice_report['voice']}" if voice_report else f"Kokoro-82M / {KOKORO_VOICES[b['language']][1]}") if synth else "eSpeak NG preview"),
+           "voice_report":voice_report,
            "duration":duration,"sources":b["sources"],"beats":audit,"human_visual_review_required":True,"publish_allowed":False}
     (out/"report.json").write_text(json.dumps(notes,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     shutil.copyfile(work/"captions.srt",out/"captions.srt")
@@ -253,7 +303,7 @@ def main():
     p.add_argument("--art",type=Path)
     p.add_argument("--art-source",default="operator supplied image model art")
     p.add_argument("--caption-only",action="store_true")
-    p.add_argument("--voice-model",choices=("espeak","kokoro"),default="espeak")
+    p.add_argument("--voice-model",choices=("espeak","kokoro","google"),default="espeak")
     a=p.parse_args()
     b=brief(json.loads(a.brief.read_text(encoding="utf-8")))
     if a.mode=="generate":
