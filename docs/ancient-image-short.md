@@ -41,3 +41,22 @@ For new image-model work without invoking FLUX, supply a directory of approved
 procedural art. Use portrait assets with breathing room around the main action.
 
 The Actions preview defaults to Kokoro (Hindi `hf_alpha` or English `am_michael`). The model weights download on first use, but narration runs on the runner, not a paid speech endpoint. Locally choose `--voice-model kokoro` with the same dependencies; the eSpeak CLI default remains available for an offline draft. Captions retime to each generated line. The mix is speech-only, with a high-pass filter and a loudness target of -16 LUFS.
+
+
+## Thumbnail suggestion
+
+A beat may declare `thumbnail: {role: "hook", subject_box: [x0, y0, x1, y1]}`
+in normalized image coordinates. Mark a first-frame visual curiosity as `hook`,
+an honest supporting detail as `proof`, a generic shot as `context`, or a reveal
+to omit as `spoiler`. Keep the focal box around the face, gesture and essential
+prop. Unannotated beats are only context candidates and require editorial review.
+The selector excludes spoilers and unreadable frames, prioritizes story role, then
+compares contrast and background detail at small size. It will preserve key
+elements rather than impose a portrait crop that cuts them off. A guess about a
+good image is not a claim about click-through rate.
+
+The artifact supplies `thumbnail.jpg` (clean 9:16 crop of approved artwork),
+`thumbnail-video-frame.jpg` (actual video frame for reference), and the ranking
+with timecode in `thumbnail-report.json`. Compare at phone size. Neither is applied
+to YouTube automatically. See [YouTube's thumbnail tips](https://support.google.com/youtube/answer/12340300?hl=en)
+and [how verified accounts can apply a Shorts thumbnail in Studio](https://support.google.com/youtube/answer/72431?hl=en).

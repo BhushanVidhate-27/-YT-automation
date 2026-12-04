@@ -12,6 +12,7 @@ import subprocess
 from urllib import error, request
 import wave
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps, ImageStat
+from ancient_short_thumbnail import ROLES, bounds, choose
 
 MODEL="@cf/black-forest-labs/flux-1-schnell"
 WIDTH, HEIGHT, FPS = 720, 1280, 24
@@ -82,6 +83,12 @@ def brief(b):
     for scene in beats:
         bounded(scene.get("image_prompt"),"image direction",750)
         bounded(scene.get("narration"),"narration",150)
+        if "thumbnail" in scene:
+            tn=scene["thumbnail"]
+            if not isinstance(tn,dict) or tn.get("role") not in ROLES:
+                raise ValueError("thumbnail metadata needs a valid story role")
+            if "subject_box" in tn:
+                bounds(tn["subject_box"])
         cited=scene.get("sources")
         if not isinstance(cited,list) or not cited or not set(cited)<=source_ids:
             raise ValueError("each narrated beat needs listed source IDs")
@@ -240,6 +247,14 @@ def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
     notes={"id":b["id"],"title":b["title"],"image_provenance":provenance,
            "method":"model illustrations, cuts, and captions","narration":"none" if caption_only else (f"Kokoro-82M / {KOKORO_VOICES[b['language']][1]}" if synth else "eSpeak NG preview"),
            "duration":duration,"sources":b["sources"],"beats":audit,"human_visual_review_required":True,"publish_allowed":False}
+    suggestion=choose(b["beats"],audit,work,out)
+    selected=suggestion.get("selection")
+    if selected:
+        at=selected["suggested_video_frame_ms"]/1000
+        capture(ff+["-ss",f"{at:.3f}","-i",str(output),"-frames:v","1","-q:v","2",str(out/"thumbnail-video-frame.jpg")])
+        notes["thumbnail"]={**selected,"in_video_frame":"thumbnail-video-frame.jpg"}
+    else:
+        notes["thumbnail"]={"status":"review_needed"}
     (out/"report.json").write_text(json.dumps(notes,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     shutil.copyfile(work/"captions.srt",out/"captions.srt")
     return output
