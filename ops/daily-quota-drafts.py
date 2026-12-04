@@ -324,6 +324,9 @@ def main(code):
         sys.argv=[sys.argv[0],code]
         # This exact locked episode already failed the final claim screen.
         # Keep all assets, never reinterpret the previous rejection as approval.
+        if code=="hs" and recovery.episode=="47382388842":
+            from production_policy import ReviewRequired
+            raise ReviewRequired("Prior image provider moderation flag; retain saved assets for review and never regenerate this episode automatically")
         if code=="es" and recovery.episode=="46698926737":
             from production_policy import ReviewRequired
             raise ReviewRequired("Previously rejected English narration; correction required")
@@ -336,6 +339,8 @@ def main(code):
     except BaseException as exc:
         from production_policy import failure_state
         state=failure_state(exc)
+        if "cloudflare" in str(exc).lower() and re.search(r"\b3030\b|output has been flagged",str(exc).lower()):
+            state="review_required"
         # Never retry a content/safety review hold automatically. Preserve it
         # for inspection while allowing later waves to start a new topic.
         error_type=type(exc).__name__
