@@ -60,6 +60,12 @@ jobs:
           path: reviewed-plan
           run-id: 47538105112
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: long-draft-stop-and-checkpoint
+          path: resume-checkpoint
+          run-id: 47538234653
+          github-token: ${{ github.token }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'

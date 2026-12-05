@@ -16,18 +16,41 @@ PUBLIC_NEVER = {"PUBLISH":"false","IMAGE_PROVIDER":"cloudflare","EXPLAINER_MODE"
 
 def main():
     trigger = json.loads(TRIGGER.read_text(encoding="utf-8"))
-    assert trigger == {"plan_run": 47538105112, "scope": "private-drafts", "batch": "dec05-v1"}
+    if trigger != {"plan_run":47538105112,"scope":"private-drafts","batch":"dec05-v2","skip":[2,3],"resume_run":47538234653}:
+        raise ValueError("Unexpected batch authorization")
     reviewed = json.loads(PLAN.read_text(encoding="utf-8"))
     if reviewed != make_plan():
         raise ValueError("The render queue differs from the plan already shared")
     BATCH.mkdir(exist_ok=False)
-    status = {"completed": [], "state": "running"}
+    checkpoint = ROOT / "resume-checkpoint"
+    manifests = list(checkpoint.rglob("batch-status.json"))
+    if len(manifests) != 1:
+        raise ValueError("Resume checkpoint manifest missing or ambiguous")
+    old = json.loads(manifests[0].read_text(encoding="utf-8"))
+    if old.get("current") != reviewed[0]["topic"] or old.get("completed") != [] or old.get("state") != "stopped":
+        raise ValueError("Resume checkpoint does not match the first unfinished film")
+    old_parts = list(checkpoint.rglob("section_04.json"))
+    if len(old_parts)!=1 or old_parts[0].parent.name!="output" or old_parts[0].parent.parent.name!="01":
+        raise ValueError("Saved script sections are missing or ambiguous")
+    resumed_out = old_parts[0].parent
+    for num in range(1,5):
+        if not (resumed_out / f"section_{num:02d}.json").is_file():
+            raise ValueError("Incomplete saved section checkpoint")
+    status = {"completed": [], "state": "running", "skipped": trigger["skip"], "resume_run": trigger["resume_run"]}
     def save():
         (BATCH / "batch-status.json").write_text(json.dumps(status, indent=2, ensure_ascii=False),encoding="utf-8")
     limit=time.monotonic()+270*60
     for i, row in enumerate(reviewed, 1):
+        if i in trigger["skip"]:
+            print(f"SKIP {i:02d} | {row['topic']}",flush=True)
+            continue
         episode = BATCH / str(i).zfill(2)
         (episode / "output").mkdir(parents=True)
+        if i==1:
+            for num in range(1,5):
+                name=f"section_{num:02d}.json"
+                shutil.copy2(resumed_out/name,episode/"output"/name)
+            print("RESTORED 01 | four saved sections (validated by the existing pipeline)",flush=True)
         (episode / "output/discovery.json").write_text(json.dumps({"research":{"topic":row["topic"],"original_angle":row["research_focus"],"research_questions":[row["research_focus"],"Distinguish archaeological evidence from illustrative reconstruction."]}},ensure_ascii=False),encoding="utf-8")
         status["current"]=row["topic"]
         save()
