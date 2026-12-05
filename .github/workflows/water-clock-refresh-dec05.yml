@@ -1,0 +1,30 @@
+name: Refresh existing water-clock long video artwork
+on:
+  push:
+    branches: [release/water-clock-dec05]
+    paths: [ops/water-clock-refresh-dec05.json]
+permissions:
+  contents: read
+concurrency:
+  group: water-clock-metadata-only-20261205
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install pillow google-api-python-client google-auth requests
+      - name: Verify existing public uploads and update their artwork
+        env:
+          CHANNEL_ENGLISH: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
+          CLIENT_ID_ENGLISH: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+          CLIENT_SECRET_ENGLISH: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+          REFRESH_TOKEN_ENGLISH: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+          CHANNEL_HINDI: ${{ secrets.YT_CHANNEL_ID_HINDI }}
+          CLIENT_ID_HINDI: ${{ secrets.YT_CLIENT_ID_HINDI }}
+          CLIENT_SECRET_HINDI: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
+          REFRESH_TOKEN_HINDI: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+        run: python -u creative/water-clock-dec05/refresh_live.py
