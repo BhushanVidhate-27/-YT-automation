@@ -229,6 +229,9 @@ def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
             if not src.is_file() or src.is_symlink():
                 raise ValueError(f"missing generated art for beat {i:02}")
             graphic(src.read_bytes()).save(work/src.name,quality=93)
+    for i in range(1,len(b["beats"])+1):
+        alt=art/f"{i:02}-cutaway.jpg"
+        graphic(alt.read_bytes()).save(work/alt.name,quality=93)
     if voice_model not in {"google","kokoro","espeak"}:
         raise ValueError("unknown preview voice")
     synth=kokoro_voice(b) if not caption_only and voice_model=="kokoro" else None
@@ -242,6 +245,10 @@ def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
         fit=work/f"portrait{i:02}.png"
         with Image.open(still) as src:
             portrait(src.convert("RGB")).save(fit)
+        other=work/f"portrait{i:02}-cutaway.png"
+        alt=work/f"{i:02}-cutaway.jpg"
+        with Image.open(alt) as src:
+            portrait(src.convert("RGB")).save(other)
         voice=work/f"line{i:02}.wav"
         if caption_only:
             dur=4.6
@@ -265,9 +272,18 @@ def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
         secs=frames/FPS
         af=["-f","lavfi","-i","anullsrc=r=24000:cl=mono"] if caption_only else ["-i",str(voice)]
         clip=work/f"clip{i:02}.mp4"
-        camera=f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,crop={WIDTH}:{HEIGHT},setsar=1"
-        capture(ff+["-loop","1","-framerate",str(FPS),"-i",str(fit)]+af+
-                ["-vf",camera,"-frames:v",str(frames),"-af","apad","-t",f"{secs:.8f}",
+        first=max(1,round(frames*.48)); second=frames-first
+        def track(src, n, reverse, name):
+            z=f"1.11-0.10*on/{n}" if reverse else f"1.01+0.10*on/{n}"
+            y="(ih-ih/zoom)*0.44" if reverse else "(ih-ih/zoom)*0.55"
+            return (f"[{src}:v]scale={WIDTH*2}:{HEIGHT*2},zoompan=z='{z}':"
+                    f"x='(iw-iw/zoom)/2':y='{y}':d=1:s={WIDTH}x{HEIGHT}:fps={FPS},"
+                    f"trim=end_frame={n},setpts=PTS-STARTPTS,setsar=1[{name}]")
+        f=track(0,first,False,"a")+";"+track(1,second,True,"b")+";[a][b]concat=n=2:v=1:a=0[v]"
+        capture(ff+["-filter_complex_threads","1","-loop","1","-framerate",str(FPS),"-i",str(fit),
+                    "-loop","1","-framerate",str(FPS),"-i",str(other)]+af+
+                ["-filter_complex",f,"-map","[v]","-map","2:a:0","-frames:v",str(frames),
+                 "-af","apad","-t",f"{secs:.8f}",
                  "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p",
                  "-c:a","aac","-ar","24000","-ac","1",str(clip)])
         start_ms=round(starts*1000/FPS); starts+=frames; end_ms=round(starts*1000/FPS)
@@ -275,7 +291,9 @@ def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
         cues.append(f"{i}\n{subs(start_ms)} --> {subs(end_ms)}\n{spoken}\n")
         cuts.append(f"file '{clip.name}'")
         audit.append({"beat":i,"sources":row["sources"],"start_ms":start_ms,"end_ms":end_ms,
-                      "image_sha256":hashlib.sha256(still.read_bytes()).hexdigest()})
+                      "image_sha256":hashlib.sha256(still.read_bytes()).hexdigest(),
+                      "cutaway_sha256":hashlib.sha256(alt.read_bytes()).hexdigest(),
+                      "cutaway_start_ms":round((starts-frames+first)*1000/FPS)})
     (work/"captions.srt").write_text("\n".join(cues),encoding="utf-8")
     (work/"cuts.txt").write_text("\n".join(cuts)+"\n",encoding="utf-8")
     output=out/f"{b['id']}-{b['language']}.mp4"
@@ -287,7 +305,7 @@ def render(b,out,art,provenance,caption_only=False,voice_model="espeak"):
     if not 12<=duration<=61:
         raise ValueError("unexpected final preview duration")
     notes={"id":b["id"],"title":b["title"],"image_provenance":provenance,
-           "method":"model illustrations, cuts, and captions","narration":"none" if caption_only else ((f"{voice_report['provider']} / {voice_report['voice']}" if voice_report else f"Kokoro-82M / {KOKORO_VOICES[b['language']][1]}") if synth else "eSpeak NG preview"),
+           "method":"eight distinct model illustrations with moving camera, beat cutaways and captions","visual_shots":2*len(audit),"narration":"none" if caption_only else ((f"{voice_report['provider']} / {voice_report['voice']}" if voice_report else f"Kokoro-82M / {KOKORO_VOICES[b['language']][1]}") if synth else "eSpeak NG preview"),
            "voice_report":voice_report,
            "duration":duration,"sources":b["sources"],"beats":audit,"human_visual_review_required":True,"publish_allowed":False}
     (out/"report.json").write_text(json.dumps(notes,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
