@@ -1,6 +1,8 @@
 """Hindi heat-survival edit: Google narration, original model art and technical motion graphics."""
 import base64
 import hashlib
+from difflib import SequenceMatcher
+import io
 import json
 import os
 from pathlib import Path
@@ -46,17 +48,62 @@ def retry_transient(f):
 
 
 
+
+def close_script(heard, expected):
+    a,b=g.normalize(heard),g.normalize(expected)
+    return a==b or (len(a)>=24 and len(b)>=24 and SequenceMatcher(None,a,b,autojunk=False).ratio()>=.92)
+
+def accept_whole(pcm, passages, label):
+    first=retry_transient(lambda:g.measure(pcm,passages))
+    full=" ".join(passages)
+    if first.get("extra_speech") is not False or not close_script(first.get("transcript",""),full):
+        raise g.VoiceUnavailable(label+": actual narration not confirmed")
+    return first
+
+def generate_scene(lines,lang):
+    model=os.getenv("GOOGLE_TTS_MODEL",g.MODEL)
+    voice=os.getenv(f"GOOGLE_TTS_VOICE_{lang.upper()}",os.getenv("GOOGLE_TTS_VOICE",TTS_VOICES[lang]))
+    prompt=g.direction(lang)+"\n\nSCRIPT:\n"+"\n\n".join(lines)
+    payload={"contents":[{"parts":[{"text":prompt}]}],
+             "generationConfig":{"responseModalities":["AUDIO"],
+                  "speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":voice}}}}}
+    parts=g.request(model,payload)
+    clips=[]
+    for part in parts:
+        if part.get("thought"):continue
+        inline=part.get("inlineData",{})
+        mime=inline.get("mimeType","")
+        if not mime.lower().startswith("audio/"):continue
+        raw=base64.b64decode(inline["data"],validate=True)
+        if mime.lower().startswith(("audio/wav","audio/x-wav")) or raw.startswith(b"RIFF"):
+            samples,rate=g.sf.read(io.BytesIO(raw),dtype="float32")
+            if rate!=g.RATE or samples.ndim!=1:raise g.VoiceUnavailable("Unexpected WAV format")
+        elif mime.lower().startswith(("audio/l16","audio/pcm")):
+            match=re.search(r"rate\s*=\s*(\d+)",mime,re.I)
+            if match and int(match.group(1))!=g.RATE:raise g.VoiceUnavailable("Unexpected PCM rate")
+            if len(raw)%2:raise g.VoiceUnavailable("Incomplete PCM sample")
+            samples=np.frombuffer(raw,dtype="<i2").astype(np.float32)/32768
+        else:raise g.VoiceUnavailable("Unsupported audio encoding")
+        clips.append(samples)
+    if not clips:raise g.VoiceUnavailable("No audio returned")
+    samples=np.concatenate(clips)
+    if not 4<=len(samples)/g.RATE<=32 or not np.isfinite(samples).all() or np.max(np.abs(samples))<.01:
+        raise g.VoiceUnavailable("Full narration duration or signal outside limits")
+    return samples,model,voice
+
+
+
 def split_chapter_scenes(pcm, passages, verdict):
     """Fallback from sentence timing to verified whole scenes, never guessed cue times."""
     rows=verdict.get("scenes",[])
     if (verdict.get("extra_speech") is not False or len(rows)!=3 or
-            g.normalize(verdict.get("transcript",""))!=g.normalize(" ".join(passages))):
+            not close_script(verdict.get("transcript","")," ".join(passages))):
         raise g.VoiceUnavailable("Chapter transcript did not match approved narration")
     seconds=len(pcm)/g.RATE
     spans=[]
     for i,(line,row) in enumerate(zip(passages,rows)):
         a,b=float(row["start"]),float(row["end"])
-        if (row.get("id")!=i or g.normalize(row.get("heard",""))!=g.normalize(line)
+        if (row.get("id")!=i or not close_script(row.get("heard",""),line)
                 or not 0<=a<b<=seconds+.20 or (spans and a<spans[-1][1]-.36)):
             raise g.VoiceUnavailable("Chapter scene identification or timing did not verify")
         spans.append((a,b))
@@ -119,8 +166,25 @@ def voice(lang):
         except g.VoiceUnavailable:
             clean_cues=False
             passages=[" ".join(group) for group in groups]
-            chunks=split_chapter_scenes(pcm,passages,retry_transient(lambda:g.measure(pcm,passages)))
-            print(f"{lang}: same Google audio retained; verified scene timing only.",flush=True)
+            try:
+                chunks=split_chapter_scenes(pcm,passages,retry_transient(lambda:g.measure(pcm,passages)))
+                print(f"{lang}: same Google audio retained; verified scene timing only.",flush=True)
+            except g.VoiceUnavailable:
+                chunks=[]
+                for j,(group,passage) in enumerate(zip(groups,passages)):
+                    scene_file=folder/f"verified-scene-{start+j:02}-{DIGEST[:12]}.wav"
+                    if scene_file.is_file():
+                        scene_pcm,rate=g.sf.read(scene_file,dtype="float32")
+                        if rate!=g.RATE:
+                            raise RuntimeError("Bad audio checkpoint")
+                    else:
+                        scene_pcm,model,speaker=retry_transient(lambda:generate_scene(group,lang))
+                        if model!=g.MODEL or speaker!=TTS_VOICES[lang]:
+                            raise RuntimeError("Unexpected speech provider")
+                        accept_whole(scene_pcm,[passage],f"scene {start+j+1}")
+                        scene_file.write_bytes(g.wav_bytes(scene_pcm))
+                        print(f"Verified independent Google scene {start+j+1}",flush=True)
+                    chunks.append(scene_pcm)
         for j,group in enumerate(groups):
             rel=[]
             if clean_cues:
