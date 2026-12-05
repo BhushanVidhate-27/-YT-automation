@@ -153,7 +153,11 @@ def script(topic):
 def segment(text,target=36):
     if os.getenv("EXPLAINER_MODE","false").lower()=="true":
         from explainer_editorial import sentence_beats
-        return sentence_beats(text)
+        beats=sentence_beats(text)
+        if os.getenv('MORNING_BOUNDED_SCENES')=='true':
+            from morning_scene_budget import bounded_beats
+            return bounded_beats(beats, min(45, max(1, target)))
+        return beats
     sentences=[x.strip() for x in re.split(r"(?<=[.!?])\s+",text) if x.strip()]
     size=max(22,math.ceil(len(text.split())/max(1,target)))
     scenes=[]; group=[]
@@ -822,7 +826,7 @@ def main():
             "quality_report":"quality_report.json",
             "editorial_status":"UNREVIEWED","image_status":"artistic reconstructions",
             "hindi_alignment":"measured synthesized utterance durations (not forced alignment)",
-            "hindi_tts":"online Edge TTS unofficial service; may fail or change"}
+            "hindi_tts":"local Kokoro Hindi (hf_alpha)" if os.getenv("MORNING_LOCAL_HINDI")=="true" else "online Edge TTS unofficial service; may fail or change"}
     if os.getenv("EXPLAINER_MODE","false").lower()=="true":
         report.update({"editorial_mode":"sentence_ink_explainer","sentence_beats":len(scenes),"pause_seconds":0.30,"native_motion_requested":False,"alignment":"measured utterance boundaries, frame-rounded; not word-aligned","visual_review_verified":False})
     if entertainment:

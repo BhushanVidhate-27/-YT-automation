@@ -305,6 +305,11 @@ def hindi_audio_with_durations(scenes,work_dir,out_dir,capture_words=False):
     settings are used across all segments; timestamps are utterance-level, not
     word-level alignment.
     """
+    if os.getenv("MORNING_LOCAL_HINDI")=="true":
+        from morning_scene_budget import local_hindi
+        if capture_words:
+            raise ValueError("Local draft voice does not produce word alignment")
+        return local_hindi(scenes,Path(work_dir),Path(out_dir))
     work_dir=Path(work_dir)
     out_dir=Path(out_dir)
     work_dir.mkdir(parents=True,exist_ok=True)
