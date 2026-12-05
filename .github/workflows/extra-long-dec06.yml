@@ -1,0 +1,72 @@
+name: Dec 6 extra long drafts: Egyptian perfume
+on:
+  push:
+    branches: [drafts/extra-long-dec06]
+    paths: [.github/workflows/extra-long-dec06.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: long-both-channels
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      PUBLISH: 'false'
+      IMAGE_PROVIDER: cloudflare
+      EXPLAINER_MODE: 'true'
+      CREDIT_BATCH_STRICT: 'true'
+      MORNING_BOUNDED_SCENES: 'true'
+      MORNING_LOCAL_HINDI: 'true'
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      VIDEO_RENDERER: ffmpeg
+      VIDEO_WIDTH: '1920'
+      VIDEO_HEIGHT: '1080'
+      DOCUMENTARY_ENGLISH_ONLY: 'false'
+      ENABLE_STOCK_MEDIA: 'false'
+      BURN_SUBTITLES: 'true'
+      REQUIRE_VISUAL_SOURCE_GATE: 'true'
+      MAX_PROCEDURAL_FRACTION: '0'
+      ENGLISH_VOICE: am_michael
+      TARGET_SCENES: '36'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install existing video and local narration dependencies
+        timeout-minutes: 22
+        run: |
+          sudo apt-get update -o Acquire::Retries=1
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fonts-noto-extra fontconfig libsndfile1
+          python -m pip install --timeout 25 --retries 1 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python -m pip install --timeout 25 --retries 1 -r requirements.txt
+          python -m pip check
+      - name: Check the budget and render both long previews
+        run: |
+          python -m py_compile documentary_v2.py morning_scene_budget.py documentary_enhancements.py
+          smoke_dir="$(mktemp -d)"
+          (cd "$smoke_dir" && PYTHONPATH="$GITHUB_WORKSPACE" CREDIT_BATCH_STRICT=false python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p 'test_documentary_v2.py' -v)
+          test ! -e output
+          python -u extra_perfume_preview.py
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: extra-dec06-perfume-long-review
+          path: |
+            output/documentary_*.mp4
+            output/captions_*.srt
+            output/thumbnail_*.jpg
+            output/*.json
+            output/scene-review*.jpg
+          if-no-files-found: ignore
+          retention-days: 14
