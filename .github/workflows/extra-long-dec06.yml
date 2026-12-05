@@ -1,4 +1,4 @@
-name: Dec 6 extra long drafts: Egyptian perfume
+name: "Dec 6 extra long drafts: Egyptian perfume"
 on:
   push:
     branches: [drafts/extra-long-dec06]
