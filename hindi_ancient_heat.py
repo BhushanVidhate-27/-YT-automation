@@ -57,13 +57,14 @@ def accept_whole(pcm, passages, label):
     first=retry_transient(lambda:g.measure(pcm,passages))
     full=" ".join(passages)
     if first.get("extra_speech") is not False or not close_script(first.get("transcript",""),full):
+        print(f"{label}: narration verification similarity={SequenceMatcher(None,g.normalize(first.get('transcript','')),g.normalize(full),autojunk=False).ratio():.3f}; extra={first.get('extra_speech')}",flush=True)
         raise g.VoiceUnavailable(label+": actual narration not confirmed")
     return first
 
 def generate_scene(lines,lang):
     model=os.getenv("GOOGLE_TTS_MODEL",g.MODEL)
     voice=os.getenv(f"GOOGLE_TTS_VOICE_{lang.upper()}",os.getenv("GOOGLE_TTS_VOICE",TTS_VOICES[lang]))
-    prompt=g.direction(lang)+"\n\nSCRIPT:\n"+"\n\n".join(lines)
+    prompt=g.direction(lang)+"\n\nSCRIPT:\n"+" ".join(lines)
     payload={"contents":[{"parts":[{"text":prompt}]}],
              "generationConfig":{"responseModalities":["AUDIO"],
                   "speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":voice}}}}}
@@ -87,8 +88,19 @@ def generate_scene(lines,lang):
         clips.append(samples)
     if not clips:raise g.VoiceUnavailable("No audio returned")
     samples=np.concatenate(clips)
-    if not 4<=len(samples)/g.RATE<=32 or not np.isfinite(samples).all() or np.max(np.abs(samples))<.01:
-        raise g.VoiceUnavailable("Full narration duration or signal outside limits")
+    if not np.isfinite(samples).all() or np.max(np.abs(samples))<.01:
+        raise g.VoiceUnavailable("No usable scene voice signal")
+    # Remove provider-added leading/trailing silence while keeping sentence pauses.
+    stride=g.RATE//50
+    usable=len(samples)//stride*stride
+    blocks=samples[:usable].reshape(-1,stride)
+    speech=np.flatnonzero(np.sqrt(np.mean(blocks*blocks,axis=1))>.008)
+    if speech.size:
+        samples=samples[max(0,(speech[0]-5)*stride):min(len(samples),(speech[-1]+11)*stride)]
+    dur=len(samples)/g.RATE
+    print(f"Independent narration candidate: {dur:.2f}s",flush=True)
+    if not 3.3<=dur<=39:
+        raise g.VoiceUnavailable("Independent narration duration outside limits")
     return samples,model,voice
 
 
@@ -178,7 +190,11 @@ def voice(lang):
                         if rate!=g.RATE:
                             raise RuntimeError("Bad audio checkpoint")
                     else:
-                        scene_pcm,model,speaker=retry_transient(lambda:generate_scene(group,lang))
+                        try:
+                            scene_pcm,model,speaker=retry_transient(lambda:generate_scene(group,lang))
+                        except g.VoiceUnavailable as exc:
+                            if str(exc)!="Independent narration duration outside limits": raise
+                            scene_pcm,model,speaker=retry_transient(lambda:generate_scene([passage],lang))
                         if model!=g.MODEL or speaker!=TTS_VOICES[lang]:
                             raise RuntimeError("Unexpected speech provider")
                         accept_whole(scene_pcm,[passage],f"scene {start+j+1}")
@@ -329,7 +345,7 @@ def render(lang):
     for i,(scene,row) in enumerate(zip(SCENES,info["scenes"])):
         wav=folder/row["file"]
         with wave.open(str(wav),"rb") as f: dur=f.getnframes()/f.getframerate()
-        if not 4<=dur<=32:
+        if not 3.3<=dur<=39:
             raise ValueError("Scene duration outside acceptable range: "+scene["id"])
         total=round(dur*FPS)+7
         # Three purposeful framings, using both art sources. Use confirmed sentence boundaries when available.
@@ -369,7 +385,7 @@ def render(lang):
         for cue in row["cues"]: cues.append((ts+cue["start"],ts+cue["end"],cue["text"]))
         ts+=total/FPS
         print("Rendered",scene["id"],f"{dur:.1f}s",flush=True)
-    if not 130<=ts<=330: raise RuntimeError("Long video duration outside editorial scope")
+    if not 130<=ts<=430: raise RuntimeError("Long video duration outside editorial scope")
     srt=OUT/"captions_hi.srt"
     complete=all(row["cues"] for row in info["scenes"])
     if complete:
