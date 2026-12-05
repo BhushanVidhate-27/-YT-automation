@@ -39,10 +39,18 @@ def sha(path):
 def preflight():
     now=datetime.now(timezone.utc)
     start=datetime(2026,12,5,0,36,tzinfo=timezone.utc)
-    if not start<=now<start+timedelta(minutes=44):
-        raise RuntimeError("Outside the authorized 06:06–06:50 AM IST publish-start window.")
-    if RELEASE.get("day")!="2026-12-05" or RELEASE.get("approval")!="reviewed-water-clock-bilingual":
-        raise RuntimeError("No operator-verified exact media review.")
+    approval=RELEASE.get("approval")
+    if RELEASE.get("day")!="2026-12-05":
+        raise RuntimeError("Wrong release day.")
+    if approval=="reviewed-water-clock-bilingual":
+        if not start<=now<start+timedelta(minutes=44):
+            raise RuntimeError("Outside the original morning release window.")
+    elif approval=="owner-directed-after-preview":
+        amended=datetime(2026,12,5,4,0,tzinfo=timezone.utc)
+        if not amended<=now<amended+timedelta(hours=1) or RELEASE.get("build_run")!="47451281420":
+            raise RuntimeError("Outside the one-time owner-directed release scope.")
+    else:
+        raise RuntimeError("No recognized release approval.")
     assets={}
     for lang,voice in (("en","Charon"),("hi","Kore")):
         folder=Path("water-input-"+lang)
@@ -102,6 +110,12 @@ def go():
         vid=known[lang]
         if not vid:
             description=DESC[lang]+"\n\nSources:\n"+"\n".join(BRIEF["sources"])+"\n\n"+marker(lang)
+            if RELEASE.get("approval")=="owner-directed-after-preview":
+                note={
+                    "en":"Visual correction (0:45): The illustration shows water spilling over the rim. The actual clock drained through a small hole near the base, as described in the narration.",
+                    "hi":"चित्र में सुधार (0:49): पानी किनारे से बहता दिखाया गया है। असली जलघड़ी में, जैसा वर्णन में बताया गया है, पानी तली के पास बने छोटे छेद से निकलता था।",
+                }
+                description=note[lang]+"\n\n"+description
             vid=upload_private(yt,movie,BRIEF["title"][lang],description,
                          {"containsSyntheticMedia":True,"tags":["water clock","ancient Egypt","history"]},privacy="public")
         receipt[lang]={"id":vid,"channel":channel["snippet"]["title"],"thumbnail":False,"privacy":"unverified"}
