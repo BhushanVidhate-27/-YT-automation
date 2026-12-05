@@ -269,12 +269,13 @@ def image():
     for name,shot in pending:
         target=ART/name
         marker=ART/(name+".v2")
-        clean=name in FIXED_ART
+        stem=Path(name).stem
+        clean=stem in FIXED_ART
         if target.is_file() and (not clean or marker.is_file()):
             graphic(target.read_bytes(),512)
             continue
         request=urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/black-forest-labs/flux-1-schnell",
-            json.dumps({"prompt":("Original single cinematic landscape image framed safe for 16:9; central details legible at phone size. No generated text, logo, border or watermark. "+FIXED_ART[name] if clean else STYLE+shot),"steps":4}).encode(),{"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
+            json.dumps({"prompt":("Original single cinematic landscape image framed safe for 16:9; central details legible at phone size. No generated text, logo, border or watermark. "+FIXED_ART[stem] if clean else STYLE+shot),"steps":4}).encode(),{"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
         for attempt in range(2):
             try:
                 with urllib.request.urlopen(request,timeout=50) as res:
