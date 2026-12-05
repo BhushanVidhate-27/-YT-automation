@@ -1,16 +1,27 @@
 from datetime import datetime, timezone
-import hashlib, json, os, sys, time
+import base64, hashlib, json, os, sys, time
+from googleapiclient.http import MediaFileUpload
+from googleapiclient.errors import HttpError
 from pathlib import Path
 sys.path.insert(0,str(Path.cwd()))
 from youtube_uploader import youtube_client,existing_uploads,upload_private
 
 release=json.loads(Path("ops/publish-new-shorts-dec05.json").read_text())
-assert release["approved"]=="verified-cuts-and-narration"
+assert release["approved"] in {"verified-cuts-and-narration","owner-approved-entertainment-previews"}
 assert datetime.now(timezone.utc).date().isoformat()=="2026-12-05"
 briefs={"en":"roman-road-mile-marker","hi":"harappan-stone-weights"}
 videos=release["videos"]
 assert videos and set(videos)<=set(briefs)
 target={}
+covers={}
+for lang,digest in release.get("covers",{}).items():
+    assert lang in videos
+    path=Path(__file__).parent/f"new-thumb-{lang}.jpg.b64"
+    jpeg=base64.b64decode(path.read_text().strip(),validate=True)
+    assert 5000<len(jpeg)<2_000_000 and hashlib.sha256(jpeg).hexdigest()==digest
+    out=Path(f"release-thumb-{lang}.jpg")
+    out.write_bytes(jpeg)
+    covers[lang]=(out,digest)
 for lang,digest in videos.items():
     b=json.loads((Path(__file__).parent/f"{lang}.json").read_text())
     m=Path(f"reviewed-{lang}")/"new-short-output"/f"{briefs[lang]}-{lang}.mp4"
@@ -47,6 +58,12 @@ for lang,(b,m,yt,channel,code,existing) in target.items():
         vid=existing
     else:
         desc="Illustrated ancient history.\n\nSources:\n"+"\n".join(s["url"] for s in b["sources"])+"\n\n#Shorts\n\n"+code
+        if release["approved"]=="owner-approved-entertainment-previews":
+            note={
+                "en":"Stylized historical animation for entertainment. The actual Camin milestone is inscribed III; the artwork is not a facsimile.",
+                "hi":"मनोरंजन के लिए बनाई गई ऐतिहासिक ऐनिमेशन। तराज़ू का दृश्य एक कलात्मक चित्रण है; हड़प्पा में पत्थर के बाट इस्तेमाल होते थे।",
+            }
+            desc=note[lang]+"\n\n"+desc
         vid=upload_private(yt,m,b["title"],desc,{"containsSyntheticMedia":True,"tags":["shorts","ancient history","stickman"]},privacy="public")
     receipt[lang]={"video":vid,"visibility":"unverified"}
     path.write_text(json.dumps(receipt))
@@ -60,6 +77,18 @@ for lang,(_,_,yt,channel,code,_) in target.items():
             receipt[lang].update(visibility="public",url="https://www.youtube.com/shorts/"+vid)
             path.write_text(json.dumps(receipt))
             print(f"VERIFIED_PUBLIC_SHORT {lang} {receipt[lang]['url']}",flush=True)
+            if lang in covers:
+                file,digest=covers[lang]
+                try:
+                    result=yt.thumbnails().set(videoId=vid,media_body=MediaFileUpload(str(file),mimetype="image/jpeg")).execute()
+                except HttpError as exc:
+                    print(f"SHORT_COVER_NOT_APPLIED {lang} HTTP {exc.resp.status}",flush=True)
+                else:
+                    if result.get("items"):
+                        receipt[lang]["cover_accepted"]=digest
+                        path.write_text(json.dumps(receipt))
+                        print(f"SHORT_COVER_ACCEPTED {lang} {digest}",flush=True)
+                    else: print(f"SHORT_COVER_NOT_APPLIED {lang} no_receipt",flush=True)
             break
         if proc in ("failed","terminated") or current["status"].get("uploadStatus") in ("failed","rejected","deleted"):
             raise RuntimeError(f"{lang} processing failed; do not reinsert")
