@@ -1,0 +1,38 @@
+name: Publish approved One Partner videos in Hindi and English
+on:
+  push:
+    branches: [release/one-partner-bilingual-20261205]
+    paths: [ops/release-one-partner.json]
+permissions:
+  contents: read
+concurrency:
+  group: one-partner-bilingual-release
+  cancel-in-progress: false
+jobs:
+  upload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the existing uploader dependencies
+        run: python -m pip install 'Pillow>=11,<14' 'google-api-python-client>=2,<3' 'google-auth>=2,<3' 'requests>=2,<3'
+      - name: Verify the assets and release both videos to their matching channels
+        env:
+          CHANNEL_ENGLISH: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
+          CLIENT_ID_ENGLISH: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+          CLIENT_SECRET_ENGLISH: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+          REFRESH_TOKEN_ENGLISH: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+          CHANNEL_HINDI: ${{ secrets.YT_CHANNEL_ID_HINDI }}
+          CLIENT_ID_HINDI: ${{ secrets.YT_CLIENT_ID_HINDI }}
+          CLIENT_SECRET_HINDI: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
+          REFRESH_TOKEN_HINDI: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+        run: python -u releases/one-partner/publish.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: one-partner-release-receipts
+          path: one-partner-release-receipt.json
+          if-no-files-found: ignore
+          retention-days: 14
