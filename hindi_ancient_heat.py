@@ -56,15 +56,26 @@ def close_script(heard, expected):
 def accept_whole(pcm, passages, label):
     first=retry_transient(lambda:g.measure(pcm,passages))
     full=" ".join(passages)
-    if first.get("extra_speech") is not False or not close_script(first.get("transcript",""),full):
-        print(f"{label}: narration verification similarity={SequenceMatcher(None,g.normalize(first.get('transcript','')),g.normalize(full),autojunk=False).ratio():.3f}; extra={first.get('extra_speech')}",flush=True)
-        raise g.VoiceUnavailable(label+": actual narration not confirmed")
-    return first
+    if first.get("extra_speech") is False and close_script(first.get("transcript",""),full):
+        return pcm
+    # If TTS adds an intro or repeats a passage, isolate only the measured approved speech.
+    # The cut is accepted only after an independent second transcript of the shortened WAV.
+    rows=first.get("scenes") or []
+    if len(rows)==1 and rows[0].get("id")==0 and close_script(rows[0].get("heard",""),full):
+        start,end=rows[0].get("start"),rows[0].get("end")
+        secs=len(pcm)/g.RATE
+        if isinstance(start,(float,int)) and isinstance(end,(float,int)) and 0<=start<end<=secs+.12 and (start>=.20 or secs-end>=.30):
+            clip=pcm[max(0,int((start-.11)*g.RATE)):min(len(pcm),int((end+.17)*g.RATE))]
+            verdict=retry_transient(lambda:g.measure(clip,passages))
+            if verdict.get("extra_speech") is False and close_script(verdict.get("transcript",""),full):
+                return clip
+    print(f"{label}: transcript similarity={SequenceMatcher(None,g.normalize(first.get('transcript','')),g.normalize(full),autojunk=False).ratio():.3f}; extra={first.get('extra_speech')}",flush=True)
+    raise g.VoiceUnavailable(label+": actual narration not confirmed")
 
 def generate_scene(lines,lang):
     model=os.getenv("GOOGLE_TTS_MODEL",g.MODEL)
     voice=os.getenv(f"GOOGLE_TTS_VOICE_{lang.upper()}",os.getenv("GOOGLE_TTS_VOICE",TTS_VOICES[lang]))
-    prompt=g.direction(lang)+"\n\nSCRIPT:\n"+" ".join(lines)
+    prompt="नीचे का पैराग्राफ एक बार, ठीक जैसा लिखा है वैसा ही बोलिए। कहानी सुनाने जैसा सहज हिंदी लहजा रखें। कोई भूमिका या अतिरिक्त शब्द नहीं।\n\n"+" ".join(lines)
     payload={"contents":[{"parts":[{"text":prompt}]}],
              "generationConfig":{"responseModalities":["AUDIO"],
                   "speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":voice}}}}}
@@ -99,7 +110,7 @@ def generate_scene(lines,lang):
         samples=samples[max(0,(speech[0]-5)*stride):min(len(samples),(speech[-1]+11)*stride)]
     dur=len(samples)/g.RATE
     print(f"Independent narration candidate: {dur:.2f}s",flush=True)
-    if not 3.3<=dur<=39:
+    if not .95<=dur<=39:
         raise g.VoiceUnavailable("Independent narration duration outside limits")
     return samples,model,voice
 
@@ -197,7 +208,19 @@ def voice(lang):
                             scene_pcm,model,speaker=retry_transient(lambda:generate_scene([passage],lang))
                         if model!=g.MODEL or speaker!=TTS_VOICES[lang]:
                             raise RuntimeError("Unexpected speech provider")
-                        accept_whole(scene_pcm,[passage],f"scene {start+j+1}")
+                        try:
+                            scene_pcm=accept_whole(scene_pcm,[passage],f"scene {start+j+1}")
+                        except g.VoiceUnavailable as exc:
+                            if not str(exc).endswith("actual narration not confirmed") or len(group)<2: raise
+                            mid=(len(group)+1)//2
+                            verified=[]
+                            for segment in (group[:mid],group[mid:]):
+                                local_prompt=" ".join(segment)
+                                raw,model,speaker=retry_transient(lambda:generate_scene(segment,lang))
+                                if model!=g.MODEL or speaker!=TTS_VOICES[lang]:
+                                    raise RuntimeError("Unexpected speech provider")
+                                verified.append(accept_whole(raw,[local_prompt],f"scene {start+j+1} subpassage"))
+                            scene_pcm=np.concatenate([verified[0],np.zeros(round(.20*g.RATE),dtype=np.float32),verified[1]])
                         scene_file.write_bytes(g.wav_bytes(scene_pcm))
                         print(f"Verified independent Google scene {start+j+1}",flush=True)
                     chunks.append(scene_pcm)
