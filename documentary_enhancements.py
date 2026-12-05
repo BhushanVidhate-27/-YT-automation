@@ -323,7 +323,8 @@ def hindi_audio_with_durations(scenes,work_dir,out_dir,capture_words=False):
         if not audio_engine.cached_audio(dest,key) or (capture_words and not timing_path.exists()):
             # Retry only transient errors; if the unofficial endpoint fails,
             # fail clearly instead of silently emitting an English-only episode.
-            for attempt in range(3):
+            attempts=1 if os.getenv('CREDIT_BATCH_STRICT')=='true' else 3
+            for attempt in range(attempts):
                 try:
                     if capture_words:
                         asyncio.run(_synthesize_hindi(scene,dest,capture_words=True))
@@ -334,7 +335,7 @@ def hindi_audio_with_durations(scenes,work_dir,out_dir,capture_words=False):
                     audio_engine.mark_cached(dest,key,"edge-tts",speaker)
                     break
                 except Exception as error:
-                    if attempt==2:
+                    if attempt==attempts-1:
                         raise RuntimeError("Hindi TTS failed for scene "+str(i+1)) from error
                     import time
                     time.sleep(2**attempt)

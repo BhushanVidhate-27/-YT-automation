@@ -24,6 +24,7 @@ TRANSIENT={429,500,502,503,504,524}
 STYLE="Cinematic hand-painted 2D history documentary illustration, storybook animation background, clear foreground and background, detailed period clothing and architecture, soft atmospheric lighting, muted rich colors, natural human figures, historically plausible scene, no writing, no logos, no watermark. "
 
 def post(url,headers,payload,attempts=3):
+    if os.getenv('CREDIT_BATCH_STRICT')=='true': attempts=1
     for i in range(attempts):
         try:
             r=requests.post(url,headers=headers,json=payload,timeout=110)
@@ -265,7 +266,7 @@ def image(prompt,i,topic="",narration="",fallback=False):
                 r.raise_for_status()
                 break
             except (requests.Timeout,requests.ConnectionError):
-                if attempt==2:raise
+                if attempt==attempts-1:raise
                 time.sleep(3*(2**attempt))
         if r.headers.get("content-type","").startswith("image/"):
             binary=r.content
@@ -286,7 +287,8 @@ def image(prompt,i,topic="",narration="",fallback=False):
     payload=schnell_payload(prompt[:1900],6)
     account=os.environ["CLOUDFLARE_ACCOUNT_ID"];token=os.environ["CLOUDFLARE_API_TOKEN"]
     url="https://api.cloudflare.com/client/v4/accounts/"+account+"/ai/run/@cf/black-forest-labs/flux-1-schnell"
-    for attempt in range(3):
+    attempts=1 if os.getenv('CREDIT_BATCH_STRICT')=='true' else 3
+    for attempt in range(attempts):
         try:
             r=requests.post(url,headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},
                             json=payload,timeout=110)
@@ -297,7 +299,7 @@ def image(prompt,i,topic="",narration="",fallback=False):
         if r.status_code==429:
             codes,_=cloudflare_image_errors(r)
             capacity_busy="3040" in codes and "3036" not in codes
-        if attempt<2 and (capacity_busy or (r.status_code in TRANSIENT and r.status_code!=429)):
+        if attempt<attempts-1 and (capacity_busy or (r.status_code in TRANSIENT and r.status_code!=429)):
             time.sleep(3*(2**attempt));continue
         check_cloudflare_image_response(r,i)
         break
@@ -550,11 +552,13 @@ def render_scene_images(plan,topic):
             else:
                 path=image(entry["image_prompt"],i,topic,entry["narration"])
         except LongImageRejected as error:
+            if os.getenv('CREDIT_BATCH_STRICT')=='true': raise
             if os.getenv("EXPLAINER_MODE","false").lower()=="true":
                 raise RuntimeError("Explainer scene needs approved original art: "+str(error)) from None
             print("Trying attributed media for this scene only: "+str(error),flush=True)
             path=None
         except ImageQuotaExhausted:
+            if os.getenv('CREDIT_BATCH_STRICT')=='true': raise
             if os.getenv("EXPLAINER_MODE","false").lower()=="true":
                 raise RuntimeError("Explainer image quota exhausted; preserve checkpoint, do not replace sentence art with unrelated media")
             fallback_mode=True

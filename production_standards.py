@@ -45,6 +45,8 @@ EXPLAINER_STYLE_BLOCK = (
 def active_style_block():
     """Lock the visual family by mode, without changing historical episodes."""
     if os.getenv("EXPLAINER_MODE","false").lower()=="true":
+        if os.getenv("CREDIT_BATCH_STRICT")=="true":
+            return EXPLAINER_STYLE_BLOCK + " Draw the recurring host as a simple black stick figure with expressive body language, modeled into the scene rather than added as an overlay."
         return EXPLAINER_STYLE_BLOCK
     return (ENTERTAINMENT_STYLE_BLOCK
             if os.getenv("ENTERTAINMENT_MODE","false").lower()=="true"
