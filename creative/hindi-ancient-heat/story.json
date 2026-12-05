@@ -1,0 +1,137 @@
+{
+  "title": {
+    "hi": "बिना AC इंसान ने गर्मी को कैसे हराया?"
+  },
+  "label": {
+    "hi": "शरीर का AC"
+  },
+  "sources": [
+    "https://www.journals.uchicago.edu/doi/abs/10.1086/508695",
+    "https://www.nature.com/articles/s41562-024-01877-w",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC6289065/",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC2851956/",
+    "https://pure.psu.edu/en/publications/evaluating-the-35c-wet-bulb-temperature-adaptability-threshold-fo/"
+  ],
+  "scenes": [
+    {
+      "id": "cold_open",
+      "hi": "कल्पना करो। तपती रेत पर एक कुडू बिजली की तरह भागा। उसके पीछे आदमी ने बस अपनी चाल पकड़ी रखी। वो उस जानवर से तेज़ नहीं था। फिर भी, कुछ देर बाद कुडू फिर उसके सामने था। कैसे?",
+      "shots": [
+        "GROUND-LEVEL ACTION, a greater kudu antelope with exactly two corkscrew horns bounds across a sunbaked Kalahari sand track, amber dust at hoof height and a tiny distant stick-figure runner following the trail, diagonal composition, no weapons",
+        "EXTREME CLOSE UP of two dark kudu hoof marks in rust sand, stylized runner's sandaled foot landing just beside the trail, bright falling dust and a razor-thin shadow, no hoof human hybrids"
+      ]
+    },
+    {
+      "id": "stakes",
+      "hi": "दोपहर में सबसे बड़ी दिक्कत ये नहीं कि सूरज सिर पर है। दिक्कत ये है कि दौड़ते वक्त शरीर खुद भी गर्मी बनाता है। ऊपर से धूप, अंदर से मेहनत। गर्मी बाहर निकलनी बंद हुई, तो रेस वहीं खत्म।",
+      "shots": [
+        "AERIAL wide view of one tiny dark stick runner crossing a pale golden salt-sand flat in harsh sun, flat nearly overhead light, bold diagonal track as sole line",
+        "MEDIUM PROFILE on the same stick runner with dark terracotta scarf, heat haze softens acacia silhouettes, hard orange edge light, arm swing and measured footfall"
+      ]
+    },
+    {
+      "id": "kalahari",
+      "hi": "ये सिर्फ़ कहानी नहीं है। शोधकर्ता लुई लीबेनबर्ग ने कलाहारी में कुछ सैन शिकारियों को ऐसा पीछा करते देखा। कई बार पीछा घंटों चला। इसे कहते हैं लगातार पीछा करके शिकार। ये हर शिकार का तरीका नहीं था, लेकिन काम कर सकता था।",
+      "shots": [
+        "DOCUMENTARY RECONSTRUCTION, contemporary ethnographic fieldwork era without cliché: two San trackers illustrated respectfully as dark umber stick figures in modest practical neutral clothing looking down at a track, dry pale scrub Kalahari with vast sky, no staged exotic gear",
+        "OVERHEAD tight view of tracker hands pointing to fresh paired hoof prints in pale orange dirt, a blank pocket notebook at edge is secondary, stark directional sun, no legible text"
+      ]
+    },
+    {
+      "id": "race",
+      "hi": "कुडू भागकर दूर निकल जाता। शिकारी उसके निशान पढ़कर फिर पहुँच जाता। कुडू फिर भागता। फिर रुकता। आप इसे सौ मीटर की रेस समझोगे तो कुडू जीतेगा। लेकिन इसमें जीत का सवाल दूसरा था। कौन ज़्यादा देर तक चलता रह सकता है?",
+      "shots": [
+        "ULTRAWIDE parallel landscape stage, foreground dusty runner on left, greater kudu resting at far right beside thorn scrub, large separation, one continuous terrain, no infographic",
+        "LOW CUTAWAY portrait of greater kudu alert and tired in patchy shade, large ears and two elegant spiral horns, soft violet shadow against orange backdrop, no injury"
+      ]
+    },
+    {
+      "id": "hypothesis",
+      "hi": "तो क्या बीस लाख साल पहले भी हर इंसान यही करता था? ये हमें नहीं पता। कुछ वैज्ञानिक मानते हैं कि ऐसे पीछों ने लंबी दौड़ की हमारी काबिलियत को बढ़ावा दिया होगा। जो बात आज सीधे देख सकते हैं, वो है हमारे शरीर का कूलिंग सिस्टम।",
+      "shots": [
+        "MATCH CUT setup: line of fading footprints leading into deep prehistoric silhouette landscape below a beautiful amber eclipse-like light halo, dark hazy figure, avoid claiming dated artifacts",
+        "SUPER MACRO cheek and eyebrow of abstract round dark umber stick-figure hero, one translucent bead collects on the temple, bold highlight and frame-wide copper-to-teal gradient"
+      ]
+    },
+    {
+      "id": "reveal",
+      "hi": "पास कोई मशीन नहीं थी। मशीन खुद उनका शरीर था। और उसका सबसे अहम हिस्सा? पसीना। वही जो तुम्हारी शर्ट पर दाग छोड़ देता है। लेकिन रुकना, सिर्फ़ पसीना आना काफ़ी नहीं है। असली काम तब होता है, जब बूँद उड़ती है।",
+      "shots": [
+        "HERO MACRO extraordinary large clear sweat bead on warm brown skin with a tiny glowing sun refracted inside, cinematic teal-black surrounding, physically grounded tiny droplet, no pouring water",
+        "GRAPHIC MATCH CUT large teal transparent round droplet isolated on matte dark blue background with copper light from below, large clean negative space, science film visual, no annotations"
+      ]
+    },
+    {
+      "id": "physics",
+      "hi": "समझो स्किन पर एक छोटी बूँद बैठी है। पानी को भाप बनने के लिए ऊर्जा चाहिए। वो ऊर्जा उसे आसपास से मिलती है, जिसमें आपकी स्किन भी है। बूँद कम होती जाती है। और जाते-जाते कुछ गर्मी भी साथ ले जाती है।",
+      "shots": [
+        "SCIENCE ATLAS extreme macro of single small water droplet sitting on amber skin at the lower third, cinematic cut-section look but no fake anatomy, clean deep navy empty space above for animated particles",
+        "MICRO STUDIO cross section of one water bead on the upper surface of a smooth copper-colored slab suggesting skin, amber embedded heat halo below, dark plain top half for accurate motion overlay, no arrows letters numbers or panels"
+      ]
+    },
+    {
+      "id": "hair",
+      "hi": "और हमारी स्किन पर बाल हैं। बस ज़्यादातर छोटे और बारीक हैं। एक अध्ययन में इंसानों की पसीना बनाने वाली ग्रंथियाँ चिंपैंजियों से कहीं ज़्यादा घनी मिलीं। छोटी बूँदों को हवा मिलती है, तो ये कूलिंग ज़्यादा असरदार हो सकती है।",
+      "shots": [
+        "SIDE BY SIDE science atlas illustration: left one thin barely visible hair on smooth dark brown human forearm, right visibly thick dark chimpanzee hair across adjacent skin sample, symmetrical macro graphic, no labels",
+        "EXTREME MACRO image of wispy tiny human forearm hair with a tiny sweat bead next to it, amber side light and velvety cool blue shadows, natural shallow focus"
+      ]
+    },
+    {
+      "id": "posture",
+      "hi": "कुछ वैज्ञानिक एक और वजह सुझाते हैं। अगर सूरज ठीक ऊपर हो, तो सीधे खड़े शरीर पर पड़ने वाली धूप का फैलाव कम हो सकता है। इसे पक्का जवाब मत समझो। लेकिन सोचो, एक लंबी दोपहर में छोटे फ़ायदे भी जुड़ते जाते हैं।",
+      "shots": [
+        "AERIAL TOP SHOT of upright thin stick-figure person and their tiny shadow in nearly overhead sun, orange sand plain, direct camera down, simplified field-test visual no text",
+        "MEDIUM SHOT straight-backed stick runner silhouetted against acacia horizon in dry heat, muted teal scarf as single accent, rimlight and purposeful stride, little high sun, no weapons"
+      ]
+    },
+    {
+      "id": "water",
+      "hi": "लेकिन इस मशीन का खर्च था। पानी। खूब पसीना बहा, तो पानी भी गया। और पानी खोते रहो तो यही कूलिंग टिक नहीं सकती। कहानी की अगली चीज़ देखकर तुम शायद कहोगे, इसे पानी की बोतल किसने बना दिया?",
+      "shots": [
+        "TIGHT close-up dry hand holding a small clay-toned smooth cream ovoid vessel nearly in silhouette, wide hot Kalahari in bokeh, hard edge light, elliptical opening at top just visible and no modern cap",
+        "FINE ART graphic macro: an engraved matte eggshell cracking visual handoff into map of dry ochre earth, water highlights blue, no main modern objects or text"
+      ]
+    },
+    {
+      "id": "eggshell",
+      "hi": "दक्षिण अफ्रीका की एक चट्टानी शरण में लगभग साठ हज़ार साल पुराने शुतुरमुर्ग के अंडों के छिलके मिले। उन पर पैटर्न खुदे थे। शोधकर्ताओं के मुताबिक, ऐसे छिलके बर्तन रहे होंगे। सोचो, ढक्कन वाली बोतल से बहुत पहले अंडे के खोल में पानी।",
+      "shots": [
+        "MUSEUM MACRO archaeological reconstruction of a few cream ostrich eggshell fragments, fine incised parallel geometric hatch marks, on matte sand with raking light, strong depth not a too-perfect whole egg",
+        "CAREful reconstruction of an upright oval ostrich eggshell vessel with a single small intentional hole on top and plain thin hatch engraving, no neck, held by two stick hands at dark sandstone rock shelter mouth, watercolor turquoise hint of water at tiny top opening"
+      ]
+    },
+    {
+      "id": "humidity",
+      "hi": "और अब ट्विस्ट। हवा पहले से ही नमी से भरी हो, तो पसीना धीरे सूखता है। शर्ट गीली रहती है लेकिन शरीर उतनी गर्मी नहीं छोड़ पाता। एक जैसी गर्मी, दो अलग एहसास। सूखी हवा में बूँद जल्दी उड़ती है। चिपचिपी हवा में वही बूँद टिकी रहती है।",
+      "shots": [
+        "COMPARISON DESIGN expert symmetrical split-screen of identical small water beads over two equal smooth surfaces, dry amber transparent sky left, moist electric navy hazy air right, same scale, no lettering and lower margin free",
+        "NIGHT-BLUE macro of condensation speckled on humid skin, persistent large bead on bottom right and blue atmosphere speckle in upper half, exquisite specular light and no actual rain"
+      ]
+    },
+    {
+      "id": "limits",
+      "hi": "वैज्ञानिकों ने जवान, स्वस्थ लोगों के साथ गर्मी और नमी को बढ़ाकर ये सीमा मापी। कुछ हालात में शरीर का ताप उससे पहले चढ़ने लगा, जितना पुराना अनुमान कहता था। मतलब एक जादुई नंबर सब पर लागू नहीं होता। हवा, नमी और मेहनत, तीनों मायने रखते हैं।",
+      "shots": [
+        "MODERN SCIENCE insert, cinematic dark teal climate lab with anonymous neutral stick-figure volunteer sitting quietly in a simplified test chamber, clinician outside, warm amber light leaking from edge, no legible computer or gauges",
+        "ABSTRACT scientific match cut of copper-orange rising glow under wet dark-blue glass, tiny water beads sharply resolved, no fake numerical graph or axis"
+      ]
+    },
+    {
+      "id": "payoff",
+      "hi": "अब वापस उस कुडू के पास चलो। पहली दौड़ में वो जीत गया था। अगली में भी। लेकिन ये एक दौड़ नहीं थी। ये बहुत सारी छोटी दौड़ें थीं। और शिकारी का फ़ायदा था, दौड़ते हुए भी गर्मी बाहर निकाल पाना।",
+      "shots": [
+        "Return to the FIRST Kalahari trail but from HIGH WIDE angle with a long graceful S of footprints crossing sunlit rust sand, runner and greater kudu widely separated, time passage visible via longer shadows, no injury",
+        "Medium rear-of-runner silhouette, separated damp highlights on forehead edge, greater kudu small and alive beyond the ridge, warm late golden rim and slate blue foreground"
+      ]
+    },
+    {
+      "id": "button",
+      "hi": "तो अगली बार शर्ट भीगे, एक सेकंड के लिए पसीने को कोसना बंद करना। वही बूँद तुम्हारे शरीर की गर्मी बाहर ले जा रही है। इंसान की सुपरपावर हमेशा सबसे तेज़ दौड़ना नहीं थी। कभी-कभी बस इतना था कि वो रुकने वाला आखिरी था।",
+      "shots": [
+        "POETIC WIDE shot quiet late-gold Kalahari, thin round-headed stick runner upright on distant ridge, huge gradient of sky from cool teal to orange, dust now settled, no other figure",
+        "FINAL MACRO same small water bead from the opening idea reflecting sun on brown skin, softly fading into dark teal air, painterly simple close focus, no printed text"
+      ]
+    }
+  ]
+}
