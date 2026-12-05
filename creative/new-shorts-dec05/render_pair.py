@@ -22,15 +22,18 @@ def guarded_measure(samples, lines):
             time.sleep(4*(attempt+1))
 g.measure=guarded_measure
 for i,row in enumerate(b["beats"],1):
-    target=a/f"{i:02}.jpg"
-    if target.is_file():
-        s.graphic(target.read_bytes())
-        continue
-    pic=s.graphic(s.model_image(s.prompt(b,row),os.environ["CLOUDFLARE_ACCOUNT_ID"],os.environ["CLOUDFLARE_API_TOKEN"]))
-    temp=target.with_suffix(".tmp")
-    pic.save(temp,format="JPEG",quality=93)
-    temp.replace(target)
-    print(f"SCENE_ART_READY {i}",flush=True)
+    for suffix, direction in (("",row["image_prompt"]),("-cutaway",row["alt_prompt"])):
+        target=a/f"{i:02}{suffix}.jpg"
+        if target.is_file():
+            s.graphic(target.read_bytes())
+            continue
+        picture=s.graphic(s.model_image(s.prompt(b,{"image_prompt":direction}),os.environ["CLOUDFLARE_ACCOUNT_ID"],os.environ["CLOUDFLARE_API_TOKEN"]))
+        temp=target.with_suffix(".tmp")
+        picture.save(temp,format="JPEG",quality=93)
+        temp.replace(target)
+        print(f"SCENE_ART_READY {i}{suffix}",flush=True)
+import hashlib
+assert len({hashlib.sha256(x.read_bytes()).hexdigest() for x in a.glob("*.jpg")})==8
 out=Path("new-short-output")
-s.render(b,out,a,"Cloudflare FLUX.1 Schnell illustrations",voice_model="google")
+s.render(b,out,a,"Eight Cloudflare FLUX.1 Schnell illustrations",voice_model="google")
 print(f"DRAFT_RENDERED_FOR_REVIEW {lang} {b['id']}",flush=True)
