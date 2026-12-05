@@ -37,6 +37,37 @@ def ff(args, timeout=300):
                           capture_output=True,text=True).stdout
 
 
+def checked_google_request(model,payload):
+    key=os.getenv("GEMINI_API_KEY","").strip()
+    if not key:raise g.VoiceUnavailable("Missing Gemini API key")
+    if not re.fullmatch(r"gemini-[a-zA-Z0-9.-]+",model):
+        raise ValueError("Invalid voice model")
+    try:
+        response=g.requests.post(g.ROOT+"/"+model+":generateContent",
+            headers={"x-goog-api-key":key,"Content-Type":"application/json"},
+            json=payload,timeout=(10,120),allow_redirects=False)
+        if response.status_code==429:
+            try:
+                details=(response.json().get("error") or {}).get("details") or []
+                quota=" ".join(str(v.get(k,"")) for d in details for v in d.get("violations",[]) if isinstance(v,dict) for k in ("quotaMetric","quotaId")).lower()
+            except (ValueError,TypeError,AttributeError):
+                quota=""
+            failure_mode="daily" if "perday" in quota or "per_day" in quota else ("per-minute" if "perminute" in quota or "per_minute" in quota else "undisclosed")
+            print(f"Google rejected {model}: {failure_mode} quota response",flush=True)
+            if failure_mode=="daily":
+                raise g.VoiceUnavailable("Google daily quota exhausted; wait for reset")
+        if response.status_code!=200:
+            raise g.VoiceUnavailable("Google voice/alignment HTTP "+str(response.status_code))
+        candidate=response.json()["candidates"][0]
+        if candidate.get("finishReason","STOP")!="STOP":
+            raise g.VoiceUnavailable("Incomplete Google response")
+        return candidate["content"]["parts"]
+    except (g.requests.RequestException,KeyError,IndexError,TypeError,ValueError) as exc:
+        raise g.VoiceUnavailable("Google audio request failed: "+type(exc).__name__) from None
+
+g.request=checked_google_request
+
+
 def retry_transient(f):
     for i in range(3):
         try:
@@ -44,7 +75,7 @@ def retry_transient(f):
         except g.VoiceUnavailable as e:
             if not any(str(e).endswith(str(c)) for c in (429, 500, 502, 503, 504)) or i==2:
                 raise
-            time.sleep(3+5*i)
+            time.sleep((26+28*i) if str(e).endswith('429') else (3+5*i))
 
 
 
