@@ -1,0 +1,12 @@
+{
+  "approved": "owner-approved-entertainment-previews",
+  "run": "47477188671",
+  "videos": {
+    "en": "2d5341c0581e9c7d6141b316a1eab612c719d0696d4fa14edffaff9e653d5779",
+    "hi": "cd6ecbf51bff95af1e73571e49965bb45ed2fe3b176162e13b508158da5be7ab"
+  },
+  "covers": {
+    "en": "512bb2f75e111e7bf0c790704ba5aa3fbd71b5eab58a060e35c7aedbf3044d98",
+    "hi": "fac5bc42d4a4e591c03ff3e92cc43eb86530ca28bf027413791b748cf3e17b4b"
+  }
+}
