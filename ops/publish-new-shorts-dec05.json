@@ -8,5 +8,6 @@
   "covers": {
     "en": "512bb2f75e111e7bf0c790704ba5aa3fbd71b5eab58a060e35c7aedbf3044d98",
     "hi": "fac5bc42d4a4e591c03ff3e92cc43eb86530ca28bf027413791b748cf3e17b4b"
-  }
+  },
+  "recovery": "missing-package-before-upload"
 }
