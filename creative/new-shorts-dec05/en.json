@@ -25,7 +25,8 @@
           0.8,
           0.8
         ]
-      }
+      },
+      "alt_prompt": "Extreme close-up, Roman traveler's sandaled feet come to a stop on the edge of a flagstone road, weathered cylindrical stone marker visibly standing on the shoulder in the middle ground. No writing."
     },
     {
       "image_prompt": "Close shot of a weathered upright stone cylinder, the engraving has three straight vertical strokes separated evenly on stone. Traveler's hand pointing near the strokes, not covering them.",
@@ -41,7 +42,8 @@
           0.8,
           0.8
         ]
-      }
+      },
+      "alt_prompt": "Macro shot of weathered pale stone with three simple evenly spaced straight vertical incisions III, side light casts thin shadows in each cut. No other letters or marks."
     },
     {
       "image_prompt": "Wide side view from the Roman road near Camin, stride implied. Milestone at the side, traveler in front and walled Roman town visible as a distant illustration, no on-image text.",
@@ -57,7 +59,8 @@
           0.8,
           0.8
         ]
-      }
+      },
+      "alt_prompt": "Over-the-shoulder look from the Roman traveler's left toward distant Late Roman walls amid fields, open flagstone road leading into them. Milestone at the left shoulder, out of the roadway."
     },
     {
       "image_prompt": "Low shot past the same roadside marker, the little traveler now walking toward the horizon on a broad Roman stone road. Mile marker clearly standing on shoulder.",
@@ -73,7 +76,8 @@
           0.8,
           0.8
         ]
-      }
+      },
+      "alt_prompt": "Ground-level trailing view of same teal cloaked traveler walking away, long amber shadow and broad stone roadway stretching into the distance, no modern skyline."
     }
   ]
 }
