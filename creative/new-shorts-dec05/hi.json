@@ -1,0 +1,87 @@
+{
+  "id": "harappan-stone-weights",
+  "language": "hi",
+  "title": "हड़प्पा के छोटे पत्थर किस काम आते थे?",
+  "thumbnail_label": "पत्थर वाले बाट",
+  "style": "Original cinematic 2D stickman drawing with clean black outlines; recurring curious round-headed ancient Indus trader with dark simple headband and light ochre draped cotton, terracotta brick and muted teal backgrounds. Clearly distinct banded grey cube-shaped chert blocks with flat facets and sharp corners. No modern objects, letters or captions.",
+  "sources": [
+    {
+      "id": "ashmolean",
+      "url": "https://jameelcentre.ashmolean.org/collection/8/object/11117"
+    },
+    {
+      "id": "kenoyer",
+      "url": "https://www.harappa.com/sites/default/files/pdf/Kenoyer%202010%20Measuring%20the%20Harappan%20World.pdf"
+    }
+  ],
+  "beats": [
+    {
+      "image_prompt": "Close view of a round-headed stickman holding a tiny grey geometric stone cube above his open palm, eyebrow raised; two more grey cubes different sizes on counter, ancient brick background.",
+      "narration": "ये छोटे पत्थर खिलौने नहीं थे। हड़प्पा में इनसे सामान का वज़न नापा जाता था।",
+      "sources": [
+        "ashmolean",
+        "kenoyer"
+      ],
+      "thumbnail": {
+        "role": "hook",
+        "subject_box": [
+          0.2,
+          0.2,
+          0.8,
+          0.8
+        ]
+      }
+    },
+    {
+      "image_prompt": "Three simple clearly separate solid banded grey stone cubes arranged from small to large on warm clay counter. All cubic, no written marks; centered catalog-style close-up.",
+      "narration": "पुरातत्वविदों को ऐसे चौकोर बाट मिले हैं। दिखते एक जैसे हैं, लेकिन इनके वज़न अलग हैं।",
+      "sources": [
+        "ashmolean",
+        "kenoyer"
+      ],
+      "thumbnail": {
+        "role": "proof",
+        "subject_box": [
+          0.2,
+          0.2,
+          0.8,
+          0.8
+        ]
+      }
+    },
+    {
+      "image_prompt": "A clear horizontal two-pan beam balance, stand in center, two suspended shallow pans exactly level. One pan holds a grey cube, other a small pouch. Trader stands behind with both hands clear. Ancient market stall, no text.",
+      "narration": "एक पलड़े में बाट, दूसरे में सामान। दोनों बराबर हुए, तो वज़न पता चल गया।",
+      "sources": [
+        "ashmolean",
+        "kenoyer"
+      ],
+      "thumbnail": {
+        "role": "proof",
+        "subject_box": [
+          0.2,
+          0.2,
+          0.8,
+          0.8
+        ]
+      }
+    },
+    {
+      "image_prompt": "Two same-looking grey cube weights on a flat counter in foreground, ancient Indus brick market, two friendly traders behind counter. No coins, no modern packaging.",
+      "narration": "ऐसे बाट कई हड़प्पाई बस्तियों में मिले हैं। यानी तौल का तरीका सिर्फ़ एक शहर तक नहीं था।",
+      "sources": [
+        "ashmolean",
+        "kenoyer"
+      ],
+      "thumbnail": {
+        "role": "context",
+        "subject_box": [
+          0.2,
+          0.2,
+          0.8,
+          0.8
+        ]
+      }
+    }
+  ]
+}
