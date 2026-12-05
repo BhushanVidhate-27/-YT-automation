@@ -30,7 +30,8 @@
           0.8,
           0.8
         ]
-      }
+      },
+      "alt_prompt": "Extreme macro of single grey banded cubic chert stone resting on open stickman palm; clay market counter soft in background, the flat planes of stone immediately clear."
     },
     {
       "image_prompt": "Three simple clearly separate solid banded grey stone cubes arranged from small to large on warm clay counter. All cubic, no written marks; centered catalog-style close-up.",
@@ -47,7 +48,8 @@
           0.8,
           0.8
         ]
-      }
+      },
+      "alt_prompt": "Bird's eye view of four distinct sized grey square chert cubes on a flat warm brick counter, in size order with separated silhouettes and absolutely no writing."
     },
     {
       "image_prompt": "A clear horizontal two-pan beam balance, stand in center, two suspended shallow pans exactly level. One pan holds a grey cube, other a small pouch. Trader stands behind with both hands clear. Ancient market stall, no text.",
@@ -64,7 +66,8 @@
           0.8,
           0.8
         ]
-      }
+      },
+      "alt_prompt": "Tight side-on image of level ancient two-pan scale: image clean and symmetric, direct view of one clearly visible grey stone cube in left pan and a cloth bundle in right pan. No objects near beam."
     },
     {
       "image_prompt": "Two same-looking grey cube weights on a flat counter in foreground, ancient Indus brick market, two friendly traders behind counter. No coins, no modern packaging.",
@@ -81,7 +84,8 @@
           0.8,
           0.8
         ]
-      }
+      },
+      "alt_prompt": "A gently elevated view of two adjacent ancient Indus market stalls in front of brick buildings, a chert cube on each counter, two distinct small traders in draped cotton. No modern objects."
     }
   ]
 }
