@@ -361,14 +361,17 @@ def render(lang):
     for i,(scene,row) in enumerate(zip(SCENES,info["scenes"])):
         wav=folder/row["file"]
         with wave.open(str(wav),"rb") as f: dur=f.getnframes()/f.getframerate()
-        if not 3.3<=dur<=39:
+        if not 3.3<=dur<=49:
             raise ValueError("Scene duration outside acceptable range: "+scene["id"])
-        total=round(dur*FPS)+7
+        approx_wpm=60*len(scene["hi"].split())/dur
+        tempo=max(1.0,min(1.17,116/max(approx_wpm,1)))
+        total=round(dur/tempo*FPS)+7
         # Three purposeful framings, using both art sources. Use confirmed sentence boundaries when available.
         refs=(0,1,0) if i in (0,2,6,10,11,13) else (1,0,1)
-        cue_frames=[round(c["end"]*FPS) for c in row["cues"][:-1]]
+        if dur/tempo>20: refs=(*refs,1-refs[-1])
+        cue_frames=[round(c["end"]/tempo*FPS) for c in row["cues"][:-1]]
         split=[0]
-        for frac in (.30,.64):
+        for frac in ((.24,.49,.74) if len(refs)==4 else (.30,.64)):
             target=round(total*frac)
             viable=[x for x in cue_frames if abs(x-target)<=round(.8*FPS) and x>=split[-1]+2*FPS and x<=total-2*FPS]
             split.append(min(viable,key=lambda x:abs(x-target),default=target))
@@ -377,7 +380,7 @@ def render(lang):
         for j,ref in enumerate(refs):
             ins+=["-i",str(ART/f"{i:02}-{ref}.jpg")]
             amount=split[j+1]-split[j]
-            start,end=((1.015,1.075),(1.09,1.023),(1.13,1.21))[j]
+            start,end=((1.015,1.075),(1.09,1.023),(1.13,1.21),(1.12,1.07))[j]
             step=(end-start)/amount
             # Drift takes place within the frame. Alternate drift directions for wide and close angles.
             x="(iw-iw/zoom)*"+("(.36+.24*on/"+str(amount)+")" if i%2==0 else "(.64-.24*on/"+str(amount)+")")
@@ -392,13 +395,13 @@ def render(lang):
             loc=work/f"motion{i:02}"
             motion_layer(loc,n_motion,scene["id"])
             ins+=["-framerate",str(FPS),"-i",str(loc/"%04d.png")]
-            graphs.extend(["[4:v]scale=1920:1080:flags=bicubic[particles]","[plate][particles]overlay=shortest=1[v1]"])
-        graphs.append("[v0][v1][v2]concat=n=3:v=1:a=0[final]")
+            graphs.extend([f"[{len(refs)+1}:v]scale=1920:1080:flags=bicubic[particles]","[plate][particles]overlay=shortest=1[v1]"])
+        graphs.append("".join(f"[v{k}]" for k in range(len(refs)))+f"concat=n={len(refs)}:v=1:a=0[final]")
         path=work/f"cut{i:02}.mp4"
-        ff(["-y","-filter_complex_threads","1"]+ins+["-filter_complex",";".join(graphs),"-map","[final]","-map","3:a","-t",str(total/FPS),"-af","apad",
+        ff(["-y","-filter_complex_threads","1"]+ins+["-filter_complex",";".join(graphs),"-map","[final]","-map",f"{len(refs)}:a","-t",str(total/FPS),"-af",f"atempo={tempo:.6f},apad",
             "-c:v","libx264","-threads","2","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-b:a","160k",str(path)],timeout=260)
         cuts.append(f"file '{path.resolve()}'")
-        for cue in row["cues"]: cues.append((ts+cue["start"],ts+cue["end"],cue["text"]))
+        for cue in row["cues"]: cues.append((ts+cue["start"]/tempo,ts+cue["end"]/tempo,cue["text"]))
         ts+=total/FPS
         print("Rendered",scene["id"],f"{dur:.1f}s",flush=True)
     if not 130<=ts<=430: raise RuntimeError("Long video duration outside editorial scope")
