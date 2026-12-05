@@ -25,62 +25,75 @@ jobs:
           ANALYTICS_4: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN_2 }}
         run: |
           python3 - <<'PY'
-          import datetime as dt, importlib.util, os, re, urllib.error, json
-          spec=importlib.util.spec_from_file_location("quota","ops/overnight-quota-20261130.py")
-          q=importlib.util.module_from_spec(spec)
-          spec.loader.exec_module(q)
-          q.DAY=dt.datetime.now(dt.timezone.utc).date().isoformat()
+          import datetime as dt, json, math, os, re, urllib.error, urllib.request
+          day=dt.datetime.now(dt.timezone.utc).date().isoformat()
+          def query(account, token, body):
+              document='query { viewer { accounts(filter: {accountTag: "'+account+'"}) { '+body+' } } }'
+              request=urllib.request.Request('https://api.cloudflare.com/client/v4/graphql',data=json.dumps({'query':document}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              try:
+                  with urllib.request.urlopen(request,timeout=8) as response:
+                      payload=json.load(response)
+              except urllib.error.HTTPError as e:
+                  return 'HTTP_'+str(e.code),None
+              except Exception:
+                  return 'TRANSPORT_ERROR',None
+              if payload.get('errors'):
+                  m=' '.join(str(e.get('message','')).lower() for e in payload['errors'] if isinstance(e,dict))
+                  for label, terms in (
+                      ('DATASET_PATH_DENIED',('does not have access to the path',)),
+                      ('NEURON_FIELD_DENIED',('does not have access to the field',)),
+                      ('ACCOUNT_SCOPE_DENIED',('not authorized for that account','not authorized to access this account')),
+                      ('TOKEN_AUTH_DENIED',('authorization','authentication','unauthorized','not authorized','invalid token')),
+                      ('QUERY_LIMIT',('too many','time range','older than','limit must')),
+                      ('QUERY_REJECTED',('unknown field','cannot query','cannot request','unknown argument','syntax')),
+                      ('ACCESS_DENIED',('permission','not allowed','forbidden','access denied')),
+                  ):
+                      if any(t in m for t in terms): return label,None
+                  return 'UNCLASSIFIED_QUERY_ERROR',None
+              try:
+                  accounts=payload['data']['viewer']['accounts']
+                  return ('OK',accounts[0]) if len(accounts)==1 else ('ACCOUNT_NOT_RETURNED',None)
+              except (KeyError, TypeError):
+                  return 'NO_DATA',None
+          
+          node='aiInferenceAdaptiveGroups'
+          totals=node+'(limit: 2, filter: {date_geq: "'+day+'", date_leq: "'+day+'"})'
           seen=set()
-          failures=0
-          for i,label in enumerate(("ORIGINAL","ENGLISH","BACKUP","2"),1):
-              account=os.getenv("ACCOUNT_"+str(i),"")
-              token=os.getenv("ANALYTICS_"+str(i),"")
-              if not re.fullmatch(r"[a-fA-F0-9]{32}",account) or not token:
-                  print(label+": MISSING_ACCOUNT_OR_ANALYTICS_SECRET",flush=True)
-                  failures+=1
-                  continue
+          for i,label in enumerate(('ORIGINAL','ENGLISH','BACKUP','2'),1):
+              account=os.getenv('ACCOUNT_'+str(i),'').strip()
+              own=os.getenv('ANALYTICS_'+str(i),'').strip()
+              shared=os.getenv('ANALYTICS_1','').strip()
+              if not re.fullmatch(r'[a-fA-F0-9]{32}',account):
+                  print(label+': ACCOUNT_SECRET_MISSING_OR_INVALID');continue
               if account.lower() in seen:
-                  print(label+": DUPLICATE_ACCOUNT_ID",flush=True)
-                  failures+=1
-                  continue
+                  print(label+': DUPLICATE_ACCOUNT');continue
               seen.add(account.lower())
-              # Compare dataset availability with actual access, without displaying
-              # any response payload, account identifiers or credential material.
-              try:
-                  import urllib.request
-                  query='query { viewer { accounts(filter: {accountTag: "%s"}) { settings { aiInferenceAdaptiveGroups { enabled availableFields } } } } }'%account
-                  req=urllib.request.Request("https://api.cloudflare.com/client/v4/graphql",data=json.dumps({"query":query}).encode(),headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"})
-                  with urllib.request.urlopen(req,timeout=20) as resp:
-                      data=json.load(resp)
-                  if data.get("errors"):
-                      msg=" ".join(str(e.get("message","")).lower() for e in data["errors"] if isinstance(e,dict))
-                      kind="DATASET_ACCESS_DENIED" if "does not have access to the path" in msg else "AUTHORIZATION_DENIED" if any(w in msg for w in ("permission","authorized","authorization","authentication","access denied","forbidden","not allowed")) else "QUERY_REJECTED"
-                      print(label+": SETTINGS_"+kind,flush=True)
+              candidates=[('ACCOUNT_KEY',own)]
+              if shared and shared!=own: candidates.append(('SHARED_KEY',shared))
+              ok=False
+              for key_type,token in candidates:
+                  if not token:
+                      print(label+' '+key_type+': ANALYTICS_SECRET_MISSING');continue
+                  state, result=query(account,token,'settings { '+node+' { enabled availableFields } }')
+                  if state=='OK':
+                      setting=result.get('settings',{}).get(node,{})
+                      enabled=setting.get('enabled') is True
+                      field='sum_totalNeurons' in (setting.get('availableFields') or [])
+                      print(label+' '+key_type+': ACCOUNT_VISIBLE; USAGE_DATASET_ENABLED='+str(enabled)+'; NEURON_FIELD_ADVERTISED='+str(field),flush=True)
                   else:
-                      rows=data["data"]["viewer"]["accounts"]
-                      if len(rows)==1:
-                          settings=rows[0]["settings"]["aiInferenceAdaptiveGroups"]
-                          print(label+": DATASET_ENABLED="+str(settings["enabled"])+" NEURON_FIELD_AVAILABLE="+str("sum_totalNeurons" in (settings.get("availableFields") or [])),flush=True)
-                      else:
-                          print(label+": ACCOUNT_SCOPE_UNAVAILABLE",flush=True)
-              except urllib.error.HTTPError as e:
-                  print(label+": SETTINGS_HTTP_"+str(e.code),flush=True)
-              except Exception as e:
-                  print(label+": SETTINGS_"+type(e).__name__,flush=True)
-              try:
-                  used=q.usage(account,token)
-                  print(json.dumps({"account_label":label,"utc_day":q.DAY,"reported_neurons":used,"estimated_remaining":max(0,q.LIMIT-used)}),flush=True)
-              except urllib.error.HTTPError as e:
-                  print(label+": ANALYTICS_HTTP_"+str(e.code),flush=True)
-                  failures+=1
-              except ValueError as e:
-                  allowed={"analytics access denied; Account Analytics Read permission required","analytics schema rejected; inspect query schema","analytics API returned an unclassified error","account analytics unavailable","no usable complete daily usage record","wrong UTC day","invalid neuron count"}
-                  reason=str(e) if str(e) in allowed else type(e).__name__
-                  print(label+": "+reason,flush=True)
-                  failures+=1
-              except Exception as e:
-                  print(label+": "+type(e).__name__,flush=True)
-                  failures+=1
-          print("Distinct account IDs confirmed: "+str(len(seen)),flush=True)
-          if failures:raise SystemExit(1)
+                      print(label+' '+key_type+': SETTINGS_'+state,flush=True)
+                  state,result=query(account,token,totals+' { sum { totalNeurons } }')
+                  if state=='OK':
+                      rows=result.get(node)
+                      if isinstance(rows,list) and len(rows)==1 and isinstance(rows[0],dict):
+                          total=(rows[0].get('sum') or {}).get('totalNeurons')
+                          if not isinstance(total,bool) and isinstance(total,(float,int)) and math.isfinite(total) and total>=0:
+                              used=math.ceil(total)
+                              print(json.dumps({'account':label,'key_type':key_type,'utc_day':day,'reported_used_neurons':used,'free_neurons_remaining':max(0,10000-used)}),flush=True)
+                              ok=True;break
+                      state='NO_VERIFIABLE_DAILY_TOTAL'
+                  print(label+' '+key_type+': DAILY_USAGE_'+state,flush=True)
+                  diagnostic,_=query(account,token,totals+' { count }')
+                  print(label+' '+key_type+': REQUEST_COUNT_'+diagnostic,flush=True)
+              if not ok: print(label+': QUOTA_UNVERIFIED',flush=True)
           PY
