@@ -171,59 +171,41 @@ def voice(lang):
                 continue
         groups=[re.split(r"(?<=[.!?।])\s+",scene[lang]) for scene in SCENES[start:start+3]]
         lines=[s for group in groups for s in group]
-        raw=folder/f"part-{start:02}-{DIGEST[:12]}-raw.wav"
-        if raw.is_file():
-            pcm,rate=g.sf.read(raw,dtype="float32")
-            if rate!=g.RATE:
-                raise RuntimeError("Cached original audio has the wrong rate")
-        else:
-            pcm,model,spoken_voice=retry_transient(lambda:g.generate_full(lines,lang))
-            if model!=g.MODEL or spoken_voice!=TTS_VOICES[lang]:
-                raise RuntimeError("Unexpected TTS provider model or voice")
-            raw.write_bytes(g.wav_bytes(pcm))
         pos=0
         chapter_metadata=[]
-        clean_cues=True
-        try:
-            chunks,_=g.split_aligned(pcm,lines,retry_transient(lambda:g.measure(pcm,lines)))
-        except g.VoiceUnavailable:
-            clean_cues=False
-            passages=[" ".join(group) for group in groups]
-            try:
-                chunks=split_chapter_scenes(pcm,passages,retry_transient(lambda:g.measure(pcm,passages)))
-                print(f"{lang}: same Google audio retained; verified scene timing only.",flush=True)
-            except g.VoiceUnavailable:
-                chunks=[]
-                for j,(group,passage) in enumerate(zip(groups,passages)):
-                    scene_file=folder/f"verified-scene-{start+j:02}-{DIGEST[:12]}.wav"
-                    if scene_file.is_file():
-                        scene_pcm,rate=g.sf.read(scene_file,dtype="float32")
-                        if rate!=g.RATE:
-                            raise RuntimeError("Bad audio checkpoint")
-                    else:
-                        try:
-                            scene_pcm,model,speaker=retry_transient(lambda:generate_scene(group,lang))
-                        except g.VoiceUnavailable as exc:
-                            if str(exc)!="Independent narration duration outside limits": raise
-                            scene_pcm,model,speaker=retry_transient(lambda:generate_scene([passage],lang))
+        clean_cues=False
+        passages=[" ".join(group) for group in groups]
+        chunks=[]
+        for j,(group,passage) in enumerate(zip(groups,passages)):
+            scene_file=folder/f"verified-scene-{start+j:02}-{DIGEST[:12]}.wav"
+            if scene_file.is_file():
+                scene_pcm,rate=g.sf.read(scene_file,dtype="float32")
+                if rate!=g.RATE:
+                    raise RuntimeError("Bad audio checkpoint")
+            else:
+                try:
+                    scene_pcm,model,speaker=retry_transient(lambda:generate_scene(group,lang))
+                except g.VoiceUnavailable as exc:
+                    if str(exc)!="Independent narration duration outside limits": raise
+                    scene_pcm,model,speaker=retry_transient(lambda:generate_scene([passage],lang))
+                if model!=g.MODEL or speaker!=TTS_VOICES[lang]:
+                    raise RuntimeError("Unexpected speech provider")
+                try:
+                    scene_pcm=accept_whole(scene_pcm,[passage],f"scene {start+j+1}")
+                except g.VoiceUnavailable as exc:
+                    if not str(exc).endswith("actual narration not confirmed") or len(group)<2: raise
+                    mid=(len(group)+1)//2
+                    verified=[]
+                    for segment in (group[:mid],group[mid:]):
+                        local_prompt=" ".join(segment)
+                        raw,model,speaker=retry_transient(lambda:generate_scene(segment,lang))
                         if model!=g.MODEL or speaker!=TTS_VOICES[lang]:
                             raise RuntimeError("Unexpected speech provider")
-                        try:
-                            scene_pcm=accept_whole(scene_pcm,[passage],f"scene {start+j+1}")
-                        except g.VoiceUnavailable as exc:
-                            if not str(exc).endswith("actual narration not confirmed") or len(group)<2: raise
-                            mid=(len(group)+1)//2
-                            verified=[]
-                            for segment in (group[:mid],group[mid:]):
-                                local_prompt=" ".join(segment)
-                                raw,model,speaker=retry_transient(lambda:generate_scene(segment,lang))
-                                if model!=g.MODEL or speaker!=TTS_VOICES[lang]:
-                                    raise RuntimeError("Unexpected speech provider")
-                                verified.append(accept_whole(raw,[local_prompt],f"scene {start+j+1} subpassage"))
-                            scene_pcm=np.concatenate([verified[0],np.zeros(round(.20*g.RATE),dtype=np.float32),verified[1]])
-                        scene_file.write_bytes(g.wav_bytes(scene_pcm))
-                        print(f"Verified independent Google scene {start+j+1}",flush=True)
-                    chunks.append(scene_pcm)
+                        verified.append(accept_whole(raw,[local_prompt],f"scene {start+j+1} subpassage"))
+                    scene_pcm=np.concatenate([verified[0],np.zeros(round(.20*g.RATE),dtype=np.float32),verified[1]])
+                scene_file.write_bytes(g.wav_bytes(scene_pcm))
+                print(f"Verified independent Google scene {start+j+1}",flush=True)
+            chunks.append(scene_pcm)
         for j,group in enumerate(groups):
             rel=[]
             if clean_cues:
