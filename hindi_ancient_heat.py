@@ -211,6 +211,34 @@ def voice(lang):
 
 
 
+FIXED_ART = {
+  "00-0": "Epic 16:9 documentary illustration, low tracking camera beside one running greater kudu, side profile, two naturally spiral horns, rust-colored dust frozen in air; distant tiny person running with EMPTY HANDS, legs separate, no other animals; severe noon light, copper and charcoal. The animal is several body lengths in front.",
+  "00-1": "Overhead extreme close-up of one pair of distinctive CLoven antelope hoofprints as simple split black marks pressed into dusty terracotta sand near bottom center. One human sandal enters from the side for scale, cropped above ankle, no animal or other body. Texture and dramatic strong light.",
+  "01-1": "Side profile crop from head to hips of a single round-headed silhouette runner with simple maroon scarf in hot golden haze. A plain smooth head with nothing protruding, empty hands, lone figure. Hand-painted editorial art, very clean framing and tiny orange heat distortions in blurred background.",
+  "02-0": "Reconstructed historical field documentation in the Kalahari: two fully human San trackers with dark skin and ordinary light collared field shirts and shorts stopped on a sandy track, respectfully represented from a wide angle; looking down into dirt instead of running. No animal, no safari tourist costume or ceremonial objects.",
+  "02-1": "A documentary cutaway of a dark human finger touching one of two simple indented cloven hoof prints in rusty sand. Empty frame outside hand, sand and indents. Show a hoofprint, no actual animal. Photographic details in a painted illustration.",
+  "04-1": "Close-up of smooth human temple and forehead, one light-reflecting water bead on the skin. Human profile, human anatomy, an expressive eye in focus and a slightly anxious eyebrow. Tight dark teal edge, sunset glaze, subtly graphic painterly image. No other subject in the frame.",
+  "05-0": "Macro photograph style. A single clear sweat droplet on textured warm brown HUMAN forearm skin; the little water bead refracts a tiny amber light and sits directly on skin, sharp edge, large negative space in black-teal. No eyes, no face, no animal, no desert. Physics documentary macro beauty.",
+  "05-1": "Extreme macro slow-motion science footage keyframe, one perfectly clear round water droplet suspended against plain matte deep teal black, thin sharply lit copper rim. Only a single bead of water, isolated optical study. Nothing resembling a person or animal. Clean polished bold center composition.",
+  "06-0": "Macro scientific concept art, one crystal clear dome of water rests on a CARAMEL BROWN smooth horizontal surface in lower half, cool cyan highlight on its left edge, subtly diffused warm copper tracked beneath contact point. Dark plain teal upper half. Only water bead and surface, a teaching image that can be animated.",
+  "06-1": "Tight side-view studio restoration of a bead of clear water on a thin horizontal matte copper-toned surface analogue for human skin. Dark navy background, simple clean empty upper two-thirds for rising vapor animation. A clear glassy half dome with tiny edge glow and soft surface detail. No human figure, no animal, no props.",
+  "07-0": "Scientific macro comparison as two adjacent equal-height crops: on left smooth brown human forearm with only a few fine faint hairs; on right a thick black fur sample. Tight enough to show only the two contrasting textures, no body silhouettes. Beautiful raking copper light and midnight color accents. No captions.",
+  "07-1": "Ultra macro studio close-up of two extremely fine short wispy hair strands emerging from brown human skin beside a tiny clear dew-like bead of sweat. Shallow focus, dark teal edges with amber highlights, meticulously simple studio crop. No other objects.",
+  "08-0": "Overhead sunlit aerial straight down over ochre dry sand: one lone HUMAN person standing erect facing camera skyward, short round-headed silhouette and very SMALL attached shadow directly beneath the feet. Simple clean composition, no animals and no long shadow.",
+  "08-1": "Graphic minimalist solar exposure teaching image, eye-level side-profile of one simple human stick silhouette standing straight, cool blue-black figure, tiny amber sun directly above at noon way over the head, no animals or extra silhouettes. Low featureless warm earth, wide blank negative space.",
+  "09-0": "Cinematic artifact close-up of two very simple human brown hands gently cradling a large off-white plain ostrich eggshell container near bottom center with one tiny clean perforated opening at its top, dark neutral background. No modern hardware, no handle, no cap, no protrusions, not a jug. Cutaway hero shot.",
+  "09-1": "Extreme close-up of a droplet of clean water visibly falling from a single tiny hole in the top of a tilted smooth pale egg-shaped vessel. Hard rim lighting illuminating the falling drop against a deep teal studio background. No characters or landscape, only shell and water.",
+  "10-0": "Archaeological specimen macro of THREE SMALL broken eggshell fragments (not whole eggs) arranged on a matte neutral charcoal museum mount. Thin parallel hatch lines incised into off-white curved fragments, scale implied by raking amber light. Only fragments, not stones, no engraved words, no desert, no other object.",
+  "10-1": "Archaeology reconstruction still life: one white oval ostrich eggshell vessel standing upright in a small shallow sand nest on dark rock at a shelter. A tiny single perforation at its top, finely incised geometric hatch marks on front, perfectly smooth egg silhouette, NO neck, handle, horns or plug. Photograph-like lithographic cinematic close-up.",
+  "11-0": "Symmetric scientific split-screen titled concept WITHOUT ANY TEXT: identical smooth horizontal tan slabs under identical small sweat beads on both sides; warm clear sparse amber air left, moist blue hazy air right. Sleek studio teaching visual, balanced dark negative space above. No people or landscapes; a clean two-condition comparison.",
+  "11-1": "Extreme macro of one large stationary sweat bead at center on warm brown human skin with tiny surrounding condensation beads. Heavy cool blue atmospheric blur behind it, no falling rain. A studio scientific visual, no face, no figure, no animal.",
+  "12-0": "Cinematic editorial illustration of a modern controlled climate test chamber. One fully human anonymous seated adult volunteer in a light T-shirt at left and a researcher behind observation glass at right, blank teal equipment, small amber indicator lamp, no letters, minimal modern lab, no outdoors or animals. Simple silhouettes.",
+  "12-1": "Tight abstract studio macro of vertical blue translucent wet glass, with a gradient of strong warm copper light behind the glass rising from bottom to top. Tiny droplets resolved crisply; no legible scale or thermometer, no figures. Simple climate-science visual, elegant dark background.",
+  "13-1": "Cinematic sunset rear-view of a single smooth round-headed human stick runner without horns, empty hands and loose dark rust scarf, pausing on a sand ridge. A greater kudu far in distance, places apart, sun low and rim light amber, deep slate blue foreground and clear silhouettes.",
+  "14-1": "Memorable concluding science macro, one tiny clear sweat bead at center on warm brown human skin, inside it the glow of the afternoon sun reflected naturally. Blue air fades around its edge. Only sweat and skin, no figures, no animals, no other objects. Visual echo of the earlier droplet reveal."
+}
+
+
 def image():
     if os.getenv("IMAGE_FREE_ONLY")!="true":
         raise RuntimeError("Free-only image account required")
@@ -224,11 +252,13 @@ def image():
     pending.append(("cover.jpg","CUSTOM YOUTUBE POSTER, bold large greater kudu silhouette on right with unmistakable spiral horns against fiery saffron Kalahari and a tiny runner below, with a huge refractive sweat droplet in the center; leave dark clear NEGATIVE SPACE on the LEFT for a three-word Hindi title to be typeset later. Striking complementary blue-orange palette; no text in art; original cover not any movie still."))
     for name,shot in pending:
         target=ART/name
-        if target.is_file():
+        marker=ART/(name+".v2")
+        clean=name in FIXED_ART
+        if target.is_file() and (not clean or marker.is_file()):
             graphic(target.read_bytes(),512)
             continue
         request=urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/black-forest-labs/flux-1-schnell",
-            json.dumps({"prompt":STYLE+shot,"steps":4}).encode(),{"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
+            json.dumps({"prompt":("Original single cinematic landscape image framed safe for 16:9; central details legible at phone size. No generated text, logo, border or watermark. "+FIXED_ART[name] if clean else STYLE+shot),"steps":4}).encode(),{"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
         for attempt in range(2):
             try:
                 with urllib.request.urlopen(request,timeout=50) as res:
@@ -244,6 +274,7 @@ def image():
             time.sleep(2)
         art=graphic(raw,512)
         ImageOps.fit(art,(1920,1080),Image.Resampling.LANCZOS).save(target,quality=95)
+        if clean: marker.touch()
         print("Model art ready:",name,flush=True)
 
 
