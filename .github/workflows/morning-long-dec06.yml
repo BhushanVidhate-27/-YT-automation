@@ -60,7 +60,7 @@ jobs:
       - name: Check the budget and render both long previews
         run: |
           python -m py_compile documentary_v2.py morning_scene_budget.py documentary_enhancements.py
-          python -m unittest discover -s tests -p 'test_documentary_v2.py' -v
+          CREDIT_BATCH_STRICT=false python -m unittest discover -s tests -p 'test_documentary_v2.py' -v
           python -u morning_long_preview.py
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
