@@ -260,6 +260,15 @@ FIXED_ART = {
 }
 
 
+FIXED_ART_3 = {
+  "00-1": "Cinematic ground-level tracking insert of a single bare human foot kicking a fan of luminous orange dust at ground contact, cropped from ankle down, no animal, no footprints and no second foot. Outdoor Kalahari, bold hard sunlight, moving dust, dramatic wide composition.",
+  "08-0": "Minimal scientific graphic, perfectly vertical top-down camera looking straight down at a single upright human stick figure from overhead. Geometric diagram not a landscape: one small round human head with shoulders visible; sunlight is golden radial light flowing straight down. No visible cast shadow at all, plain flat orange backdrop. Shape must read as a straight-up human top view rather than side or overhead of someone lying down.",
+  "09-0": "Stylized photoreal museum studio macro, a single large unbroken off-white ostrich egg held gently in two dark hands, centered. Egg is exactly like a plain, smooth, perfectly continuous bird egg, no holes visible from this camera, no decoration, no cap, no neck, no handle, no vessel shape. Warm brown skin contrast and cool black-teal backdrop. Nothing else.",
+  "09-1": "ONE realistic bead of sweat falling DOWN past the bottom edge of a human chin as seen in extreme tight side profile. Show water bead below profile physically pulled by gravity, dramatic amber rim, plain blue-dark negative space. No shell, cup or vessel. Only a crop of human jaw and one small drop.",
+  "10-1": "Art-directed archaeology reconstruction, on a dark charcoal background one single intact matte cream ostrich egg with a tiny dark hole drilled at the very top, SMALL perforation, shown in three-quarter overhead profile on a soft sand nest. Either completely undecorated or two straight simple parallel hatch scratches, NO magical geometric emblems, NO star, no ornament, no cap, no neck. Natural correct plain egg shape. Cinematic isolated detail."
+}
+
+
 def image():
     if os.getenv("IMAGE_FREE_ONLY")!="true":
         raise RuntimeError("Free-only image account required")
@@ -273,14 +282,15 @@ def image():
     pending.append(("cover.jpg","CUSTOM YOUTUBE POSTER, bold large greater kudu silhouette on right with unmistakable spiral horns against fiery saffron Kalahari and a tiny runner below, with a huge refractive sweat droplet in the center; leave dark clear NEGATIVE SPACE on the LEFT for a three-word Hindi title to be typeset later. Striking complementary blue-orange palette; no text in art; original cover not any movie still."))
     for name,shot in pending:
         target=ART/name
-        marker=ART/(name+".v2")
         stem=Path(name).stem
+        marker=ART/(name+(".v3" if stem in FIXED_ART_3 else ".v2"))
         clean=stem in FIXED_ART
+        details=FIXED_ART_3.get(stem,FIXED_ART.get(stem,""))
         if target.is_file() and (not clean or marker.is_file()):
             graphic(target.read_bytes(),512)
             continue
         request=urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/black-forest-labs/flux-1-schnell",
-            json.dumps({"prompt":("Original single cinematic landscape image framed safe for 16:9; central details legible at phone size. No generated text, logo, border or watermark. "+FIXED_ART[stem] if clean else STYLE+shot),"steps":4}).encode(),{"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
+            json.dumps({"prompt":("Original single cinematic landscape image framed safe for 16:9; central details legible at phone size. No generated text, logo, border or watermark. "+details if clean else STYLE+shot),"steps":4}).encode(),{"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
         for attempt in range(2):
             try:
                 with urllib.request.urlopen(request,timeout=50) as res:
