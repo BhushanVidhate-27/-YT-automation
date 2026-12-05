@@ -1,20 +1,20 @@
 {
-  "id": "egypt-senet-piece",
+  "id": "egypt-folding-stool",
   "language": "en",
-  "title": "Ancient Egypt’s Board Game Had an Afterlife",
-  "thumbnail_label": "Afterlife Board Game",
-  "style": "Original cinematic 2D stickman animation. Ancient Egyptian linen, rounded black stick figures, warm amber lamplight and deep teal shadows. Clear wooden board with stone cone and spool counters, ancient material culture; focus on partial board so no entire grid in frame. No typography, no modern props, no captions.",
+  "title": "The Ancient Egyptian Folding Stool",
+  "thumbnail_label": "Ancient Folding Stool",
+  "style": "Original cinematic 2D stickman animation, black outlines, Egyptian New Kingdom, ochre linen, teal shadows and amber sunlight. The same simple portable Egyptian X-frame stool with two pairs of straight wooden rods crossing at a central bronze pivot, brown leather sling on top, no backrest. No typography, modern furniture, or captions.",
   "sources": [
     {
       "id": "museum",
-      "url": "https://www.metmuseum.org/art/collection/search/548482"
+      "url": "https://resources.metmuseum.org/resources/metpublications/pdf/Campeche_Chair_in_The_Metropolitan_Museum_of_Art_The_Metropolitan_Museum_Journal_v_38_2003.pdf#page=9"
     }
   ],
   "beats": [
     {
-      "narration": "Imagine playing a board game where the obstacles stood for dangers in the afterlife.",
-      "image_prompt": "Ground-level macro, one ivory cone game counter in sharp foreground, two ancient Egyptian stick figures playing a wooden board game just beyond it, amber lamp.",
-      "alt_prompt": "Extreme close-up of a single cone piece casting a long shadow across a few wooden squares; only section of board visible.",
+      "narration": "This looks like a camping stool. But ancient Egyptians had one over three thousand years ago.",
+      "image_prompt": "Hero side-on view of ancient wooden X-frame folding stool with leather sling, centered, one round-headed Egyptian stick figure peering toward it in far background.",
+      "alt_prompt": "Tight macro of central bronze rivet in two crossed wooden stool rods, leather sling partly visible above, bold side light.",
       "sources": [
         "museum"
       ],
@@ -29,9 +29,9 @@
       }
     },
     {
-      "narration": "In ancient Egypt, people played Senet on a board with thirty squares.",
-      "image_prompt": "Over-shoulder ancient Egyptian stick figure in linen looking toward corner of rectangular wooden game box, carved grid extends out of frame, two types of stone counter.",
-      "alt_prompt": "Side close view of wooden box corner, neatly carved shallow square divisions and a pale cone and dark spool piece, shallow focus and bold foreground.",
+      "narration": "Crossed wooden legs. Bronze rivets. And a seat made of leather.",
+      "image_prompt": "Side-profile close-up of simple ancient Egyptian stool, two wooden frames clearly crossing at a pivot, thin leather sling between top rails, no back, no metal framework.",
+      "alt_prompt": "Extreme close-up of leather sling stretched between two wooden rails, a single crossed leg silhouette beneath.",
       "sources": [
         "museum"
       ],
@@ -46,14 +46,14 @@
       }
     },
     {
-      "narration": "Later, Senet took on another meaning. Its obstacles could represent hazards on the journey to the afterlife.",
-      "image_prompt": "Visual metaphor only: small stick figure with linen cloak at entrance to imagined deep teal stone passage, symbolic square floor stones and warm light far beyond, no monsters, no text.",
-      "alt_prompt": "High angle silhouetted ancient stick figure between lit square stones in symbolic dark stone corridor, final opening illuminated.",
+      "narration": "One of those stools survived, with its original leather seat still attached.",
+      "image_prompt": "Respectful museum-style recreation, old brown leather sling highlighted on its complete low ancient Egyptian X-frame stool, single stool, no label.",
+      "alt_prompt": "Mid-shot seen from just above the leather sling, warm dusty amber gallery light on worn leather, no glass glare or writing.",
       "sources": [
         "museum"
       ],
       "thumbnail": {
-        "role": "context",
+        "role": "proof",
         "subject_box": [
           0.18,
           0.17,
@@ -63,9 +63,9 @@
       }
     },
     {
-      "narration": "So that little wooden board could stand for an entire journey.",
-      "image_prompt": "Reverse angle on two ancient Egyptian players across wood tabletop, miniature cone in middle clearly visible, warm faces and amber lamplight.",
-      "alt_prompt": "Overhead close crop of one ivory gaming piece on a single wood square and a long triangular shadow, visual callback to opening.",
+      "narration": "So the next time you unfold a camping stool, you’re opening a very old idea.",
+      "image_prompt": "Ancient round-headed stick figure in ochre linen sits comfortably on the X-frame stool beside a low wood table, view from the side, sunlit Egyptian wall behind.",
+      "alt_prompt": "Low-angle final view of leather seat and one wood-and-bronze crossed support, long evening shadow, no modern people.",
       "sources": [
         "museum"
       ],

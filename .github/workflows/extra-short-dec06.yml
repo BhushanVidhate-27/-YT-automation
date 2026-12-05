@@ -1,0 +1,60 @@
+name: Dec 6 extra private English Short
+on:
+  push:
+    branches: [drafts/extra-short-dec06]
+    paths: [ops/extra-short-dec06.json]
+permissions:
+  contents: read
+concurrency:
+  group: one-off-extra-short-20261206
+  cancel-in-progress: false
+jobs:
+  draft:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {lang: en, cf: ENGLISH, voice: ENGLISH}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    env:
+      ANCIENT_IMAGE_FREE_CONFIRMED: 'true'
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets[format('CLOUDFLARE_ACCOUNT_ID_{0}', matrix.cf)] }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets[format('CLOUDFLARE_API_TOKEN_{0}', matrix.cf)] }}
+      GEMINI_API_KEY: ${{ secrets[format('GEMINI_API_KEY_{0}', matrix.voice)] }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_VOICE_EN: Charon
+      GOOGLE_TTS_VOICE_HI: Kore
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libsndfile1
+          python -m pip install 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - uses: actions/cache/restore@v4
+        with:
+          path: new-short-art
+          key: extra-dec06-short-${{ matrix.lang }}-${{ hashFiles('creative/new-shorts-dec05/*.json') }}-${{ github.run_attempt }}
+          restore-keys: extra-dec06-short-${{ matrix.lang }}-${{ hashFiles('creative/new-shorts-dec05/*.json') }}-
+      - name: Render model illustrations, Google narration and captions
+        run: python -u creative/new-shorts-dec05/render_pair.py ${{ matrix.lang }}
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('new-short-art/*.jpg') != ''
+        with:
+          path: new-short-art
+          key: extra-dec06-short-${{ matrix.lang }}-${{ hashFiles('creative/new-shorts-dec05/*.json') }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: extra-dec06-short-${{ matrix.lang }}
+          path: |
+            new-short-art/*.jpg
+            new-short-output/*.mp4
+            new-short-output/report.json
+            new-short-output/captions.srt
+            new-short-output/*.jpg
+          if-no-files-found: ignore
+          retention-days: 14
