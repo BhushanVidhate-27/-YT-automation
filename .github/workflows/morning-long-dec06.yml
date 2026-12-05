@@ -60,7 +60,9 @@ jobs:
       - name: Check the budget and render both long previews
         run: |
           python -m py_compile documentary_v2.py morning_scene_budget.py documentary_enhancements.py
-          CREDIT_BATCH_STRICT=false python -m unittest discover -s tests -p 'test_documentary_v2.py' -v
+          smoke_dir="$(mktemp -d)"
+          (cd "$smoke_dir" && PYTHONPATH="$GITHUB_WORKSPACE" CREDIT_BATCH_STRICT=false python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p 'test_documentary_v2.py' -v)
+          test ! -e output
           python -u morning_long_preview.py
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
