@@ -1,0 +1,13 @@
+{
+  "day": "2026-12-05",
+  "approval": "owner-directed-after-preview",
+  "build_run": "47451281420",
+  "media_sha256": {
+    "en": "e50a15c7dc2930b4f8a2be3655b88e3820118889271ff139292b95e06c3dd96b",
+    "hi": "33df92f90271bd2c5c3148f98e2268f4e3fe6d0c46560cd08620e514dfddb3a1"
+  },
+  "thumb_sha256": {
+    "en": "4dfa1490ea1e514779a512b779d8f0d92685bdd696f6c49b3e30cbfa2e4056ce",
+    "hi": "d0e9748b16b247f4c63b0f8d25158b62b3d808338e5afdd5a42e8c806df94436"
+  }
+}
