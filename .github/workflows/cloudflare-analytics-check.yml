@@ -1,0 +1,86 @@
+name: Cloudflare analytics account check (read only)
+on:
+  push:
+    branches: ['checks/cloudflare-quota-dec05']
+    paths: ['.github/workflows/cloudflare-analytics-check.yml']
+permissions:
+  contents: read
+jobs:
+  analytics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check all four account mappings without inference
+        env:
+          ACCOUNT_1: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ANALYTICS_1: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
+          ACCOUNT_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+          ANALYTICS_2: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN_ENGLISH }}
+          ACCOUNT_3: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+          ANALYTICS_3: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN_BACKUP }}
+          ACCOUNT_4: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
+          ANALYTICS_4: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN_2 }}
+        run: |
+          python3 - <<'PY'
+          import datetime as dt, importlib.util, os, re, urllib.error, json
+          spec=importlib.util.spec_from_file_location("quota","ops/overnight-quota-20261130.py")
+          q=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(q)
+          q.DAY=dt.datetime.now(dt.timezone.utc).date().isoformat()
+          seen=set()
+          failures=0
+          for i,label in enumerate(("ORIGINAL","ENGLISH","BACKUP","2"),1):
+              account=os.getenv("ACCOUNT_"+str(i),"")
+              token=os.getenv("ANALYTICS_"+str(i),"")
+              if not re.fullmatch(r"[a-fA-F0-9]{32}",account) or not token:
+                  print(label+": MISSING_ACCOUNT_OR_ANALYTICS_SECRET",flush=True)
+                  failures+=1
+                  continue
+              if account.lower() in seen:
+                  print(label+": DUPLICATE_ACCOUNT_ID",flush=True)
+                  failures+=1
+                  continue
+              seen.add(account.lower())
+              # Compare dataset availability with actual access, without displaying
+              # any response payload, account identifiers or credential material.
+              try:
+                  import urllib.request
+                  query='query { viewer { accounts(filter: {accountTag: "%s"}) { settings { aiInferenceAdaptiveGroups { enabled availableFields } } } } }'%account
+                  req=urllib.request.Request("https://api.cloudflare.com/client/v4/graphql",data=json.dumps({"query":query}).encode(),headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"})
+                  with urllib.request.urlopen(req,timeout=20) as resp:
+                      data=json.load(resp)
+                  if data.get("errors"):
+                      msg=" ".join(str(e.get("message","")).lower() for e in data["errors"] if isinstance(e,dict))
+                      kind="DATASET_ACCESS_DENIED" if "does not have access to the path" in msg else "AUTHORIZATION_DENIED" if any(w in msg for w in ("permission","authorized","authorization","authentication","access denied","forbidden","not allowed")) else "QUERY_REJECTED"
+                      print(label+": SETTINGS_"+kind,flush=True)
+                  else:
+                      rows=data["data"]["viewer"]["accounts"]
+                      if len(rows)==1:
+                          settings=rows[0]["settings"]["aiInferenceAdaptiveGroups"]
+                          print(label+": DATASET_ENABLED="+str(settings["enabled"])+" NEURON_FIELD_AVAILABLE="+str("sum_totalNeurons" in (settings.get("availableFields") or [])),flush=True)
+                      else:
+                          print(label+": ACCOUNT_SCOPE_UNAVAILABLE",flush=True)
+              except urllib.error.HTTPError as e:
+                  print(label+": SETTINGS_HTTP_"+str(e.code),flush=True)
+              except Exception as e:
+                  print(label+": SETTINGS_"+type(e).__name__,flush=True)
+              try:
+                  used=q.usage(account,token)
+                  print(json.dumps({"account_label":label,"utc_day":q.DAY,"reported_neurons":used,"estimated_remaining":max(0,q.LIMIT-used)}),flush=True)
+              except urllib.error.HTTPError as e:
+                  print(label+": ANALYTICS_HTTP_"+str(e.code),flush=True)
+                  failures+=1
+              except ValueError as e:
+                  allowed={"analytics access denied; Account Analytics Read permission required","analytics schema rejected; inspect query schema","analytics API returned an unclassified error","account analytics unavailable","no usable complete daily usage record","wrong UTC day","invalid neuron count"}
+                  reason=str(e) if str(e) in allowed else type(e).__name__
+                  print(label+": "+reason,flush=True)
+                  failures+=1
+              except Exception as e:
+                  print(label+": "+type(e).__name__,flush=True)
+                  failures+=1
+          print("Distinct account IDs confirmed: "+str(len(seen)),flush=True)
+          if failures:raise SystemExit(1)
+          PY
