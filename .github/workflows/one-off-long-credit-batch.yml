@@ -1,0 +1,28 @@
+name: "Long drafts: remaining-credit batch"
+on:
+  push:
+    branches: [drafts/long-credit-batch-dec05]
+    paths:
+      - '.github/workflows/one-off-long-credit-batch.yml'
+      - 'ops/dec05-long-draft-release.json'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: long-both-channels
+  cancel-in-progress: false
+jobs:
+  plan:
+    name: Pick long-video titles without media generation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python one_off_long_credit_plan.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: long-draft-titles
+          path: nightly-long-plan.json
+          retention-days: 14
