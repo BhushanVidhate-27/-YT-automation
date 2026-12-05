@@ -1,0 +1,102 @@
+name: Hindi long draft - how early humans handled heat
+on:
+  push:
+    branches: [drafts/hindi-ancient-heat]
+    paths: ['.github/workflows/hindi-ancient-heat.yml','ops/hindi-ancient-heat-resume.txt']
+permissions:
+  contents: read
+concurrency:
+  group: hindi-ancient-heat-private-draft
+  cancel-in-progress: false
+jobs:
+  narration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_HINDI }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - uses: actions/cache/restore@v4
+        with:
+          path: heat-voice/
+          key: heat-hi-voice-${{ hashFiles('creative/hindi-ancient-heat/story.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: heat-hi-voice-${{ hashFiles('creative/hindi-ancient-heat/story.json') }}-
+      - run: |
+          python -m py_compile hindi_ancient_heat.py
+          python -u hindi_ancient_heat.py voice hi
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: heat-voice/
+          key: heat-hi-voice-${{ hashFiles('creative/hindi-ancient-heat/story.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ancient-heat-hi-voice
+          path: heat-voice/
+          if-no-files-found: error
+          retention-days: 7
+  illustration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      IMAGE_FREE_ONLY: 'true'
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - uses: actions/cache/restore@v4
+        with:
+          path: heat-art/
+          key: heat-hi-art-${{ hashFiles('creative/hindi-ancient-heat/story.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: heat-hi-art-${{ hashFiles('creative/hindi-ancient-heat/story.json') }}-
+      - run: python -u hindi_ancient_heat.py image
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: heat-art/
+          key: heat-hi-art-${{ hashFiles('creative/hindi-ancient-heat/story.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ancient-heat-hi-art
+          path: heat-art/
+          if-no-files-found: error
+          retention-days: 7
+  render:
+    needs: [narration, illustration]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
+    env:
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: ancient-heat-hi-art
+          path: heat-art
+      - uses: actions/download-artifact@v5
+        with:
+          name: ancient-heat-hi-voice
+          path: heat-voice
+      - run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libsndfile1
+          python -m pip install 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - run: python -u hindi_ancient_heat.py render hi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hindi-ancient-heat-review
+          path: heat-output/
+          if-no-files-found: error
+          retention-days: 14
