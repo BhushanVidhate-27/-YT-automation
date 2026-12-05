@@ -1,0 +1,25 @@
+{
+  "id": "one-partner-20261205",
+  "approval": "owner-approved-public-both-languages",
+  "utc_day": "2026-12-05",
+  "editions": {
+    "hi": {
+      "title": "क्या पुराने इंसानों का सिर्फ़ एक ही साथी था?",
+      "chunks": 61,
+      "size": 45047542,
+      "sha256": "479b39a0b7a349fb39ea4da6846fc2e56061cc2ed5b1b56e9bb8c50b4f3a6bf8",
+      "cover": "bb36df1ac4a9cfa9f147298839d5ddff1234b4c0072a613849438986894e168c",
+      "description": "एक साथी के साथ रहना और पूरी ज़िंदगी सिर्फ़ एक ही साथी होना, दो अलग बातें हैं। पत्थर युग की एक काल्पनिक रात से शुरू करके देखें, और जानें कि एक प्राचीन मकबरे का डीएनए हमें क्या बता सकता है और क्या नहीं।\n\n0:00 कैंप में आधी रात\n1:47 क्या हर समूह का नियम एक था?\n2:21 एक समय में एक, या पूरी उम्र?\n3:11 एक प्राचीन मकबरे का सुराग\n4:35 वापस कैंप की आग के पास\n\nशोध:\n- https://pmc.ncbi.nlm.nih.gov/articles/PMC3083418/\n- https://pmc.ncbi.nlm.nih.gov/articles/PMC5540858/\n- https://www.nature.com/articles/s41586-021-04241-4\n- https://pubmed.ncbi.nlm.nih.gov/41537848/\n\nदृश्य कहानी समझाने के लिए बनाए गए चित्र हैं।",
+      "comment": "अगला स्टिकमैन वीडियो किस पर बनाऊँ: पुराने इंसानों का बचपन या उनकी दोस्ती?"
+    },
+    "en": {
+      "title": "Did Ancient Humans Really Have One Partner for Life?",
+      "chunks": 52,
+      "size": 38655803,
+      "sha256": "9e4280570a70c63dd208e964b54f634e8182b5b9d1050672ebc704c172825f39",
+      "cover": "3c6ccbdf2a85be06a02ad8cd5eb4f6570fadbdeab918d1e8607c1a8da796172f",
+      "description": "One partner at a time isn't the same as one partner for life. An animated campfire story leads to a 5,700-year-old tomb and what ancient DNA can, and can't, tell us about relationships.\n\n0:00 The campfire question\n1:33 What different communities did\n2:02 One at a time vs. for life\n2:33 The ancient DNA clue\n3:57 Back to the campfire\n\nResearch:\n- https://pmc.ncbi.nlm.nih.gov/articles/PMC3083418/\n- https://pmc.ncbi.nlm.nih.gov/articles/PMC5540858/\n- https://www.nature.com/articles/s41586-021-04241-4\n- https://pubmed.ncbi.nlm.nih.gov/41537848/\n\nScenes are illustrated reconstructions, not historical footage.",
+      "comment": "Which should the stickman explain next: childhood in the Stone Age, or how early humans made friends?"
+    }
+  }
+}
