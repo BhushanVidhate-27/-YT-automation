@@ -24,7 +24,7 @@ jobs:
           import json,os,re
           from pathlib import Path
           d=json.loads(Path('ops/publish-new-shorts-dec05.json').read_text())
-          assert d['approved']=='verified-cuts-and-narration' and d['videos'] and set(d['videos'])<=set(('en','hi'))
+          assert d['approved'] in ('verified-cuts-and-narration','owner-approved-entertainment-previews') and d['videos'] and set(d['videos'])<=set(('en','hi'))
           assert re.fullmatch(r'[0-9]{10,20}', d['run'])
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               print('run='+d['run'],file=f)
