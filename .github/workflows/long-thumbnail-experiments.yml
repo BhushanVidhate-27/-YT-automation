@@ -1,0 +1,119 @@
+name: Long thumbnail tests (Studio handoff)
+on:
+  push:
+    branches: [feature/long-thumbnail-native-learning]
+    paths:
+      - '.github/workflows/long-thumbnail-experiments.yml'
+      - 'long_thumbnail_*.py'
+      - 'tests/test_long_thumbnail_experiments.py'
+      - 'feedback/long-thumbnails/**'
+  pull_request:
+    paths:
+      - '.github/workflows/long-thumbnail-experiments.yml'
+      - 'long_thumbnail_*.py'
+      - 'tests/test_long_thumbnail_experiments.py'
+      - 'feedback/long-thumbnails/**'
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: 'Generate uses the configured provider; pack-art uses prepared art; import-result reads a final Studio result.'
+        required: true
+        type: choice
+        options: [fixture, pack-art, generate, import-result]
+        default: fixture
+      lang:
+        description: 'Language of the video and model account (generate only).'
+        required: true
+        type: choice
+        options: [en, hi]
+        default: en
+      payload:
+        description: 'JSON brief for generate/pack-art, or completed Studio result JSON for import-result.'
+        required: false
+        type: string
+      source_run:
+        description: 'Same-repo successful source run ID for pack-art or import-result.'
+        required: false
+        type: string
+      allow_model_requests:
+        description: 'Opt in to at most three requests on the approved free Cloudflare account.'
+        required: false
+        default: false
+        type: boolean
+permissions:
+  contents: read
+  actions: read
+jobs:
+  studio-pack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      THUMBNAIL_AB_OPERATION: ${{ inputs.operation || 'fixture' }}
+      THUMBNAIL_AB_LANGUAGE: ${{ inputs.lang || 'en' }}
+      THUMBNAIL_AB_PAYLOAD: ${{ inputs.payload || '' }}
+      THUMBNAIL_AB_SOURCE: ${{ inputs.source_run || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate downloaded artifact source
+        if: inputs.operation == 'pack-art' || inputs.operation == 'import-result'
+        run: |
+          python - <<'PY'
+          import os,re
+          assert re.fullmatch(r"[0-9]{6,20}",os.environ["THUMBNAIL_AB_SOURCE"]), "Use a numeric run ID from this repository"
+          PY
+      - uses: actions/download-artifact@v5
+        if: inputs.operation == 'pack-art'
+        with:
+          name: long-thumbnail-art
+          path: thumbnail-ab-input-art
+          run-id: ${{ inputs.source_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v5
+        if: inputs.operation == 'import-result'
+        with:
+          name: long-thumbnail-studio-pack
+          path: thumbnail-ab-input-pack
+          run-id: ${{ inputs.source_run }}
+          github-token: ${{ github.token }}
+      - name: Install typography and test dependencies
+        run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends fonts-noto-core
+          python -m pip install 'Pillow>=11,<14' 'requests>=2,<3'
+      - name: Test Studio manifest, safe import and mocked model calls
+        run: python -m unittest discover -s tests -p test_long_thumbnail_experiments.py -v
+      - name: Prepare from fixture or existing assets, or import an entered final result
+        if: inputs.operation != 'generate'
+        run: python long_thumbnail_experiment_action.py
+      - name: Generate three original thumbnail illustrations (explicit opt-in only)
+        if: inputs.operation == 'generate'
+        env:
+          OPT_IN_THUMBNAIL_MODEL_REQUESTS: ${{ inputs.allow_model_requests && 'true' || 'false' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.lang == 'hi' && secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP || secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+          CLOUDFLARE_API_TOKEN: ${{ inputs.lang == 'hi' && secrets.CLOUDFLARE_API_TOKEN_BACKUP || secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
+        run: python long_thumbnail_experiment_action.py
+      - uses: actions/upload-artifact@v4
+        if: inputs.operation == 'pack-art' || inputs.operation == 'generate'
+        with:
+          name: long-thumbnail-studio-pack
+          path: thumbnail-experiment/studio-pack
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: inputs.operation == 'import-result'
+        with:
+          name: long-thumbnail-reviewed-import
+          path: thumbnail-experiment/reviewed-import
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: inputs.operation == 'fixture' || github.event_name != 'workflow_dispatch'
+        with:
+          name: long-thumbnail-fixture-only
+          path: |
+            thumbnail-experiment/studio-pack
+            thumbnail-experiment/fixture-import/recommendation.json
+          if-no-files-found: error
+          retention-days: 7
