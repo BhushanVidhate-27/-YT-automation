@@ -1,0 +1,306 @@
+"""Hindi heat-survival edit: Google narration, original model art and technical motion graphics."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+import unicodedata
+import wave
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+import shorts_google_voice as g
+from ancient_image_short import graphic
+
+BASE = Path("creative/hindi-ancient-heat/story.json")
+STORY = json.loads(BASE.read_text())
+SCENES = STORY["scenes"]
+DIGEST = hashlib.sha256(BASE.read_bytes()).hexdigest()
+ART = Path("heat-art")
+AUDIO = Path("heat-voice")
+OUT = Path("heat-output")
+FPS = 24
+TTS_VOICES = {"hi": "Kore", "en": "Charon"}
+STYLE = ("A single uninterrupted wide landscape cinematic image for a Hindi documentary, frame for 16:9 with all important details in the center half vertically, even if output canvas is square. "
+         "Original shadow-puppet stick-figure animation and richly detailed hand-painted environment, bold simple line, tactile subtle film grain, Kalahari copper, saffron, deep midnight teal. When runner appears use consistent dark umber round head, tall thin dark limbs, dark rust scarf and simple muted neutral tunic, expressive silhouette. When animal appears it is a natural greater kudu, elongated ears, spiral horns, natural tan coat with thin white flank stripes. "
+         "Striking purposeful framing, exceptionally clean negative space, restrained color. No words, borders, logos, watermark, comic panels, gore or weapons; not a photograph. ")
+
+
+def ff(args, timeout=300):
+    return subprocess.run(["ffmpeg", "-nostdin", "-v", "error"]+args,check=True,timeout=timeout,
+                          capture_output=True,text=True).stdout
+
+
+def retry_transient(f):
+    for i in range(3):
+        try:
+            return f()
+        except g.VoiceUnavailable as e:
+            if not any(str(e).endswith(str(c)) for c in (429, 500, 502, 503, 504)) or i==2:
+                raise
+            time.sleep(3+5*i)
+
+
+
+def split_chapter_scenes(pcm, passages, verdict):
+    """Fallback from sentence timing to verified whole scenes, never guessed cue times."""
+    rows=verdict.get("scenes",[])
+    if (verdict.get("extra_speech") is not False or len(rows)!=3 or
+            g.normalize(verdict.get("transcript",""))!=g.normalize(" ".join(passages))):
+        raise g.VoiceUnavailable("Chapter transcript did not match approved narration")
+    seconds=len(pcm)/g.RATE
+    spans=[]
+    for i,(line,row) in enumerate(zip(passages,rows)):
+        a,b=float(row["start"]),float(row["end"])
+        if (row.get("id")!=i or g.normalize(row.get("heard",""))!=g.normalize(line)
+                or not 0<=a<b<=seconds+.20 or (spans and a<spans[-1][1]-.36)):
+            raise g.VoiceUnavailable("Chapter scene identification or timing did not verify")
+        spans.append((a,b))
+    if spans[0][0]>1.1 or seconds-spans[-1][1]>1.6:
+        raise g.VoiceUnavailable("Unexpected chapter edge timing")
+    cuts=[0]
+    for previous,next_scene in zip(spans,spans[1:]):
+        expected=(previous[1]+next_scene[0])/2
+        candidates=range(max(cuts[-1]+4*g.RATE,int((expected-.48)*g.RATE)),
+                         min(len(pcm)-240,int((expected+.48)*g.RATE)),240)
+        def rms(n):
+            return float(np.sqrt(np.mean(np.square(pcm[n-160:n+160]))))
+        cut=min(candidates,key=lambda n:rms(n)+.003*abs(n/g.RATE-expected),default=-1)
+        if cut<0 or rms(cut)>.022:
+            raise g.VoiceUnavailable("Could not confirm a quiet cut between approved scenes")
+        cuts.append(cut)
+    cuts.append(len(pcm))
+    return [pcm[a:b] for a,b in zip(cuts,cuts[1:])]
+
+
+def voice(lang):
+    folder=AUDIO/lang
+    folder.mkdir(parents=True,exist_ok=True)
+    os.environ[f"GOOGLE_TTS_VOICE_{lang.upper()}"]=TTS_VOICES[lang]
+    original=g.normalize
+    def normalized(s):
+        return unicodedata.normalize("NFD", original(s)).replace("़","")
+    if lang=="hi":
+        g.normalize=normalized
+    base=g.direction
+    g.direction=lambda code: base(code)+(" Tell this like a film, with a tension beat on the chase and a curious smile at the science reveal. "
+              "Use storytelling emphasis, not broadcasting. Read conversationally around 145 words per minute, with punchier questions, "
+              "with a short audible pause at sentence boundaries, and no voice before or after the text.")
+    report={"script_sha256":DIGEST,"language":lang,"provider":"Google Gemini TTS","model":g.MODEL,
+            "voice":TTS_VOICES[lang],"scenes":[]}
+    for start in range(0,len(SCENES),3):
+        chapter=folder/f"part-{start:02}.json"
+        if chapter.is_file():
+            saved=json.loads(chapter.read_text())
+            if saved.get("sha")==DIGEST and all((folder/x["file"]).is_file() for x in saved["scenes"]):
+                report["scenes"].extend(saved["scenes"])
+                continue
+        groups=[re.split(r"(?<=[.!?।])\s+",scene[lang]) for scene in SCENES[start:start+3]]
+        lines=[s for group in groups for s in group]
+        raw=folder/f"part-{start:02}-{DIGEST[:12]}-raw.wav"
+        if raw.is_file():
+            pcm,rate=g.sf.read(raw,dtype="float32")
+            if rate!=g.RATE:
+                raise RuntimeError("Cached original audio has the wrong rate")
+        else:
+            pcm,model,spoken_voice=retry_transient(lambda:g.generate_full(lines,lang))
+            if model!=g.MODEL or spoken_voice!=TTS_VOICES[lang]:
+                raise RuntimeError("Unexpected TTS provider model or voice")
+            raw.write_bytes(g.wav_bytes(pcm))
+        pos=0
+        chapter_metadata=[]
+        clean_cues=True
+        try:
+            chunks,_=g.split_aligned(pcm,lines,retry_transient(lambda:g.measure(pcm,lines)))
+        except g.VoiceUnavailable:
+            clean_cues=False
+            passages=[" ".join(group) for group in groups]
+            chunks=split_chapter_scenes(pcm,passages,retry_transient(lambda:g.measure(pcm,passages)))
+            print(f"{lang}: same Google audio retained; verified scene timing only.",flush=True)
+        for j,group in enumerate(groups):
+            rel=[]
+            if clean_cues:
+                frames=[]
+                t=0
+                for sentence,chunk in zip(group,chunks[pos:pos+len(group)]):
+                    rel.append({"text":sentence,"start":t,"end":t+len(chunk)/g.RATE})
+                    frames.append(chunk)
+                    t+=len(chunk)/g.RATE
+                pos+=len(group)
+                audio=np.concatenate(frames)
+            else:
+                audio=chunks[j]
+                t=len(audio)/g.RATE
+            path=f"scene-{start+j:02}.wav"
+            (folder/path).write_bytes(g.wav_bytes(audio))
+            chapter_metadata.append({"file":path,"cues":rel,"seconds":t})
+        chapter.write_text(json.dumps({"sha":DIGEST,"scenes":chapter_metadata},ensure_ascii=False))
+        report["scenes"].extend(chapter_metadata)
+        print(f"Verified Google narration: {lang}, chapter {start//3+1}",flush=True)
+    if len(report["scenes"])!=len(SCENES):
+        raise ValueError("Incomplete approved audio")
+    (folder/"narration.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
+
+
+
+def image():
+    if os.getenv("IMAGE_FREE_ONLY")!="true":
+        raise RuntimeError("Free-only image account required")
+    account=os.getenv("CLOUDFLARE_ACCOUNT_ID","")
+    token=os.getenv("CLOUDFLARE_API_TOKEN","")
+    if not re.fullmatch(r"[a-f0-9]{32}",account) or not token:
+        raise RuntimeError("Missing configured Cloudflare image credentials")
+    import urllib.error, urllib.request
+    ART.mkdir(exist_ok=True)
+    pending=[(f"{i:02}-{j}.jpg",shot) for i,s in enumerate(SCENES) for j,shot in enumerate(s["shots"])]
+    pending.append(("cover.jpg","CUSTOM YOUTUBE POSTER, bold large greater kudu silhouette on right with unmistakable spiral horns against fiery saffron Kalahari and a tiny runner below, with a huge refractive sweat droplet in the center; leave dark clear NEGATIVE SPACE on the LEFT for a three-word Hindi title to be typeset later. Striking complementary blue-orange palette; no text in art; original cover not any movie still."))
+    for name,shot in pending:
+        target=ART/name
+        if target.is_file():
+            graphic(target.read_bytes(),512)
+            continue
+        request=urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/black-forest-labs/flux-1-schnell",
+            json.dumps({"prompt":STYLE+shot,"steps":4}).encode(),{"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
+        for attempt in range(2):
+            try:
+                with urllib.request.urlopen(request,timeout=50) as res:
+                    raw=res.read(12_000_001)
+                    if res.headers.get_content_type()=="application/json":
+                        raw=base64.b64decode(json.loads(raw)["result"]["image"],validate=True)
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code not in (500,502,503,504) or attempt:
+                    raise RuntimeError(f"Cloudflare stopped on {name}: HTTP {exc.code}; no further images attempted") from None
+            except (TimeoutError,urllib.error.URLError):
+                if attempt: raise RuntimeError(f"Cloudflare timed out on {name}; completed shots kept") from None
+            time.sleep(2)
+        art=graphic(raw,512)
+        ImageOps.fit(art,(1920,1080),Image.Resampling.LANCZOS).save(target,quality=95)
+        print("Model art ready:",name,flush=True)
+
+
+def timestamp(t):
+    s,ms=divmod(round(t*1000),1000)
+    return f"{s//3600:02}:{s//60%60:02}:{s%60:02},{ms:03}"
+
+
+def motion_layer(folder, frames, kind):
+    """Animate clear technical particles, not substitute generated character art."""
+    folder.mkdir(exist_ok=True)
+    for n in range(frames):
+        layer=Image.new("RGBA",(320,180))
+        draw=ImageDraw.Draw(layer)
+        for i in range(14 if kind=="physics" else 9):
+            seed=(i*19)%47
+            phase=(n/frames*1.28 + seed/47)%1
+            x=round((160 if kind=="physics" else 79)+(seed-23)*.62+phase*(i%5-2)*5)
+            y=round(115-(62+i%4*4)*phase)
+            size=1+(i%3==0)
+            alpha=round(145*min(1,phase*8,(1-phase)*4))
+            draw.ellipse((x-size,y-size,x+size,y+size),fill=(150,237,250,alpha))
+        layer.save(folder/f"{n:04}.png")
+
+
+def make_cover():
+    from PIL import features
+    if not features.check_feature("raqm"):
+        raise RuntimeError("Hindi cover requires shaping support")
+    im=ImageOps.fit(Image.open(ART/"cover.jpg").convert("RGB"),(1280,720))
+    font=ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",108)
+    shade=Image.new("RGBA",im.size)
+    dr=ImageDraw.Draw(shade)
+    for x in range(700):
+        dr.line((x,0,x,720),fill=(7,16,24,max(0,216-x*216//700)))
+    im=Image.alpha_composite(im.convert("RGBA"),shade)
+    draw=ImageDraw.Draw(im)
+    draw.text((70,225),"शरीर का",font=font,fill="#fff6de",stroke_width=2,stroke_fill="#080d16")
+    draw.text((69,360),"AC",font=font,fill="#ffc764",stroke_width=2,stroke_fill="#080d16")
+    im.convert("RGB").save(OUT/"cover_hi.jpg",quality=92,optimize=True)
+
+
+def render(lang):
+    OUT.mkdir(exist_ok=True)
+    folder=AUDIO/lang
+    info=json.loads((folder/"narration.json").read_text())
+    if info["script_sha256"]!=DIGEST or info["voice"]!=TTS_VOICES[lang] or len(info["scenes"])!=len(SCENES):
+        raise ValueError("Script/audio approval mismatch")
+    work=Path("heat-work")
+    work.mkdir(exist_ok=True)
+    cuts=[]; ts=0; cues=[]; shotlist=[]
+    for i,(scene,row) in enumerate(zip(SCENES,info["scenes"])):
+        wav=folder/row["file"]
+        with wave.open(str(wav),"rb") as f: dur=f.getnframes()/f.getframerate()
+        if not 4<=dur<=32:
+            raise ValueError("Scene duration outside acceptable range: "+scene["id"])
+        total=round(dur*FPS)+7
+        # Three purposeful framings, using both art sources. Use confirmed sentence boundaries when available.
+        refs=(0,1,0) if i in (0,2,6,10,11,13) else (1,0,1)
+        cue_frames=[round(c["end"]*FPS) for c in row["cues"][:-1]]
+        split=[0]
+        for frac in (.30,.64):
+            target=round(total*frac)
+            viable=[x for x in cue_frames if abs(x-target)<=round(.8*FPS) and x>=split[-1]+2*FPS and x<=total-2*FPS]
+            split.append(min(viable,key=lambda x:abs(x-target),default=target))
+        split.append(total)
+        ins=[]; graphs=[]; n_motion=0
+        for j,ref in enumerate(refs):
+            ins+=["-i",str(ART/f"{i:02}-{ref}.jpg")]
+            amount=split[j+1]-split[j]
+            start,end=((1.015,1.075),(1.09,1.023),(1.13,1.21))[j]
+            step=(end-start)/amount
+            # Drift takes place within the frame. Alternate drift directions for wide and close angles.
+            x="(iw-iw/zoom)*"+("(.36+.24*on/"+str(amount)+")" if i%2==0 else "(.64-.24*on/"+str(amount)+")")
+            chain=f"[{j}:v]scale=2560:-1,zoompan=z='{start}+on*{step:.8f}':x='{x}':y='(ih-ih/zoom)*.47':d={amount}:s=1920x1080:fps={FPS},setsar=1,format=yuv420p"
+            fx=scene["id"] in ("physics","humidity") and j==1
+            graphs.append(chain+("[plate]" if fx else f"[v{j}]"))
+            if fx:
+                n_motion=amount
+            shotlist.append({"id":scene["id"],"source":f"{i:02}-{ref}.jpg","start":round(ts+split[j]/FPS,3),"motion":"evaporation overlay" if fx else "camera"})
+        ins+=["-i",str(wav)]
+        if n_motion:
+            loc=work/f"motion{i:02}"
+            motion_layer(loc,n_motion,scene["id"])
+            ins+=["-framerate",str(FPS),"-i",str(loc/"%04d.png")]
+            graphs.extend(["[4:v]scale=1920:1080:flags=bicubic[particles]","[plate][particles]overlay=shortest=1[v1]"])
+        graphs.append("[v0][v1][v2]concat=n=3:v=1:a=0[final]")
+        path=work/f"cut{i:02}.mp4"
+        ff(["-y","-filter_complex_threads","1"]+ins+["-filter_complex",";".join(graphs),"-map","[final]","-map","3:a","-t",str(total/FPS),"-af","apad",
+            "-c:v","libx264","-threads","2","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-ar","48000","-b:a","160k",str(path)],timeout=260)
+        cuts.append(f"file '{path.resolve()}'")
+        for cue in row["cues"]: cues.append((ts+cue["start"],ts+cue["end"],cue["text"]))
+        ts+=total/FPS
+        print("Rendered",scene["id"],f"{dur:.1f}s",flush=True)
+    if not 130<=ts<=330: raise RuntimeError("Long video duration outside editorial scope")
+    srt=OUT/"captions_hi.srt"
+    complete=all(row["cues"] for row in info["scenes"])
+    if complete:
+        srt.write_text("\n".join(f"{i}\n{timestamp(a)} --> {timestamp(b)}\n{s}\n" for i,(a,b,s) in enumerate(cues,1)))
+    listing=work/"cuts.txt"
+    listing.write_text("\n".join(cuts)+"\n")
+    out=OUT/"hindi-ancient-heat.mp4"
+    # Preserve cinematic framing; offer editable SRT rather than obscuring the art.
+    ff(["-y","-f","concat","-safe","0","-i",str(listing),"-c:v","copy","-af","highpass=f=62,loudnorm=I=-16:TP=-1.5:LRA=8",
+        "-ar","48000","-c:a","aac","-b:a","160k","-movflags","+faststart",str(out)],timeout=330)
+    p=subprocess.run(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(out)],check=True,capture_output=True,text=True)
+    media=json.loads(p.stdout)
+    stream=next(x for x in media["streams"] if x["codec_type"]=="video")
+    duration=float(media["format"]["duration"])
+    assert (stream["width"],stream["height"])==(1920,1080) and abs(duration-ts)<2
+    assert any(s["codec_type"]=="audio" for s in media["streams"])
+    make_cover()
+    sheet=Image.new("RGB",(1600,6*180))
+    for i in range(len(SCENES)*2):
+        im=ImageOps.fit(Image.open(ART/f"{i//2:02}-{i%2}.jpg"),(320,180))
+        sheet.paste(im,((i%5)*320,(i//5)*180))
+    sheet.save(OUT/"review-board.jpg",quality=92)
+    report={"duration":duration,"title":STORY["title"][lang],"provider":info["provider"],"voice":info["voice"],"source_urls":STORY["sources"],"art_model":"FLUX.1 Schnell","shot_list":shotlist,"script_sha256":DIGEST,"media_sha256":hashlib.sha256(out.read_bytes()).hexdigest(),"aligned_srt":complete}
+    (OUT/"report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
+    print(f"Verified Hindi 1080p draft: {duration:.1f}s, {len(shotlist)} cuts.",flush=True)
+
+
+if __name__=="__main__":
+    {"voice":voice,"image":image,"render":render}[sys.argv[1]](*sys.argv[2:])
