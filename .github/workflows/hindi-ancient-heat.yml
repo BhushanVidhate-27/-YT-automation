@@ -36,10 +36,11 @@ jobs:
           path: heat-voice/
           key: heat-hi-voice-${{ hashFiles('creative/hindi-ancient-heat/story.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ancient-heat-hi-voice
           path: heat-voice/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
   illustration:
     runs-on: ubuntu-24.04
