@@ -1,0 +1,94 @@
+name: Dec 6 morning Short drafts and channel preflight
+on:
+  push:
+    branches: [drafts/morning-shorts-dec06]
+    paths: [ops/morning-shorts-dec06.json]
+permissions:
+  contents: read
+concurrency:
+  group: one-off-morning-shorts-20261206
+  cancel-in-progress: false
+jobs:
+  draft:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {lang: en, cf: ENGLISH, voice: ENGLISH}
+          - {lang: hi, cf: BACKUP, voice: HINDI}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    env:
+      ANCIENT_IMAGE_FREE_CONFIRMED: 'true'
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets[format('CLOUDFLARE_ACCOUNT_ID_{0}', matrix.cf)] }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets[format('CLOUDFLARE_API_TOKEN_{0}', matrix.cf)] }}
+      GEMINI_API_KEY: ${{ secrets[format('GEMINI_API_KEY_{0}', matrix.voice)] }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_VOICE_EN: Charon
+      GOOGLE_TTS_VOICE_HI: Kore
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libsndfile1
+          python -m pip install 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - uses: actions/cache/restore@v4
+        with:
+          path: new-short-art
+          key: morning-dec06-shorts-${{ matrix.lang }}-${{ hashFiles('creative/new-shorts-dec05/*.json') }}-${{ github.run_attempt }}
+          restore-keys: morning-dec06-shorts-${{ matrix.lang }}-${{ hashFiles('creative/new-shorts-dec05/*.json') }}-
+      - name: Render model illustrations, Google narration and captions
+        run: python -u creative/new-shorts-dec05/render_pair.py ${{ matrix.lang }}
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('new-short-art/*.jpg') != ''
+        with:
+          path: new-short-art
+          key: morning-dec06-shorts-${{ matrix.lang }}-${{ hashFiles('creative/new-shorts-dec05/*.json') }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: morning-dec06-shorts-${{ matrix.lang }}
+          path: |
+            new-short-art/*.jpg
+            new-short-output/*.mp4
+            new-short-output/report.json
+            new-short-output/captions.srt
+            new-short-output/*.jpg
+          if-no-files-found: ignore
+          retention-days: 14
+  auth:
+    name: Confirm YouTube publishing access
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [ENGLISH, HINDI]
+    env:
+      CLIENT: ${{ secrets[format('YT_CLIENT_ID_{0}', matrix.channel)] }}
+      KEY: ${{ secrets[format('YT_CLIENT_SECRET_{0}', matrix.channel)] }}
+      TOKEN: ${{ secrets[format('YT_REFRESH_TOKEN_{0}', matrix.channel)] }}
+      CHANNEL: ${{ secrets[format('YT_CHANNEL_ID_{0}', matrix.channel)] }}
+    steps:
+      - name: Refresh only; verify channel identity
+        run: |
+          python - <<'PY'
+          import json,os,urllib.request,urllib.parse
+          from urllib.error import HTTPError
+          def read(req):
+              with urllib.request.urlopen(req,timeout=20) as fh: return json.load(fh)
+          try:
+              auth=read(urllib.request.Request("https://oauth2.googleapis.com/token",data=urllib.parse.urlencode(dict(client_id=os.environ["CLIENT"],client_secret=os.environ["KEY"],refresh_token=os.environ["TOKEN"],grant_type="refresh_token")).encode()))
+          except HTTPError as e:
+              detail=json.load(e).get("error","unknown_error")
+              print("PUBLISH_AUTH_REFRESH_BLOCKED",e.code, detail if detail in ("invalid_grant","invalid_client","unauthorized_client") else "other")
+              raise SystemExit(2)
+          import re
+          if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}",os.environ["CHANNEL"]): raise SystemExit("EXPECTED_CHANNEL_NOT_CONFIGURED")
+          result=read(urllib.request.Request("https://youtube.googleapis.com/youtube/v3/channels?part=id&mine=true",headers={"Authorization":"Bearer "+auth["access_token"]}))
+          if [item["id"] for item in result.get("items",[])] != [os.environ["CHANNEL"]]: raise SystemExit("UPLOAD_ACCOUNT_MISMATCH")
+          print("PUBLISH_AUTH_CHANNEL_MATCH")
+          PY

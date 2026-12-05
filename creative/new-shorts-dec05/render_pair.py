@@ -5,8 +5,8 @@ import shorts_google_voice as g
 
 lang=sys.argv[1]
 p=Path(__file__).parent
-marker=json.loads(Path("ops/new-shorts-dec05.json").read_text())
-assert marker=={"episodes":["roman-road-mile-marker","harappan-stone-weights"],"delivery":"artifacts-only"}
+marker=json.loads(Path("ops/morning-shorts-dec06.json").read_text())
+assert marker=={"episodes":["egypt-senet-piece","roman-wax-eraser"],"delivery":"artifacts-only"}
 b=s.brief(json.loads((p/f"{lang}.json").read_text()))
 assert b["language"]==lang and b["id"] in marker["episodes"]
 a=Path("new-short-art")

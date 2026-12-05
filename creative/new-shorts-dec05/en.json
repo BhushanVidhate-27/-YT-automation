@@ -1,83 +1,83 @@
 {
-  "id": "roman-road-mile-marker",
+  "id": "egypt-senet-piece",
   "language": "en",
-  "title": "How Romans Knew How Far They Had to Walk",
-  "thumbnail_label": "Roman Road Signs",
-  "style": "Original 2D cinema stickman animation still, clean heavy outlines. Same short round-headed traveler, muted teal cloak and ochre tunic, leather sandals, small simple woven shoulder bag. Roman northern Italy around 300 CE, pale limestone, grey flagstones, deep teal shadows and late afternoon amber light. Phone-readable objects, no modern objects, no captions.",
+  "title": "Ancient Egypt’s Board Game Had an Afterlife",
+  "thumbnail_label": "Afterlife Board Game",
+  "style": "Original cinematic 2D stickman animation. Ancient Egyptian linen, rounded black stick figures, warm amber lamplight and deep teal shadows. Clear wooden board with stone cone and spool counters, ancient material culture; focus on partial board so no entire grid in frame. No typography, no modern props, no captions.",
   "sources": [
     {
-      "id": "padua",
-      "url": "https://doc.beniculturali.unipd.it/collection/2/good/68"
+      "id": "museum",
+      "url": "https://www.metmuseum.org/art/collection/search/548482"
     }
   ],
   "beats": [
     {
-      "image_prompt": "Low angle, close shot of a rough upright cylindrical limestone milestone standing beside an open Roman road, not blocking it. Traveler leaning toward the stone, head and stone both in middle of image.",
-      "narration": "No map. No phone. Just a stone telling you how far you'd walked.",
+      "narration": "Imagine playing a board game where the obstacles stood for dangers in the afterlife.",
+      "image_prompt": "Ground-level macro, one ivory cone game counter in sharp foreground, two ancient Egyptian stick figures playing a wooden board game just beyond it, amber lamp.",
+      "alt_prompt": "Extreme close-up of a single cone piece casting a long shadow across a few wooden squares; only section of board visible.",
       "sources": [
-        "padua"
+        "museum"
       ],
       "thumbnail": {
         "role": "hook",
         "subject_box": [
-          0.2,
-          0.2,
-          0.8,
-          0.8
+          0.18,
+          0.17,
+          0.82,
+          0.82
         ]
-      },
-      "alt_prompt": "Extreme close-up, Roman traveler's sandaled feet come to a stop on the edge of a flagstone road, weathered cylindrical stone marker visibly standing on the shoulder in the middle ground. No writing."
+      }
     },
     {
-      "image_prompt": "Close shot of a weathered upright stone cylinder, the engraving has three straight vertical strokes separated evenly on stone. Traveler's hand pointing near the strokes, not covering them.",
-      "narration": "Near Padua, a real Roman milestone ends with three strokes: the Roman number three.",
+      "narration": "In ancient Egypt, people played Senet on a board with thirty squares.",
+      "image_prompt": "Over-shoulder ancient Egyptian stick figure in linen looking toward corner of rectangular wooden game box, carved grid extends out of frame, two types of stone counter.",
+      "alt_prompt": "Side close view of wooden box corner, neatly carved shallow square divisions and a pale cone and dark spool piece, shallow focus and bold foreground.",
       "sources": [
-        "padua"
+        "museum"
       ],
       "thumbnail": {
         "role": "proof",
         "subject_box": [
-          0.2,
-          0.2,
-          0.8,
-          0.8
+          0.18,
+          0.17,
+          0.82,
+          0.82
         ]
-      },
-      "alt_prompt": "Macro shot of weathered pale stone with three simple evenly spaced straight vertical incisions III, side light casts thin shadows in each cut. No other letters or marks."
+      }
     },
     {
-      "image_prompt": "Wide side view from the Roman road near Camin, stride implied. Milestone at the side, traveler in front and walled Roman town visible as a distant illustration, no on-image text.",
-      "narration": "It marked three Roman miles from the city to a place we now call Camin.",
+      "narration": "Later, Senet took on another meaning. Its obstacles could represent hazards on the journey to the afterlife.",
+      "image_prompt": "Visual metaphor only: small stick figure with linen cloak at entrance to imagined deep teal stone passage, symbolic square floor stones and warm light far beyond, no monsters, no text.",
+      "alt_prompt": "High angle silhouetted ancient stick figure between lit square stones in symbolic dark stone corridor, final opening illuminated.",
       "sources": [
-        "padua"
+        "museum"
       ],
       "thumbnail": {
         "role": "context",
         "subject_box": [
-          0.2,
-          0.2,
-          0.8,
-          0.8
+          0.18,
+          0.17,
+          0.82,
+          0.82
         ]
-      },
-      "alt_prompt": "Over-the-shoulder look from the Roman traveler's left toward distant Late Roman walls amid fields, open flagstone road leading into them. Milestone at the left shoulder, out of the roadway."
+      }
     },
     {
-      "image_prompt": "Low shot past the same roadside marker, the little traveler now walking toward the horizon on a broad Roman stone road. Mile marker clearly standing on shoulder.",
-      "narration": "Long before navigation apps, the road itself told you where you were.",
+      "narration": "So that little wooden board could stand for an entire journey.",
+      "image_prompt": "Reverse angle on two ancient Egyptian players across wood tabletop, miniature cone in middle clearly visible, warm faces and amber lamplight.",
+      "alt_prompt": "Overhead close crop of one ivory gaming piece on a single wood square and a long triangular shadow, visual callback to opening.",
       "sources": [
-        "padua"
+        "museum"
       ],
       "thumbnail": {
         "role": "context",
         "subject_box": [
-          0.2,
-          0.2,
-          0.8,
-          0.8
+          0.18,
+          0.17,
+          0.82,
+          0.82
         ]
-      },
-      "alt_prompt": "Ground-level trailing view of same teal cloaked traveler walking away, long amber shadow and broad stone roadway stretching into the distance, no modern skyline."
+      }
     }
   ]
 }

@@ -1,91 +1,83 @@
 {
-  "id": "harappan-stone-weights",
+  "id": "roman-wax-eraser",
   "language": "hi",
-  "title": "हड़प्पा के छोटे पत्थर किस काम आते थे?",
-  "thumbnail_label": "पत्थर वाले बाट",
-  "style": "Original cinematic 2D stickman drawing with clean black outlines; recurring curious round-headed ancient Indus trader with dark simple headband and light ochre draped cotton, terracotta brick and muted teal backgrounds. Clearly distinct banded grey cube-shaped chert blocks with flat facets and sharp corners. No modern objects, letters or captions.",
+  "title": "रोमन लोग लिखी हुई गलती कैसे मिटाते थे?",
+  "thumbnail_label": "रोमन इरेज़र",
+  "style": "Original cinematic black-line 2D stickman. Consistent ancient Roman student wearing ochre tunic and dark teal shoulder sash, round black-line head, wax tablet on simple wooden desk, terracotta and muted teal daylight. Writing tool is single thin iron rod with sharp point and a flat squared opposite end, not a knife. No modern objects, digits, readable letters or captions.",
   "sources": [
     {
-      "id": "ashmolean",
-      "url": "https://jameelcentre.ashmolean.org/collection/8/object/11117"
-    },
-    {
-      "id": "kenoyer",
-      "url": "https://www.harappa.com/sites/default/files/pdf/Kenoyer%202010%20Measuring%20the%20Harappan%20World.pdf"
+      "id": "museum",
+      "url": "https://www.londonmuseum.org.uk/collections/v/object-9789/stylus/"
     }
   ],
   "beats": [
     {
-      "image_prompt": "Close view of a round-headed stickman holding a tiny grey geometric stone cube above his open palm, eyebrow raised; two more grey cubes different sizes on counter, ancient brick background.",
-      "narration": "ये छोटे पत्थर खिलौने नहीं थे। हड़प्पा में इनसे सामान का वज़न नापा जाता था।",
+      "narration": "गलती हो गई? पुराने रोम में लिखने वाली कलम को बस पलट दो।",
+      "image_prompt": "Close-up expressive Roman stick figure looking surprised at a simple recessed dark wax wooden tablet and holding narrow metal stylus above it, both tool ends visible.",
+      "alt_prompt": "Macro view on thin Roman stylus held horizontal above dark beeswax in shallow wooden tray, point and flat square end visible.",
       "sources": [
-        "ashmolean",
-        "kenoyer"
+        "museum"
       ],
       "thumbnail": {
         "role": "hook",
         "subject_box": [
-          0.2,
-          0.2,
-          0.8,
-          0.8
+          0.18,
+          0.17,
+          0.82,
+          0.82
         ]
-      },
-      "alt_prompt": "Extreme macro of single grey banded cubic chert stone resting on open stickman palm; clay market counter soft in background, the flat planes of stone immediately clear."
+      }
     },
     {
-      "image_prompt": "Three simple clearly separate solid banded grey stone cubes arranged from small to large on warm clay counter. All cubic, no written marks; centered catalog-style close-up.",
-      "narration": "पुरातत्वविदों को ऐसे चौकोर बाट मिले हैं। दिखते एक जैसे हैं, लेकिन इनके वज़न अलग हैं।",
+      "narration": "लकड़ी की तख्ती में मोम होता था। नुकीले सिरे से उस पर निशान बनते थे।",
+      "image_prompt": "Side macro on sharp end touching recessed dark wax in a wood frame, one small incised line behind sharp point, focus on tool touching wax only.",
+      "alt_prompt": "Overhead view of cropped wax tray edge, thin metal tip poised near two simple unreadable scratches, no ink or brush.",
       "sources": [
-        "ashmolean",
-        "kenoyer"
+        "museum"
       ],
       "thumbnail": {
         "role": "proof",
         "subject_box": [
-          0.2,
-          0.2,
-          0.8,
-          0.8
+          0.18,
+          0.17,
+          0.82,
+          0.82
         ]
-      },
-      "alt_prompt": "Bird's eye view of four distinct sized grey square chert cubes on a flat warm brick counter, in size order with separated silhouettes and absolutely no writing."
+      }
     },
     {
-      "image_prompt": "A clear horizontal two-pan beam balance, stand in center, two suspended shallow pans exactly level. One pan holds a grey cube, other a small pouch. Trader stands behind with both hands clear. Ancient market stall, no text.",
-      "narration": "एक पलड़े में बाट, दूसरे में सामान। दोनों बराबर हुए, तो वज़न पता चल गया।",
+      "narration": "गलती हुई तो चपटे सिरे से मोम समतल कर दिया। निशान गायब।",
+      "image_prompt": "Macro side crop of blunt squared end of a narrow metal stylus contacting already smooth dark wax in same familiar wooden frame, sharp tip not touching, no other objects.",
+      "alt_prompt": "Close detail on wooden frame and smooth wax with a short scratch nearby but no contact, clear view of flat rectangular stylus end in foreground.",
       "sources": [
-        "ashmolean",
-        "kenoyer"
+        "museum"
       ],
       "thumbnail": {
         "role": "proof",
         "subject_box": [
-          0.2,
-          0.2,
-          0.8,
-          0.8
+          0.18,
+          0.17,
+          0.82,
+          0.82
         ]
-      },
-      "alt_prompt": "Tight side-on image of level ancient two-pan scale: image clean and symmetric, direct view of one clearly visible grey stone cube in left pan and a cloth bundle in right pan. No objects near beam."
+      }
     },
     {
-      "image_prompt": "Two same-looking grey cube weights on a flat counter in foreground, ancient Indus brick market, two friendly traders behind counter. No coins, no modern packaging.",
-      "narration": "ऐसे बाट कई हड़प्पाई बस्तियों में मिले हैं। यानी तौल का तरीका सिर्फ़ एक शहर तक नहीं था।",
+      "narration": "उसी तख्ती पर फिर से लिख सकते थे। कलम भी, इरेज़र भी।",
+      "image_prompt": "Upbeat wider Roman study shot with rounded black-line student smiling, the same reusable tablet at waist height, stylus resting beside it, classical stone room.",
+      "alt_prompt": "Hero product shot of one single thin metal stylus laid diagonally beside dark wax tablet, both distinct ends visible, aged wood amber light.",
       "sources": [
-        "ashmolean",
-        "kenoyer"
+        "museum"
       ],
       "thumbnail": {
         "role": "context",
         "subject_box": [
-          0.2,
-          0.2,
-          0.8,
-          0.8
+          0.18,
+          0.17,
+          0.82,
+          0.82
         ]
-      },
-      "alt_prompt": "A gently elevated view of two adjacent ancient Indus market stalls in front of brick buildings, a chert cube on each counter, two distinct small traders in draped cotton. No modern objects."
+      }
     }
   ]
 }
