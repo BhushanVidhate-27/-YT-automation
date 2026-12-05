@@ -57,43 +57,19 @@ jobs:
                   return 'NO_DATA',None
           
           node='aiInferenceAdaptiveGroups'
-          totals=node+'(limit: 2, filter: {date_geq: "'+day+'", date_leq: "'+day+'"})'
-          seen=set()
-          for i,label in enumerate(('ORIGINAL','ENGLISH','BACKUP','2'),1):
-              account=os.getenv('ACCOUNT_'+str(i),'').strip()
-              own=os.getenv('ANALYTICS_'+str(i),'').strip()
-              shared=os.getenv('ANALYTICS_1','').strip()
-              if not re.fullmatch(r'[a-fA-F0-9]{32}',account):
-                  print(label+': ACCOUNT_SECRET_MISSING_OR_INVALID');continue
-              if account.lower() in seen:
-                  print(label+': DUPLICATE_ACCOUNT');continue
-              seen.add(account.lower())
-              candidates=[('ACCOUNT_KEY',own)]
-              if shared and shared!=own: candidates.append(('SHARED_KEY',shared))
-              ok=False
-              for key_type,token in candidates:
-                  if not token:
-                      print(label+' '+key_type+': ANALYTICS_SECRET_MISSING');continue
-                  state, result=query(account,token,'settings { '+node+' { enabled availableFields } }')
-                  if state=='OK':
-                      setting=result.get('settings',{}).get(node,{})
-                      enabled=setting.get('enabled') is True
-                      field='sum_totalNeurons' in (setting.get('availableFields') or [])
-                      print(label+' '+key_type+': ACCOUNT_VISIBLE; USAGE_DATASET_ENABLED='+str(enabled)+'; NEURON_FIELD_ADVERTISED='+str(field),flush=True)
-                  else:
-                      print(label+' '+key_type+': SETTINGS_'+state,flush=True)
-                  state,result=query(account,token,totals+' { sum { totalNeurons } }')
-                  if state=='OK':
-                      rows=result.get(node)
-                      if isinstance(rows,list) and len(rows)==1 and isinstance(rows[0],dict):
-                          total=(rows[0].get('sum') or {}).get('totalNeurons')
-                          if not isinstance(total,bool) and isinstance(total,(float,int)) and math.isfinite(total) and total>=0:
-                              used=math.ceil(total)
-                              print(json.dumps({'account':label,'key_type':key_type,'utc_day':day,'reported_used_neurons':used,'free_neurons_remaining':max(0,10000-used)}),flush=True)
-                              ok=True;break
-                      state='NO_VERIFIABLE_DAILY_TOTAL'
-                  print(label+' '+key_type+': DAILY_USAGE_'+state,flush=True)
-                  diagnostic,_=query(account,token,totals+' { count }')
-                  print(label+' '+key_type+': REQUEST_COUNT_'+diagnostic,flush=True)
-              if not ok: print(label+': QUOTA_UNVERIFIED',flush=True)
+          account=os.getenv('ACCOUNT_4','').strip()
+          token=os.getenv('ANALYTICS_1','').strip()
+          if not re.fullmatch(r'[a-fA-F0-9]{32}',account) or not token: raise SystemExit('missing credentials')
+          for offset in (0,1):
+              d=(dt.date.fromisoformat(day)-dt.timedelta(days=offset)).isoformat()
+              base=node+'(limit: 2, filter: {date_geq: "'+d+'", date_leq: "'+d+'"})'
+              for title,fields in (('total','sum { totalNeurons }'),('count','count')):
+                  state, result = query(account,token,base+' { '+fields+' }')
+                  rows=result.get(node) if isinstance(result,dict) else None
+                  vals=[]
+                  if isinstance(rows,list):
+                      for row in rows:
+                          v=(row.get('sum') or {}).get('totalNeurons') if title=='total' else row.get('count')
+                          vals.append(v if isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) else None)
+                  print(json.dumps({'quota_check':'ACCOUNT_2_SHARED_KEY','utc_day':d,'measure':title,'result':state,'rows':len(rows) if isinstance(rows,list) else None,'values':vals}),flush=True)
           PY
