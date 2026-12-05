@@ -1,0 +1,65 @@
+name: Publish the individually approved new Shorts
+on:
+  push:
+    branches: [drafts/two-new-shorts-dec05]
+    paths: [ops/publish-new-shorts-dec05.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: publish-two-new-shorts-dec05
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate exact run and reviewed languages
+        id: selection
+        run: |
+          python - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          d=json.loads(Path('ops/publish-new-shorts-dec05.json').read_text())
+          assert d['approved']=='verified-cuts-and-narration' and d['videos'] and set(d['videos'])<=set(('en','hi'))
+          assert re.fullmatch(r'[0-9]{10,20}', d['run'])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              print('run='+d['run'],file=f)
+              for k in d['videos']: print(k+'=yes',file=f)
+          PY
+      - uses: actions/download-artifact@v5
+        if: steps.selection.outputs.en == 'yes'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.selection.outputs.run }}
+          name: two-new-shorts-en
+          path: reviewed-en
+      - uses: actions/download-artifact@v5
+        if: steps.selection.outputs.hi == 'yes'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.selection.outputs.run }}
+          name: two-new-shorts-hi
+          path: reviewed-hi
+      - run: python -m pip install 'google-api-python-client>=2,<3' 'google-auth>=2,<3' 'requests>=2,<3'
+      - name: Publish selected Shorts without duplicate uploads
+        env:
+          CHANNEL_ENGLISH: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
+          CLIENT_ID_ENGLISH: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+          CLIENT_SECRET_ENGLISH: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+          REFRESH_TOKEN_ENGLISH: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+          CHANNEL_HINDI: ${{ secrets.YT_CHANNEL_ID_HINDI }}
+          CLIENT_ID_HINDI: ${{ secrets.YT_CLIENT_ID_HINDI }}
+          CLIENT_SECRET_HINDI: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
+          REFRESH_TOKEN_HINDI: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+        run: python -u creative/new-shorts-dec05/publish_pair.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: two-new-shorts-public-receipts
+          path: shorts-receipts.json
+          if-no-files-found: ignore
+          retention-days: 14
