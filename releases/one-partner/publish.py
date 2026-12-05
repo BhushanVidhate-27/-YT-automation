@@ -11,6 +11,7 @@ import time
 
 from google.oauth2.credentials import Credentials
 from google.auth.transport.requests import Request
+from google.auth.exceptions import RefreshError
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
@@ -83,14 +84,32 @@ for lang in ("hi","en"):
     suffix={"en":"ENGLISH","hi":"HINDI"}[lang]
     oauth={k:os.environ[k+"_"+suffix] for k in ("CLIENT_ID","CLIENT_SECRET","REFRESH_TOKEN")}
     for k,v in oauth.items():os.environ["YOUTUBE_"+k]=v
-    yt=youtube_client()
-    owned=yt.channels().list(part="id,snippet",mine=True).execute().get("items",[])
-    channel=os.environ["CHANNEL_"+suffix]
-    assert len(owned)==1 and owned[0]["id"]==channel
     marker=f"YT-AUTO-EPISODE:{DATA['id']}:{lang}"
-    seen=existing_uploads(yt).get(marker)
+    channel=os.environ["CHANNEL_"+suffix]
+    try:
+        yt=youtube_client()
+        owned=yt.channels().list(part="id,snippet",mine=True).execute().get("items",[])
+        if len(owned)!=1 or owned[0]["id"]!=channel:
+            d[lang]={"visibility":"not uploaded","reason":"channel identity mismatch"}
+            report()
+            print("ONE_PARTNER_BLOCKED "+lang+" channel identity mismatch",flush=True)
+            continue
+        seen=existing_uploads(yt).get(marker)
+    except RefreshError as exc:
+        reason="YouTube authorization expired or revoked" if "invalid_grant" in str(exc) else "YouTube credential refresh failed"
+        d[lang]={"visibility":"not uploaded","reason":reason}
+        report()
+        print("ONE_PARTNER_BLOCKED "+lang+" "+reason,flush=True)
+        continue
+    except HttpError as exc:
+        d[lang]={"visibility":"not uploaded","reason":outcome(exc)}
+        report()
+        print("ONE_PARTNER_BLOCKED "+lang+" "+outcome(exc),flush=True)
+        continue
     prepared[lang]=(spec,output,cover,yt,channel,marker,seen,oauth)
-assert prepared["en"][4]!=prepared["hi"][4]
+    print("ONE_PARTNER_AUTHORIZED "+lang,flush=True)
+assert len(prepared)>0, "Neither saved YouTube authorization worked; no videos uploaded"
+assert len({v[4] for v in prepared.values()})==len(prepared)
 
 for lang,(spec,m,cover,yt,channel,marker,seen,oauth) in prepared.items():
     if seen:
