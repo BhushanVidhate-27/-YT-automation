@@ -1,0 +1,66 @@
+{
+  "delivery": "artifacts-only",
+  "brief": {
+    "id": "firelight-or-phone",
+    "language": "en",
+    "title": "Firelight vs. Your Phone",
+    "thumbnail_label": "Fire or Feed?",
+    "style": "Premium 2D cinematic stickman illustrations with round pale heads, clean thin charcoal limbs, expressive eyes, hand-painted grain and deep midnight navy. One modern recurring character in charcoal sweater, contrasted with historically non-specific storytellers in simple muted earth-tone wraps. Bright cyan modern rectangles against amber firelight. Readable value contrast, vertical portrait composition, no logos, no letters, no text.",
+    "sources": [
+      {
+        "id": "firelight-study",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/25246574/"
+      }
+    ],
+    "beats": [
+      {
+        "narration": "Your brain was built for firelight, not for this glowing rectangle.",
+        "image_prompt": "Extreme close-up modern round-headed stickman in a dark room, eyes immediately snap into view above their plain rectangular phone, cyan screen cuts across one cheek, subtle blue highlights, expressive eyes, strong graphic composition.",
+        "alt_prompt": "Match cut, close-up of fire glowing amber on an ancient storyteller's round face, framing and eye position mirror the blue phone-lit face.",
+        "sources": [
+          "firelight-study"
+        ]
+      },
+      {
+        "narration": "Long before screens, people gathered around fires. In one study, firelight talk often turned to stories.",
+        "image_prompt": "Low angle across campfire logs, bright sparks rise through portrait frame, silhouettes of a small group behind it, no modern objects.",
+        "alt_prompt": "Wide nighttime storytelling circle, one person gesturing while others lean forward, soft amber flames and deep navy beyond the ring.",
+        "sources": [
+          "firelight-study"
+        ]
+      },
+      {
+        "narration": "Firelight is dim and flickering. Compare that to the bright, flat glow of your phone.",
+        "image_prompt": "Graphic contrast panel inside one vertical frame: deep amber fire glow on left and a cold cyan modern phone face on right, balanced subject, no typography.",
+        "alt_prompt": "Macro of thumb hovering over a plain luminous phone screen, no content, bokeh, dark room.",
+        "sources": [
+          "firelight-study"
+        ]
+      },
+      {
+        "narration": "No notifications. No pause button. Just faces and voices, right there with you.",
+        "image_prompt": "Overhead shot of a shared bowl passing between several stylized hands around the fire; simple clear anatomy and bowls, centered action.",
+        "alt_prompt": "Extreme close-up of an ancient listener's eyes, reflected flame, warm sculpted light and empathetic expression, no phone or text.",
+        "sources": [
+          "firelight-study"
+        ]
+      },
+      {
+        "narration": "Listen for the crackle. Now look at what we swapped it for: a feed that never ends.",
+        "image_prompt": "Macro glowing embers burning low, faint orange particles against nearly black, strong depth and texture.",
+        "alt_prompt": "Thumb rapidly scrolling a simple abstract phone feed with unlabeled blocks, blue light on tired stickman eyes, implied motion through shapes not written words.",
+        "sources": [
+          "firelight-study"
+        ]
+      },
+      {
+        "narration": "So tonight, put the rectangle down and find a real glow. Your brain already knows the way back. Follow for more.",
+        "image_prompt": "A hand places a phone face down on a dark wood table, small amber shaded lamp illuminates the far side, one clear forward action, cinematic close shot.",
+        "alt_prompt": "Pull-back composition of the same modern round-headed character looking into a pool of dim amber lamplight instead of a screen, phone dark on table, an empty black border for the loop; title-free.",
+        "sources": [
+          "firelight-study"
+        ]
+      }
+    ]
+  }
+}
