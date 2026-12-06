@@ -1,0 +1,90 @@
+name: vidIQ read-only research pilot
+on:
+  workflow_dispatch:
+  push:
+    branches: [checks/vidiq-research-pilot]
+    paths: [.github/workflows/vidiq-research-pilot.yml]
+permissions: {}
+concurrency:
+  group: vidiq-research-pilot
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify official vidIQ API-key connection
+        env:
+          VIDIQ_API_KEY: ${{ secrets.VIDIQ_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.error, urllib.request
+
+          endpoint = "https://mcp.vidiq.com/mcp"
+          key = os.environ.get("VIDIQ_API_KEY", "").strip()
+          if not key:
+              sys.exit("Required Actions secret VIDIQ_API_KEY is missing.")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect)
+          headers = {
+              "Authorization": "Bearer " + key,
+              "Content-Type": "application/json",
+              "Accept": "application/json, text/event-stream",
+          }
+
+          def rpc(method, params, ident=None):
+              body = {"jsonrpc": "2.0", "method": method, "params": params}
+              if ident is not None:
+                  body["id"] = ident
+              request = urllib.request.Request(endpoint, data=json.dumps(body).encode(), headers=headers)
+              try:
+                  with opener.open(request, timeout=25) as response:
+                      if response.headers.get("Mcp-Session-Id"):
+                          headers["Mcp-Session-Id"] = response.headers["Mcp-Session-Id"]
+                      if ident is None:
+                          return {}
+                      if response.headers.get_content_type() == "text/event-stream":
+                          lines = []
+                          for raw in response:
+                              line = raw.decode().rstrip("\r\n")
+                              if line.startswith("data:"):
+                                  lines.append(line[5:].lstrip())
+                              elif not line and lines:
+                                  reply = json.loads("\n".join(lines))
+                                  lines.clear()
+                                  if reply.get("id") == ident:
+                                      break
+                          else:
+                              sys.exit("No matching MCP response for " + method)
+                      else:
+                          reply = json.load(response)
+              except urllib.error.HTTPError as exc:
+                  sys.exit(f"vidIQ {method} returned HTTP {exc.code}.")
+              except (OSError, ValueError):
+                  sys.exit("Unable to read vidIQ response for " + method)
+              if reply.get("id") != ident or "error" in reply or "result" not in reply:
+                  sys.exit("vidIQ rejected " + method)
+              return reply["result"]
+
+          init = rpc("initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "casual1x-research", "version": "1.0.0"}}, 1)
+          version = init.get("protocolVersion", "")
+          if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", version):
+              sys.exit("Invalid negotiated MCP protocol.")
+          headers["MCP-Protocol-Version"] = version
+          rpc("notifications/initialized", {})
+          tools = rpc("tools/list", {}, 2).get("tools", [])
+          names = sorted(t["name"] for t in tools if re.fullmatch(r"[A-Za-z0-9_-]{1,100}", t.get("name", "")))
+          outliers = [name for name in names if "outlier" in name.lower()]
+          balances = [t for t in tools if t.get("name") in names and "credit" in t["name"].lower() and "balance" in t["name"].lower() and not t.get("inputSchema", {}).get("required")]
+          if not outliers:
+              sys.exit("vidIQ connected but no outlier research tool is available.")
+          print("Outlier tools available: " + ", ".join(outliers))
+          if balances:
+              result = rpc("tools/call", {"name": balances[0]["name"], "arguments": {}}, 3)
+              if result.get("isError"):
+                  sys.exit("vidIQ refused the read-only balance check.")
+              print("VIDIQ_BALANCE_CHECK_OK")
+          print("VIDIQ_CONNECTION_OK")
+          PY
