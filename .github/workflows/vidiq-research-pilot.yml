@@ -86,15 +86,12 @@ jobs:
               if result.get("isError"):
                   sys.exit("vidIQ refused the read-only balance check.")
               print("VIDIQ_BALANCE_CHECK_OK")
-          queries = [
-              ("en", "surprising everyday inventions in ancient history"),
-              ("hi", "प्राचीन भारत रोजमर्रा की अनोखी चीजें और आविष्कार"),
-          ]
-          for i, (language, keyword) in enumerate(queries, 4):
-              args = {"keyword": keyword, "language": language, "contentType": "short", "limit": 8, "sort": "score"}
-              data = rpc("tools/call", {"name": "vidiq_outliers", "arguments": args}, i)
-              if data.get("isError"):
-                  sys.exit("Outlier research rejected for " + language)
-              print("VIDIQ_RESEARCH_" + language + " " + json.dumps(data, ensure_ascii=True)[:16000])
+          args = {"keyword": "प्राचीन भारत", "language": "hi", "contentType": "short", "limit": 8}
+          data = rpc("tools/call", {"name": "vidiq_outliers", "arguments": args}, 4)
+          if data.get("isError"):
+              sys.exit("Hindi outlier research: " + str(data.get("content", [{}])[0].get("text", ""))[:450])
+          raw = data["structuredContent"]["data"]
+          results = next((v for v in raw.values() if isinstance(v, list) and v and v[0].get("videoId")), [])
+          print("VIDIQ_HINDI " + json.dumps([{k:x.get(k) for k in ("videoId","videoTitle","channelTitle","viewCount","breakoutScore")} for x in results], ensure_ascii=True))
           print("VIDIQ_CONNECTION_OK")
           PY
