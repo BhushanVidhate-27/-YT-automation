@@ -1,0 +1,80 @@
+{
+  "title_en": "How Did Ancient People Cook Without Pots?",
+  "title_hi": "बर्तन के बिना पुराने लोग खाना कैसे पकाते थे?",
+  "sources": [
+    {
+      "url": "https://link.springer.com/article/10.1007/s12520-023-01843-z",
+      "label": "University of York wet-cooking experiments: hot-stone boiling and direct-heat comparison"
+    },
+    {
+      "url": "https://www.sciencedirect.com/science/article/abs/pii/S1040618214004546",
+      "label": "Shuidonggou Locality 12, northern China: primary excavation and stone-boiling interpretation"
+    },
+    {
+      "url": "https://journals.sagepub.com/doi/10.1177/0197693117696533",
+      "label": "Experimental comparison of fire-cracked rock from several activity types"
+    }
+  ],
+  "beats": [
+    {
+      "en": "What if the most useful thing in your kitchen was a rock? Not a stone pot. Just an ordinary-looking stone. In one old cooking method, the water stayed away from the fire. What went into the water was the heat.",
+      "hi": "सोचो, रसोई में सबसे काम की चीज़ एक पत्थर हो। पत्थर का बर्तन नहीं, बस एक साधारण-सा पत्थर। पुराने ज़माने में खाना पकाने का एक तरीका ऐसा था जिसमें पानी आग से दूर रहता था। पानी तक पहुँचती थी बस उसकी गर्मी।",
+      "visual": "HOOK, 16:9 original 2D reconstruction. On opposite halves, a small hearth and a shallow hide-lined water basin with no fire beneath it; a stylized thin trail of amber draws the eye from hot stone to water. Distinct props, no text."
+    },
+    {
+      "en": "If you can roast something over a fire, why bother with water? Because a roast and a broth are different jobs. The puzzle wasn't how to make a flame. It was how to put that flame's heat into a container you couldn't simply put on the coals.",
+      "hi": "आग पर सीधे भून सकते थे, तो पानी की क्या ज़रूरत थी? क्योंकि किसी चीज़ को भूनना और उसका शोरबा बनाना अलग काम हैं। सवाल आग जलाने का नहीं था। सवाल था उस बर्तन तक गर्मी कैसे पहुँचे, जिसे अंगारों पर रखना आसान नहीं था।",
+      "visual": "Overhead visual contrast in two shots: food roasting directly over embers, then a water-holding hide pouch set safely to the side. Stylized hypothetical reconstruction, no plastic, no metal, no text."
+    },
+    {
+      "en": "Here's what they could move instead: a heated stone. Once it was in the water, heat passed out of the stone and into the liquid. The rock wasn't an ingredient. Think of it as a little battery, except what it carried was heat.",
+      "hi": "तो उन्होंने पानी नहीं, गरम पत्थर उठाया। वह पानी में गया, तो उसकी गर्मी पानी में फैलने लगी। पत्थर खाने की चीज़ नहीं था। उसे एक छोटी बैटरी समझो। बस वह बिजली नहीं, गर्मी लेकर जाता था।",
+      "visual": "Close-up cross-section of one round dark stone entering clear water, soft amber ripples moving outward as a visual metaphor, no explosion, no giant red-hot boulder. No text."
+    },
+    {
+      "en": "A single stone soon gives up its heat. That's why the clever part was not the first splash; it was keeping the heat coming. Stones could take turns between the fire and the water so the next one was ready before the last one cooled.",
+      "hi": "एक पत्थर अपनी गर्मी देकर जल्दी ठंडा हो जाता है। इसलिए असली तरकीब पहली छपाक नहीं थी। असली तरकीब थी गर्मी लगातार पहुँचाना। कुछ पत्थर पानी में होते, कुछ आग के पास। एक ठंडा पड़ता, तो अगला तैयार होता।",
+      "visual": "Two distinct pools in a clean side view: a small cluster of stones warming, and one stone visible in the water vessel off the hearth. Match-cut a cooled dark stone with a warmer one; no instructional labels or temperature numbers."
+    },
+    {
+      "en": "Archaeologists call this stone boiling, but the name can be misleading. The stones don't boil. The water does, if it gets hot enough. It also wasn't a stage that everybody on Earth went through before pottery. It was one solution among many.",
+      "hi": "पुरातत्वविद इसे स्टोन बॉइलिंग कहते हैं। नाम सुनकर भ्रम हो सकता है। उबलता पत्थर नहीं, पानी है, वह भी तब जब उसे पर्याप्त गर्मी मिले। और ऐसा नहीं कि मिट्टी के बर्तन आने से पहले दुनिया में हर कोई यही करता था। यह कई तरीकों में से एक था।",
+      "visual": "Water surface goes from ripples to visible bubbles in a tightly framed conceptual shot. Cut to three uncluttered silhouettes: spit roasting, earth oven, and an off-fire water vessel. No map arrows implying a universal progression."
+    },
+    {
+      "en": "Now for the part that sounds made up. At the University of York, researchers tested whether a soft animal-membrane container could hold water while hot stones did the heating. In that trial, they used a pouch made from a pig's stomach, not a ceramic pot.",
+      "hi": "अब वह बात जो सुनकर मन करे, ऐसा भी होता है? यूनिवर्सिटी ऑफ़ यॉर्क के शोधकर्ताओं ने जाँचा कि क्या जानवर की झिल्ली से बनी थैली में गरम पत्थरों से पानी उबाला जा सकता है। उस प्रयोग में मिट्टी का बर्तन नहीं था। उन्होंने सूअर के पेट की झिल्ली से बनी थैली इस्तेमाल की।",
+      "visual": "Clearly modern experiment reconstruction: gloved hands, simple translucent pouch hanging from a wooden frame, and a small temperature probe in the water. Not a gross anatomy scene; no ancient people in this experiment shot."
+    },
+    {
+      "en": "It worked: the water boiled. But the experiment didn't end with a sparkling bowl of soup. The pouch shrank, and ash and grit ended up in the water. That's a better story than a perfect invention. It tells us what the method could do and what it cost in effort.",
+      "hi": "तरीका चला। पानी उबल गया। लेकिन नतीजा साफ़-सुथरे सूप जैसा नहीं था। थैली सिकुड़ गई और पानी में राख व मिट्टी के कण आ गए। यही बात प्रयोग को दिलचस्प बनाती है। इससे पता चलता है कि तरीका क्या कर सकता था, और इसमें कितनी मेहनत लगती थी।",
+      "visual": "Modern experiment close-up, vignettes of steam, a visibly smaller pouch silhouette and floating specks. No edible serving, no claim of sanitation or danger-free practical instructions."
+    },
+    {
+      "en": "An experiment shows that something can work. It doesn't prove that a particular community did it. For that, researchers need a different kind of clue. A soft pouch may leave very little behind. The stones can still be there long after the container is gone.",
+      "hi": "प्रयोग बताता है कि कोई तरीका काम कर सकता है। इससे यह साबित नहीं होता कि किसी खास समुदाय ने वही तरीका अपनाया था। उसके लिए अलग सुराग चाहिए। मुलायम थैली का निशान मिट सकता है। पत्थर उसके बहुत बाद तक बचे रह सकते हैं।",
+      "visual": "Match cut from a soft pouch disappearing in a time transition to a durable cracked cobble in soil. Keep the transition conceptual rather than showing a definite ancient deposit."
+    },
+    {
+      "en": "At Shuidonggou in northern China, excavators found a concentration of fractured, heat-altered stone in a layer rich with ash. The team compared the pieces with rocks from experiments. Their interpretation: some of those stones had been heated and put into water around eleven to twelve thousand years ago.",
+      "hi": "उत्तरी चीन के शुइदोंगगौ में खुदाई के दौरान राख वाली एक परत में बहुत सारे टूटे, गर्मी से बदले पत्थर मिले। टीम ने उनकी तुलना प्रयोग के पत्थरों से की। उनका निष्कर्ष था कि करीब ग्यारह से बारह हज़ार साल पहले वहाँ कुछ पत्थर गरम करके पानी में डाले गए होंगे।",
+      "visual": "Map silhouette of northern China with one dot, then documentary-style excavation cutaway: ash-colored sediment, irregular cobble fragments, brush and scale only in the modern archaeology shot. Leave exact location labels for post."
+    },
+    {
+      "en": "Still, if you find a cracked rock, don't label it 'ancient soup' and go home. A hearth or an earth oven can change rocks too. In a separate experiment, researchers heated hundreds of stones in different settings to compare the break patterns and see where those clues overlap.",
+      "hi": "फिर भी, एक टूटा पत्थर मिला और आपने कह दिया कि यहाँ सूप बना था, तो बात इतनी आसान नहीं। चूल्हे या ज़मीन में बने भट्ठे से भी पत्थर बदल सकते हैं। एक अलग प्रयोग में शोधकर्ताओं ने सैकड़ों पत्थर अलग-अलग परिस्थितियों में गरम किए, ताकि देख सकें कि उनके टूटने के निशान कहाँ मिलते-जुलते हैं।",
+      "visual": "Museum workbench with several sample groups, each a different fracture shape; split to alternate possible contexts of hearth and earth oven. Distinct locations and no artifact labels generated into image."
+    },
+    {
+      "en": "That's why the pattern matters more than an individual stone: where the pieces were found, what was beside them, and what kinds of breaks repeated. Together, those clues can support a cooking interpretation. They still can't tell us what was on the menu that night.",
+      "hi": "इसीलिए अकेले पत्थर से ज़्यादा अहम है पूरा पैटर्न। टुकड़े कहाँ मिले, उनके पास क्या था, और किस तरह की दरार बार-बार दिखी? सारे सुराग साथ हों तो खाना पकाने वाली व्याख्या मज़बूत होती है। फिर भी उस रात क्या बना था, यह हमें नहीं पता।",
+      "visual": "Macro on fracture types; rack focus to neighboring ash and other pieces within the same illustrated excavation context. Do not invent preserved food or a reconstructed menu."
+    },
+    {
+      "en": "So the answer to 'how did they cook without pots?' isn't 'they had nothing.' They had containers, fire, and a way to carry heat from one to the other. And next time you think a kitchen starts with a stove, remember the stone that did the traveling.",
+      "hi": "तो बर्तन के बिना खाना कैसे पका? जवाब यह नहीं कि उनके पास कुछ भी नहीं था। उनके पास पानी रखने की चीज़ थी, आग थी, और आग की गर्मी पानी तक पहुँचाने का तरीका था। अगली बार चूल्हा देखो, तो उस पत्थर को याद करना जो खुद गर्मी लेकर चला था।",
+      "visual": "Visual callback to opening: two hands hold one ordinary dark stone in foreground, separate water vessel and hearth in soft focus. End on stone silhouette and amber light, no end card embedded in generated art."
+    }
+  ]
+}
