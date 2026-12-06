@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/morning-shorts-dec06.yml]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: one-off-morning-shorts-20261206
   cancel-in-progress: false
@@ -34,18 +35,31 @@ jobs:
           sudo apt-get update -o Acquire::Retries=2
           sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libsndfile1
           python -m pip install 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
-      - uses: actions/cache/restore@v4
+      - uses: actions/download-artifact@v4
         with:
-          path: new-short-art
-          key: morning-dec06-shorts-${{ matrix.lang }}-${{ hashFiles('creative/new-shorts-dec05/*.json') }}-${{ github.run_attempt }}
-          restore-keys: morning-dec06-shorts-${{ matrix.lang }}-${{ hashFiles('creative/new-shorts-dec05/*.json') }}-
-      - name: Render model illustrations, Google narration and captions
-        run: python -u creative/new-shorts-dec05/render_pair.py ${{ matrix.lang }}
-      - uses: actions/cache/save@v4
-        if: always() && hashFiles('new-short-art/*.jpg') != ''
-        with:
-          path: new-short-art
-          key: morning-dec06-shorts-${{ matrix.lang }}-${{ hashFiles('creative/new-shorts-dec05/*.json') }}-${{ github.run_attempt }}
+          artifact-ids: '15965114533'
+          run-id: '47598360110'
+          github-token: ${{ github.token }}
+          path: wax-previous
+          merge-multiple: true
+      - name: Preserve five shots and replace three
+        run: |
+          mkdir new-short-art
+          for f in 01-cutaway.jpg 01.jpg 02.jpg 04-cutaway.jpg 04.jpg; do
+            cp "wax-previous/new-short-art/$f" "new-short-art/$f"
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("creative/new-shorts-dec05/hi.json")
+          b=json.loads(p.read_text())
+          b["beats"][1]["alt_prompt"]="Extreme close-up, object only. Single needle tip scratching a smooth BLACK WAX layer inside a shallow dark brown wooden frame. Surface is solid charcoal wax, no paper anywhere, no hands or people. Show the wood border and a short shallow groove."
+          b["beats"][2]["image_prompt"]="Extreme close-up side view, object only, no face or hands. One tiny rectangular flat blunt metal paddle tip is held flat and pressed against black wax inside a brown wooden tablet. A narrow handle extends out of frame. Charcoal wax fills the bottom half; show the flattened wax directly behind the paddle and a short groove ahead. No paper, no nib, no knife, no character."
+          b["beats"][2]["alt_prompt"]="Museum-style 2D product closeup. One slender iron Roman stylus rests HORIZONTALLY above a dark wax wooden tablet. Left end narrows to a fine needle, right end visibly widens to a short flat blunt rectangular spatula. Show both ends clearly in side profile, with the wider flat end on the right. No paper, people, other tools, or writing."
+          p.write_text(json.dumps(b,ensure_ascii=False))
+          PY
+      - name: Render corrected Hindi draft
+        run: python -u creative/new-shorts-dec05/render_pair.py hi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
