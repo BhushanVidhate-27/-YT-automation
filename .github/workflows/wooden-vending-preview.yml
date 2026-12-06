@@ -1,0 +1,46 @@
+name: Wooden vending machine - preview only
+on:
+  push:
+    branches: [drafts/wooden-vending-preview]
+    paths: [creative/wooden-vending/brief.json, creative/wooden-vending/storyboard.png, .github/workflows/wooden-vending-preview.yml]
+permissions:
+  contents: read
+concurrency:
+  group: wooden-vending-preview
+  cancel-in-progress: false
+jobs:
+  draft:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {lang: en, cf: ENGLISH, voice: ENGLISH}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    env:
+      PYTHONPATH: .
+      GEMINI_API_KEY: ${{ secrets[format('GEMINI_API_KEY_{0}', matrix.voice)] }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_VOICE_EN: Charon
+      GOOGLE_TTS_VOICE_HI: Kore
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libsndfile1
+          python -m pip install 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - name: Render the supplied 60-second script and verify the MP4
+        run: python -u creative/wooden-vending/render.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wooden-vending-preview-${{ matrix.lang }}
+          path: |
+            wooden-preview-output/wooden-vending-machine-en.mp4
+            wooden-preview-output/report.json
+            wooden-preview-output/captions.srt
+          if-no-files-found: ignore
+          retention-days: 14
