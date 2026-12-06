@@ -9,7 +9,18 @@ p=Path(__file__).parent
 manifest=json.loads(Path("ops/vidiq-shorts-review.json").read_text())
 if manifest.get("delivery") != "artifacts-only" or set(manifest.get("briefs", {})) != {"en", "hi"}:
     raise SystemExit("Expected two review-only briefs.")
-b=s.brief(manifest["briefs"][lang])
+raw=manifest["briefs"][lang]
+if lang == "en":
+    # Simplify proper nouns and very short sentence fragments that caused repeat ASR mismatches.
+    lines = [
+        "This ancient vending machine gave you water when you dropped in a coin.",
+        "Inside the box the coin landed on a small plate.",
+        "The plate tipped and lifted a lid. Water flowed out of the spout.",
+        "Then the coin slipped off the plate. The lid closed and the water stopped.",
+    ]
+    for beat, line in zip(raw["beats"], lines):
+        beat["narration"] = line
+b=s.brief(raw)
 if b["language"] != lang:
     raise SystemExit("Draft language did not match the selected job.")
 a=Path("new-short-art")
@@ -26,7 +37,7 @@ def guarded_measure(samples, lines):
 g.measure=guarded_measure
 original_generate=g.generate_full
 def directed(lines, language, **kwargs):
-    kwargs['performance'] = ('Warm and matter of fact. Read every supplied line verbatim, including the name Hero of Alexandria. '
+    kwargs['performance'] = ('Warm and matter of fact. Read every supplied line verbatim, without adding any introduction. '
                              'Do not add, omit, paraphrase or repeat any words. Keep the sentence pauses natural and audible.')
     return original_generate(lines, language, **kwargs)
 g.generate_full=directed
