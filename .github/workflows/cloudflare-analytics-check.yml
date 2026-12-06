@@ -57,19 +57,29 @@ jobs:
                   return 'NO_DATA',None
           
           node='aiInferenceAdaptiveGroups'
-          account=os.getenv('ACCOUNT_4','').strip()
-          token=os.getenv('ANALYTICS_1','').strip()
-          if not re.fullmatch(r'[a-fA-F0-9]{32}',account) or not token: raise SystemExit('missing credentials')
-          for offset in (0,1):
-              d=(dt.date.fromisoformat(day)-dt.timedelta(days=offset)).isoformat()
-              base=node+'(limit: 2, filter: {date_geq: "'+d+'", date_leq: "'+d+'"})'
-              for title,fields in (('total','sum { totalNeurons }'),('count','count')):
-                  state, result = query(account,token,base+' { '+fields+' }')
+          slots=('HINDI','ENGLISH','BACKUP','ACCOUNT_2')
+          seen={}
+          for i, label in enumerate(slots,1):
+              account=os.getenv('ACCOUNT_'+str(i),'').strip()
+              if not re.fullmatch(r'[a-fA-F0-9]{32}',account):
+                  print(json.dumps({'quota_check':label,'state':'ACCOUNT_MISSING'}),flush=True)
+                  continue
+              if account.lower() in seen:
+                  print(json.dumps({'quota_check':label,'state':'SAME_ACCOUNT','same_as':seen[account.lower()]}),flush=True)
+              seen[account.lower()]=label
+              primary=os.getenv('ANALYTICS_'+str(i),'').strip()
+              shared=os.getenv('ANALYTICS_1','').strip()
+              for key, token in (('paired',primary),('shared',shared if shared!=primary else '')):
+                  if not token: continue
+                  field=node+'(limit: 1, filter: {date_geq: "'+day+'", date_leq: "'+day+'"}) { count sum { totalNeurons } }'
+                  state, result=query(account,token,field)
                   rows=result.get(node) if isinstance(result,dict) else None
-                  vals=[]
-                  if isinstance(rows,list):
-                      for row in rows:
-                          v=(row.get('sum') or {}).get('totalNeurons') if title=='total' else row.get('count')
-                          vals.append(v if isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) else None)
-                  print(json.dumps({'quota_check':'ACCOUNT_2_SHARED_KEY','utc_day':d,'measure':title,'result':state,'rows':len(rows) if isinstance(rows,list) else None,'values':vals}),flush=True)
+                  counts=[] if not isinstance(rows,list) else [row.get('count') for row in rows]
+                  neurons=[] if not isinstance(rows,list) else [(row.get('sum') or {}).get('totalNeurons') for row in rows]
+                  valid=lambda v: isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v)
+                  measured=bool(neurons) and all(valid(v) for v in neurons)
+                  print(json.dumps({'quota_check':label,'utc_day':day,'key':key,'state':state if state!='OK' or measured else 'NO_ROWS' if rows==[] else 'NO_MEASUREMENT','neurons':sum(neurons) if measured else None,'requests':sum(counts) if counts and all(valid(v) for v in counts) else None}),flush=True)
+                  if measured: break
+              if not primary and not shared:
+                  print(json.dumps({'quota_check':label,'state':'TOKEN_MISSING'}),flush=True)
           PY
