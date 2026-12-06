@@ -1,0 +1,86 @@
+{
+  "delivery": "artifacts-only",
+  "claim_status": "Supplied script preserved verbatim for preview; historical claims have not been verified.",
+  "markers_s": [
+    0,
+    4,
+    11,
+    19,
+    27,
+    35,
+    46,
+    52,
+    60
+  ],
+  "brief": {
+    "id": "wooden-vending-machine",
+    "language": "en",
+    "title": "The Wooden Vending Machine",
+    "thumbnail_label": "No Electricity",
+    "style": "Cinematic illustrated stickman explainer. One weathered wooden vending cabinet and warm slate-and-oak atmosphere.",
+    "sources": [
+      {
+        "id": "supplied-script",
+        "url": "https://github.com/BhushanVidhate-27/-YT-automation/blob/drafts/wooden-vending-preview/creative/wooden-vending/brief.json"
+      }
+    ],
+    "beats": [
+      {
+        "narration": "This vending machine has no electricity, no coins, and it still works.",
+        "image_prompt": "Reveal the wooden cabinet",
+        "sources": [
+          "supplied-script"
+        ]
+      },
+      {
+        "narration": "It runs on gravity alone, and it's been doing it for over a hundred years.",
+        "image_prompt": "Tilt down the cabinet",
+        "sources": [
+          "supplied-script"
+        ]
+      },
+      {
+        "narration": "Drop a coin in the top and it rolls down a tilted wooden ramp.",
+        "image_prompt": "Coin rolls down the ramp",
+        "sources": [
+          "supplied-script"
+        ]
+      },
+      {
+        "narration": "The coin's weight tips a wooden lever, and that lever unlocks the drawer.",
+        "image_prompt": "Coin tips the lever to open the latch",
+        "sources": [
+          "supplied-script"
+        ]
+      },
+      {
+        "narration": "No gears, no springs, no wiring. Just wood, balance, and physics.",
+        "image_prompt": "Macro views of wood and balance",
+        "sources": [
+          "supplied-script"
+        ]
+      },
+      {
+        "narration": "Open the drawer and your item drops straight into your hand.",
+        "image_prompt": "The drawer dispenses an item",
+        "sources": [
+          "supplied-script"
+        ]
+      },
+      {
+        "narration": "Engineers today still study this thing. It's a hundred-year-old calculator made of wood.",
+        "image_prompt": "See the machine in the workshop",
+        "sources": [
+          "supplied-script"
+        ]
+      },
+      {
+        "narration": "Follow for more forgotten machines, because this one still works with zero electricity.",
+        "image_prompt": "Return to the cabinet for the loop",
+        "sources": [
+          "supplied-script"
+        ]
+      }
+    ]
+  }
+}
