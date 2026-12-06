@@ -2,7 +2,7 @@ name: Firelight vs Phone - preview only
 on:
   push:
     branches: [drafts/firelight-phone-preview]
-    paths: [creative/firelight/brief.json, .github/workflows/firelight-preview.yml]
+    paths: [creative/firelight/brief.json, creative/firelight/storyboard.png, .github/workflows/firelight-preview.yml]
 permissions:
   contents: read
 concurrency:
@@ -19,9 +19,6 @@ jobs:
     timeout-minutes: 17
     env:
       PYTHONPATH: .
-      ANCIENT_IMAGE_FREE_CONFIRMED: 'true'
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets[format('CLOUDFLARE_ACCOUNT_ID_{0}', matrix.cf)] }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets[format('CLOUDFLARE_API_TOKEN_{0}', matrix.cf)] }}
       GEMINI_API_KEY: ${{ secrets[format('GEMINI_API_KEY_{0}', matrix.voice)] }}
       GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
       GOOGLE_TTS_VOICE_EN: Charon
@@ -40,7 +37,7 @@ jobs:
           path: new-short-art
           key: firelight-review-${{ matrix.lang }}-${{ hashFiles('creative/firelight/brief.json') }}-${{ github.run_attempt }}
           restore-keys: firelight-review-${{ matrix.lang }}-${{ hashFiles('creative/firelight/brief.json') }}-
-      - name: Render model illustrations, Google narration and captions
+      - name: Render the original storyboard, Google narration and captions
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -63,7 +60,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: firelight-review-${{ matrix.lang }}
+          name: firelight-preview-${{ matrix.lang }}
           path: |
             new-short-art/*.jpg
             new-short-output/*.mp4
