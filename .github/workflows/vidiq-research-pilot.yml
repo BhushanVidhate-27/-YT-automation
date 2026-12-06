@@ -86,5 +86,6 @@ jobs:
               if result.get("isError"):
                   sys.exit("vidIQ refused the read-only balance check.")
               print("VIDIQ_BALANCE_CHECK_OK")
+          print("VIDIQ_SCHEMA " + json.dumps(next(t["inputSchema"] for t in tools if t["name"] == "vidiq_outliers")))
           print("VIDIQ_CONNECTION_OK")
           PY
