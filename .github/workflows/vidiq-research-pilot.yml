@@ -86,6 +86,15 @@ jobs:
               if result.get("isError"):
                   sys.exit("vidIQ refused the read-only balance check.")
               print("VIDIQ_BALANCE_CHECK_OK")
-          print("VIDIQ_SCHEMA " + json.dumps(next(t["inputSchema"] for t in tools if t["name"] == "vidiq_outliers")))
+          queries = [
+              ("en", "surprising everyday inventions in ancient history"),
+              ("hi", "प्राचीन भारत रोजमर्रा की अनोखी चीजें और आविष्कार"),
+          ]
+          for i, (language, keyword) in enumerate(queries, 4):
+              args = {"keyword": keyword, "language": language, "contentType": "short", "limit": 8, "sort": "score"}
+              data = rpc("tools/call", {"name": "vidiq_outliers", "arguments": args}, i)
+              if data.get("isError"):
+                  sys.exit("Outlier research rejected for " + language)
+              print("VIDIQ_RESEARCH_" + language + " " + json.dumps(data, ensure_ascii=True)[:16000])
           print("VIDIQ_CONNECTION_OK")
           PY
