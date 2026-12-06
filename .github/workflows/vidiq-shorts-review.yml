@@ -15,7 +15,6 @@ jobs:
       matrix:
         include:
           - {lang: en, cf: ENGLISH, voice: ENGLISH}
-          - {lang: hi, cf: ENGLISH, voice: HINDI}
     runs-on: ubuntu-24.04
     timeout-minutes: 17
     env:
@@ -58,5 +57,6 @@ jobs:
             new-short-output/report.json
             new-short-output/captions.srt
             new-short-output/*.jpg
+            new-short-output/work/voice_alignment*.json
           if-no-files-found: ignore
           retention-days: 14
