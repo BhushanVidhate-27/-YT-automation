@@ -24,6 +24,12 @@ def guarded_measure(samples, lines):
             if attempt==2 or not any(str(ex).endswith(str(i)) for i in (500,502,503,504)):raise
             time.sleep(4*(attempt+1))
 g.measure=guarded_measure
+original_generate=g.generate_full
+def directed(lines, language, **kwargs):
+    kwargs['performance'] = ('Warm and matter of fact. Read every supplied line verbatim, including the name Hero of Alexandria. '
+                             'Do not add, omit, paraphrase or repeat any words. Keep the sentence pauses natural and audible.')
+    return original_generate(lines, language, **kwargs)
+g.generate_full=directed
 for i,row in enumerate(b["beats"],1):
     for suffix, direction in (("",row["image_prompt"]),("-cutaway",row["alt_prompt"])):
         target=a/f"{i:02}{suffix}.jpg"
