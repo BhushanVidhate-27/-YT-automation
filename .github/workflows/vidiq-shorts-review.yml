@@ -2,7 +2,7 @@ name: vidIQ Shorts - review only (English and Hindi)
 on:
   push:
     branches: [drafts/vidiq-bilingual-shorts-dec06]
-    paths: [ops/vidiq-shorts-review.json]
+    paths: [ops/vidiq-shorts-review.json, .github/workflows/vidiq-shorts-review.yml]
 permissions:
   contents: read
 concurrency:
