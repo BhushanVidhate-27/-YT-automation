@@ -1,4 +1,4 @@
-name: vidIQ Shorts - review only (English and Hindi)
+name: vidIQ Shorts - English final voice review
 on:
   push:
     branches: [drafts/vidiq-bilingual-shorts-dec06]
