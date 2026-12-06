@@ -1,5 +1,4 @@
 """Artifact-only recut from reviewed bilingual narration and explicit shot directions."""
-import collections
 import json
 import os
 import re
@@ -9,8 +8,7 @@ from pathlib import Path
 import documentary_v2 as d
 import documentary_enhancements as enh
 import performance_media as pm
-import documentary_standards as standards
-import speech_timing
+import production_standards as standards
 from explainer_editorial import edit_decisions
 
 def validate(brief):
