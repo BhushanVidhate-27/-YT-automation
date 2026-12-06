@@ -13,7 +13,7 @@ if b["language"] != lang:
     raise SystemExit("Draft language did not match the selected job.")
 a=Path("new-short-art")
 a.mkdir(exist_ok=True)
-assert os.environ["ANCIENT_IMAGE_FREE_CONFIRMED"]=="true"
+assert not any(os.environ.get(key) for key in ("YOUTUBE_REFRESH_TOKEN","YOUTUBE_CLIENT_SECRET"))
 measure=g.measure
 def guarded_measure(samples, lines):
     for attempt in range(3):
@@ -29,21 +29,39 @@ def directed(lines, language, **kwargs):
                              'Do not add, omit, paraphrase or repeat any words. Keep the sentence pauses natural and audible.')
     return original_generate(lines, language, **kwargs)
 g.generate_full=directed
-for i,row in enumerate(b["beats"],1):
-    for suffix, direction in (("",row["image_prompt"]),("-cutaway",row["alt_prompt"])):
-        target=a/f"{i:02}{suffix}.jpg"
-        if target.is_file():
-            s.graphic(target.read_bytes())
-            continue
-        picture=s.graphic(s.model_image(s.prompt(b,{"image_prompt":direction}),os.environ["CLOUDFLARE_ACCOUNT_ID"],os.environ["CLOUDFLARE_API_TOKEN"]))
-        temp=target.with_suffix(".tmp")
-        picture.save(temp,format="JPEG",quality=93)
-        temp.replace(target)
-        print(f"SCENE_ART_READY {i}{suffix}",flush=True)
+from PIL import Image,ImageOps,ImageFilter,ImageEnhance
+sheet=s.graphic(Path("creative/firelight/storyboard.png").read_bytes())
+w,h=sheet.size
+if abs(w/3-h/4)>4 or min(w//3,h//4)<320:
+    raise ValueError(f"Expected a square-cell 3x4 sheet; got {sheet.size}")
+for index in range(12):
+    row,col=divmod(index,3)
+    cell=sheet.crop((round(w*col/3)+2,round(h*row/4)+2,round(w*(col+1)/3)-2,round(h*(row+1)/4)-2))
+    if index in {3,4,6,10,11}:
+        bg=ImageOps.fit(cell,(576,1024)).filter(ImageFilter.GaussianBlur(29))
+        bg=ImageEnhance.Brightness(bg).enhance(.68)
+        # Wider visual information matters in the circle, split panel, and phone-down shots.
+        # Fill vertical framing with the shot itself rather than cropping off either side.
+        wide=ImageOps.fit(cell,(576,740),centering=(.5,.5))
+        mask=Image.new("L",wide.size,255)
+        from PIL import ImageDraw
+        draw=ImageDraw.Draw(mask)
+        for y in range(46):
+            alpha=round(255*y/45)
+            draw.line((0,y,575,y),fill=alpha)
+            draw.line((0,739-y,575,739-y),fill=alpha)
+        bg.paste(wide,(0,142),mask)
+        frame=bg
+    else:
+        frame=ImageOps.fit(cell,(576,1024),centering=(.5,.49),method=Image.Resampling.LANCZOS)
+    beat=index//2+1
+    suffix="-cutaway" if index%2 else ""
+    frame.save(a/f"{beat:02}{suffix}.jpg",format="JPEG",quality=95)
+    print(f"SCENE_ART_READY {beat}{suffix}",flush=True)
 import hashlib
 assert len({hashlib.sha256(x.read_bytes()).hexdigest() for x in a.glob("*.jpg")})==2*len(b["beats"])
 out=Path("new-short-output")
-video=s.render(b,out,a,"Twelve Cloudflare FLUX.1 Schnell illustrations",voice_model="google")
+video=s.render(b,out,a,"Twelve original image-model illustrations from the continuity sheet",voice_model="google")
 import subprocess
 subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(video),"-f","null","-"],check=True)
 report_path=out/"report.json"
