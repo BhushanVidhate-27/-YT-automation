@@ -1,0 +1,75 @@
+name: Polish both Dec 6 Shorts narrations
+on:
+  push:
+    branches: [drafts/morning-shorts-dec06]
+    paths: [.github/workflows/shorts-voice-polish-dec06.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {lang: 'en', account: 'ENGLISH', run: '47544497937', artifact: '15942897273'}
+          - {lang: 'hi', account: 'HINDI', run: '47598558622', artifact: '15965972302'}
+    env:
+      GEMINI_API_KEY: ${{ secrets[format('GEMINI_API_KEY_{0}', matrix.account)] }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_VOICE_EN: Charon
+      GOOGLE_TTS_VOICE_HI: Kore
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libsndfile1
+          python -m pip install 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+          artifact-ids: ${{ matrix.artifact }}
+          merge-multiple: true
+          path: source
+      - name: Render one re-recorded Google voice pass per language, without image calls
+        env:
+          CLIP_LANGUAGE: ${{ matrix.lang }}
+        run: |
+          PYTHONPATH=creative/new-shorts-dec05 python - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          sys.path.insert(0,'creative/new-shorts-dec05')
+          import ancient_image_short as s
+          import shorts_google_voice as g
+          original=g.generate_full
+          def directed(lines,lang,**kw):
+              kw['performance']=("Sound like a real storyteller talking to one friend. Open immediately with bright natural curiosity, "
+                                 "like sharing an unexpected detail. Keep the voice conversational and light; do not sound like a lecturer. "
+                                 "Take a breath at sentence ends, make the surprising contrast clear, and finish warmly. "
+                                 "Use natural Indian Hindi if Hindi, do not pronounce English words one letter at a time. "
+                                 "Do not add, omit, or repeat any words.")
+              return original(lines,lang,**kw)
+          g.generate_full=directed
+          lang=os.environ['CLIP_LANGUAGE']
+          brief=s.brief(json.loads(Path(f'creative/new-shorts-dec05/{lang}.json').read_text()))
+          assert brief['language']==lang
+          art=Path('source/new-short-art')
+          assert len(list(art.glob('*.jpg')))==8
+          s.render(brief,Path('polished'),art,'Eight checkpointed Cloudflare FLUX illustrations',
+                   voice_model='google')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short-voice-polish-${{ matrix.lang }}
+          path: |
+            polished/*.mp4
+            polished/captions.srt
+            polished/report.json
+          if-no-files-found: error
+          retention-days: 7
