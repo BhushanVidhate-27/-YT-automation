@@ -136,6 +136,16 @@ jobs:
         working-directory: production
         run: |
           cp ../control/ops/overnight-drafts-20261130.py ../control/ops/daily-quota-drafts.py ../control/ops/draft_checkpoint.py .
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("manual_pipeline.py")
+          s=p.read_text(encoding="utf-8")
+          key="def discover(code):\n    lang, short, root = settings(code)\n"
+          assert s.count(key)==1, "Pinned discovery contract changed"
+          s=s.replace(key,key+'    if short and os.getenv("PDF_TOPIC_MODE")=="true":\n        write(root/"manual_reference.json", {"candidates":[],"mode":"original curated history catalog; no competitor footage"})\n        return\n')
+          compile(s,str(p),"exec")
+          p.write_text(s,encoding="utf-8")
+          PY
           python -m py_compile overnight-*.py daily-quota-drafts.py draft_checkpoint.py
           python -m unittest discover -s ../control/ops -p 'test_daily_quota_drafts.py'
           python -m unittest discover -s ../control/ops -p 'test_draft_checkpoint.py'
