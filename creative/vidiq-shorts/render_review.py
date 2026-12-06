@@ -1,5 +1,6 @@
 from pathlib import Path
 import json, os, sys, time
+sys.path.insert(0, str(Path('creative/new-shorts-dec05').resolve()))
 import ancient_image_short as s
 import shorts_google_voice as g
 
