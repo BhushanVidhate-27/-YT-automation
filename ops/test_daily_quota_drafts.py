@@ -48,9 +48,13 @@ class DailyQuotaTests(unittest.TestCase):
             skipped=w.current_marker(dt.datetime(2026,12,1,hour,minute,tzinfo=utc))
             self.assertTrue(skipped.get("skip"))
             self.assertIn("slot",skipped)
-    def test_native_trigger_is_self_contained(self):
-        workflow=(Path(w.__file__).parent.parent/".github/workflows/daily-quota-drafts.yml").read_text()
-        self.assertIn("30 14-22 * * *",workflow)
+    def test_one_night_trigger_is_self_contained(self):
+        workflow=(Path(w.__file__).parent.parent/".github/workflows/quota-recovery-dec06.yml").read_text()
+        self.assertIn("branches: [drafts/quota-recovery-dec06]",workflow)
+        self.assertNotIn("schedule:",workflow)
+        self.assertNotIn("YOUTUBE_REFRESH_TOKEN",workflow)
+        self.assertIn("$(date -u +%F)",workflow)
+        self.assertIn("2026-12-06",workflow)
         self.assertIn("DRAFT_WAVE_MARKER",workflow)
         self.assertNotIn("ops/daily-quota-wave.json",workflow)
         self.assertNotIn("CF_ANALYTICS_TOKEN",workflow)
@@ -123,8 +127,8 @@ class DailyQuotaTests(unittest.TestCase):
         self.assertLess(runner.index('install_history_reference_bank(Path(__file__)'),runner.index('fiction.select=select'))
 
     def test_recovery_trigger_is_scoped(self):
-        workflow=(Path(w.__file__).parent.parent/".github/workflows/daily-quota-drafts.yml").read_text()
-        self.assertIn("paths: ['ops/nightly-recovery-request.json']",workflow)
+        workflow=(Path(w.__file__).parent.parent/".github/workflows/quota-recovery-dec06.yml").read_text()
+        self.assertIn("paths: ['ops/quota-recovery-dec06.json']",workflow)
         self.assertIn("requested != json.loads(sys.argv[1])",workflow)
 
     def test_preflight_rejects_unsupported_narration(self):
