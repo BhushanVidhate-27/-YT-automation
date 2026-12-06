@@ -145,6 +145,19 @@ jobs:
           s=s.replace(key,key+'    if short and os.getenv("PDF_TOPIC_MODE")=="true":\n        write(root/"manual_reference.json", {"candidates":[],"mode":"original curated history catalog; no competitor footage"})\n        return\n')
           compile(s,str(p),"exec")
           p.write_text(s,encoding="utf-8")
+          t=Path("tests/test_reference_video.py")
+          original=t.read_text(encoding="utf-8")
+          start=original.index("    def test_image_qc_repairs_bad_scene_using_actual_previous_image(")
+          end=original.index("\n    def ",start+1)
+          unit=original[start:end]
+          old="as review:"
+          assert unit.count(old)==1
+          unit=unit.replace(old,'as review, patch("rejected_materials.save_short") as archive:')
+          unit=unit.replace("            self.assertEqual(len(files),1)","            archive.assert_called_once()\n            self.assertEqual(len(files),1)")
+          assert "archive.assert_called_once()" in unit
+          amended=original[:start]+unit+original[end:]
+          compile(amended,str(t),"exec")
+          t.write_text(amended,encoding="utf-8")
           PY
           python -m py_compile overnight-*.py daily-quota-drafts.py draft_checkpoint.py
           python -m unittest discover -s ../control/ops -p 'test_daily_quota_drafts.py'
