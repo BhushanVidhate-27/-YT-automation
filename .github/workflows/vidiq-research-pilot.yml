@@ -86,14 +86,24 @@ jobs:
               if result.get("isError"):
                   sys.exit("vidIQ refused the read-only balance check.")
               print("VIDIQ_BALANCE_CHECK_OK")
-          args = {"keyword": "प्राचीन भारत के अनोखे आविष्कार और ऐतिहासिक इमारतें", "language": "hi", "contentType": "long", "limit": 8}
+          args = {"keyword": "प्राचीन भारत", "language": "hi", "contentType": "long", "limit": 8}
           data = rpc("tools/call", {"name": "vidiq_outliers", "arguments": args}, 4)
           if data.get("isError"):
               sys.exit("Hindi outlier research: " + str(data.get("content", [{}])[0].get("text", ""))[:450])
-          raw = data.get("structuredContent", {}).get("data", data.get("data", {}))
-          results = next((v for v in raw.values() if isinstance(v, list) and v and v[0].get("videoId")), [])
+          def collect(value):
+              if isinstance(value, dict):
+                  if "videoId" in value and "videoTitle" in value:
+                      yield value
+                  else:
+                      for name, child in value.items():
+                          if name != "content":
+                              yield from collect(child)
+              elif isinstance(value, list):
+                  for child in value:
+                      yield from collect(child)
+          results = list({v["videoId"]:v for v in collect(data)}.values())[:8]
           if not results:
-              print("VIDIQ_HINDI_SHAPE " + repr(list(raw) if isinstance(raw, dict) else type(raw)))
+              print("VIDIQ_HINDI_SUMMARY " + str(data.get("content", [{}])[0].get("text", ""))[:4200])
           print("VIDIQ_HINDI " + json.dumps([{k:x.get(k) for k in ("videoId","videoTitle","channelTitle","viewCount","breakoutScore")} for x in results], ensure_ascii=True))
           print("VIDIQ_CONNECTION_OK")
           PY
