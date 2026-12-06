@@ -16,6 +16,7 @@ jobs:
     steps:
       - name: Generate one blue circle per account
         env:
+          PROBE_ACCOUNTS: ${{ contains(github.event.head_commit.message, '[probe-en-and-2]') && 'ENGLISH,ACCOUNT_2' || 'HINDI,ENGLISH,BACKUP,ACCOUNT_2' }}
           ACCOUNT_1: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TOKEN_1: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCOUNT_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
@@ -29,7 +30,7 @@ jobs:
           import base64, json, os, re, urllib.error, urllib.request
           from pathlib import Path
           model='@cf/black-forest-labs/flux-1-schnell'
-          payload=json.dumps({'prompt':'One solid flat blue 2D circle, centered on a plain pure white background. No other shapes, no shadows, no text.', 'steps':1}).encode()
+          payload=json.dumps({'prompt':'One solid flat blue 2D circle, centered on a plain pure white background. No other shapes, no shadows, no text.', 'steps':4}).encode()
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*args,**kwargs):
                   return None
@@ -47,7 +48,13 @@ jobs:
                       status=resp.status
                       data=resp.read(12_000_001)
               except urllib.error.HTTPError as e:
-                  _,codes=inspect(e.read(65_536))
+                  obj,codes=inspect(e.read(65_536))
+                  errors=obj.get('errors')
+                  msg=' '.join(str(x.get('message','')).lower() for x in (errors if isinstance(errors,list) else []) if isinstance(x,dict))
+                  if 'free allocation' in msg and 'neuron' in msg:
+                      return dict(state='DAILY_FREE_QUOTA_EXHAUSTED',http=e.code,codes=codes)
+                  if e.code==400 and ('step' in msg or 'validation' in msg):
+                      return dict(state='INPUT_VALIDATION_ERROR',http=e.code,codes=codes)
                   return dict(state={3036:'DAILY_FREE_QUOTA_EXHAUSTED',3040:'MODEL_CAPACITY_LIMIT',5035:'PAID_PLAN_REQUIRED'}.get(next((c for c in codes if c in (3036,3040,5035)),None),'RATE_LIMIT_UNSPECIFIED' if e.code==429 else 'HTTP_ERROR'),http=e.code,codes=codes)
               except (urllib.error.URLError,TimeoutError,OSError):
                   return dict(state='NETWORK_ERROR')
@@ -71,6 +78,7 @@ jobs:
           seen={}
           report=[]
           for i,label in enumerate(('HINDI','ENGLISH','BACKUP','ACCOUNT_2'),1):
+              if label not in os.environ['PROBE_ACCOUNTS'].split(','): continue
               account=os.getenv(f'ACCOUNT_{i}','').strip().lower()
               token=os.getenv(f'TOKEN_{i}','').strip()
               if not re.fullmatch(r'[a-f0-9]{32}',account) or not token:
