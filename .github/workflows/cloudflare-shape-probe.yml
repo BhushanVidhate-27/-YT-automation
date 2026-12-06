@@ -1,0 +1,93 @@
+name: Cloudflare Workers AI shape probe
+on:
+  push:
+    branches: ['checks/cloudflare-quota-dec05']
+    paths: ['.github/workflows/cloudflare-shape-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cloudflare-four-account-shape-probe
+  cancel-in-progress: false
+jobs:
+  shape:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Generate one blue circle per account
+        env:
+          ACCOUNT_1: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TOKEN_1: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+          TOKEN_2: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
+          ACCOUNT_3: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+          TOKEN_3: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
+          ACCOUNT_4: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
+          TOKEN_4: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, urllib.error, urllib.request
+          from pathlib import Path
+          model='@cf/black-forest-labs/flux-1-schnell'
+          payload=json.dumps({'prompt':'One solid flat blue 2D circle, centered on a plain pure white background. No other shapes, no shadows, no text.', 'steps':1}).encode()
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs):
+                  return None
+          opener=urllib.request.build_opener(NoRedirect())
+          def inspect(blob):
+              try: obj=json.loads(blob)
+              except (ValueError,UnicodeError): return {},[]
+              if not isinstance(obj,dict): return {},[]
+              errs=obj.get('errors')
+              return obj,[x['code'] for x in (errs if isinstance(errs,list) else []) if isinstance(x,dict) and type(x.get('code')) is int]
+          def run(account,token,label):
+              req=urllib.request.Request(f'https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{model}',data=payload,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+              try:
+                  with opener.open(req,timeout=30) as resp:
+                      status=resp.status
+                      data=resp.read(12_000_001)
+              except urllib.error.HTTPError as e:
+                  _,codes=inspect(e.read(65_536))
+                  return dict(state={3036:'DAILY_FREE_QUOTA_EXHAUSTED',3040:'MODEL_CAPACITY_LIMIT',5035:'PAID_PLAN_REQUIRED'}.get(next((c for c in codes if c in (3036,3040,5035)),None),'RATE_LIMIT_UNSPECIFIED' if e.code==429 else 'HTTP_ERROR'),http=e.code,codes=codes)
+              except (urllib.error.URLError,TimeoutError,OSError):
+                  return dict(state='NETWORK_ERROR')
+              if len(data)>12_000_000:
+                  return dict(state='RESPONSE_TOO_LARGE',http=status)
+              if not data.startswith((b'\xff\xd8\xff',b'\x89PNG\r\n\x1a\n')):
+                  obj,codes=inspect(data)
+                  if 3036 in codes: return dict(state='DAILY_FREE_QUOTA_EXHAUSTED',http=status,codes=codes)
+                  if 3040 in codes: return dict(state='MODEL_CAPACITY_LIMIT',http=status,codes=codes)
+                  result=obj.get('result')
+                  image=result.get('image') if isinstance(result,dict) else None
+                  try: data=base64.b64decode(image,validate=True) if isinstance(image,str) else b''
+                  except ValueError: data=b''
+              ext='jpg' if data.startswith(b'\xff\xd8\xff') and data.endswith(b'\xff\xd9') else 'png' if data.startswith(b'\x89PNG\r\n\x1a\n') and data.endswith(b'IEND\xaeB`\x82') else None
+              if not ext: return dict(state='NO_VALID_IMAGE',http=status)
+              name=f'{label.lower()}-blue-circle.{ext}'
+              (out/name).write_bytes(data)
+              return dict(state='IMAGE_GENERATED',http=status,file=name)
+          out=Path('probe-output')
+          out.mkdir()
+          seen={}
+          report=[]
+          for i,label in enumerate(('HINDI','ENGLISH','BACKUP','ACCOUNT_2'),1):
+              account=os.getenv(f'ACCOUNT_{i}','').strip().lower()
+              token=os.getenv(f'TOKEN_{i}','').strip()
+              if not re.fullmatch(r'[a-f0-9]{32}',account) or not token:
+                  item={'state':'MISSING_OR_INVALID_CONFIGURATION'}
+              elif account in seen:
+                  item={'state':'SAME_ACCOUNT','same_as':seen[account]}
+              else:
+                  seen[account]=label
+                  item=run(account,token,label)
+              row=dict(account=label,**item)
+              report.append(row)
+              print('SHAPE_PROBE '+json.dumps(row),flush=True)
+          (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+          PY
+      - name: Save results and any images
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudflare-four-account-shape-probe
+          path: probe-output/
+          retention-days: 7
