@@ -1,0 +1,41 @@
+name: Verify both YouTube authorizations
+on:
+  push:
+    branches: ['checks/cloudflare-quota-dec05']
+    paths: ['.github/workflows/youtube-channel-auth-check.yml']
+permissions:
+  contents: read
+jobs:
+  auth:
+    name: Confirm YouTube publishing access
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [ENGLISH, HINDI]
+    env:
+      CLIENT: ${{ secrets[format('YT_CLIENT_ID_{0}', matrix.channel)] }}
+      KEY: ${{ secrets[format('YT_CLIENT_SECRET_{0}', matrix.channel)] }}
+      TOKEN: ${{ secrets[format('YT_REFRESH_TOKEN_{0}', matrix.channel)] }}
+      CHANNEL: ${{ secrets[format('YT_CHANNEL_ID_{0}', matrix.channel)] }}
+    steps:
+      - name: Refresh only; verify channel identity
+        run: |
+          python - <<'PY'
+          import json,os,urllib.request,urllib.parse
+          from urllib.error import HTTPError
+          def read(req):
+              with urllib.request.urlopen(req,timeout=20) as fh: return json.load(fh)
+          try:
+              auth=read(urllib.request.Request("https://oauth2.googleapis.com/token",data=urllib.parse.urlencode(dict(client_id=os.environ["CLIENT"],client_secret=os.environ["KEY"],refresh_token=os.environ["TOKEN"],grant_type="refresh_token")).encode()))
+          except HTTPError as e:
+              detail=json.load(e).get("error","unknown_error")
+              print("PUBLISH_AUTH_REFRESH_BLOCKED",e.code, detail if detail in ("invalid_grant","invalid_client","unauthorized_client") else "other")
+              raise SystemExit(2)
+          import re
+          if not re.fullmatch(r"UC[A-Za-z0-9_-]{22}",os.environ["CHANNEL"]): raise SystemExit("EXPECTED_CHANNEL_NOT_CONFIGURED")
+          result=read(urllib.request.Request("https://youtube.googleapis.com/youtube/v3/channels?part=id&mine=true",headers={"Authorization":"Bearer "+auth["access_token"]}))
+          if [item["id"] for item in result.get("items",[])] != [os.environ["CHANNEL"]]: raise SystemExit("UPLOAD_ACCOUNT_MISMATCH")
+          print("PUBLISH_AUTH_CHANNEL_MATCH")
+          PY
