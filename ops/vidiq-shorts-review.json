@@ -1,0 +1,176 @@
+{
+  "delivery": "artifacts-only",
+  "research": {
+    "en": "https://github.com/BhushanVidhate-27/-YT-automation/actions/runs/47637177857",
+    "hi": "https://github.com/BhushanVidhate-27/-YT-automation/actions/runs/47637317155",
+    "note": "English Shorts outliers informed the ancient-mechanism hook; Hindi long-form outliers informed the Indian architecture topic because vidIQ does not index Hindi Shorts."
+  },
+  "briefs": {
+    "en": {
+      "id": "hero-coin-water",
+      "language": "en",
+      "title": "The Ancient Vending Machine That Sold Water",
+      "thumbnail_label": "Ancient Vending Machine",
+      "style": "Original cinematic 2D historical stickman illustrations. Alexandria under Roman rule, warm ochre sandstone, deep indigo shadows, turquoise water accents, clean bold black outlines. Same single small rectangular bronze box with coin slot in lid and one plain short spout on its front. Ancient copper coin, round-headed visitor in pale linen. No wires, screens, symbols, typography or modern taps.",
+      "sources": [
+        {
+          "id": "primary",
+          "url": "https://www.gutenberg.org/files/77400/77400-h/77400-h.htm#Page_37"
+        }
+      ],
+      "beats": [
+        {
+          "narration": "Drop a coin. Get water. An ancient vending machine could do that without a single wire.",
+          "image_prompt": "Macro of one round bronze coin just above a slot on a plain rectangular bronze chest in an Alexandrian temple; a single short spout sits low on the right face; no water yet.",
+          "alt_prompt": "Same box seen from below, thin stream of turquoise water coming out of its short spout into a small plain bowl, amazed round-headed stick figure backlit behind.",
+          "sources": [
+            "primary"
+          ],
+          "thumbnail": {
+            "role": "hook",
+            "subject_box": [
+              0.17,
+              0.16,
+              0.83,
+              0.81
+            ]
+          }
+        },
+        {
+          "narration": "Hero of Alexandria described a box with a little plate hidden inside.",
+          "image_prompt": "Side-on simple educational cutaway showing only the left compartment of the bronze chest. Coin slot in the roof and a tiny flat bronze plate below. The coin is immediately above the plate. Do not show any gears or complex workings.",
+          "alt_prompt": "Extreme macro of the falling coin about to touch a small flat bronze plate; close framing hides everything outside the compartment, clear visual silhouette.",
+          "sources": [
+            "primary"
+          ],
+          "thumbnail": {
+            "role": "proof",
+            "subject_box": [
+              0.17,
+              0.16,
+              0.83,
+              0.81
+            ]
+          }
+        },
+        {
+          "narration": "The coin tipped the plate, lifted a lid, and let the water flow.",
+          "image_prompt": "Tight horizontal side-on closeup inside chest: simple raised round valve lid directly above opening of small water outlet chamber, blue water visibly passing below it to the spout; hide the plate and rest of mechanism.",
+          "alt_prompt": "Extreme angled exterior macro of one clear stream from the plain bronze outlet spout into a clay bowl, white ripples and no modern faucet.",
+          "sources": [
+            "primary"
+          ],
+          "thumbnail": {
+            "role": "proof",
+            "subject_box": [
+              0.17,
+              0.16,
+              0.83,
+              0.81
+            ]
+          }
+        },
+        {
+          "narration": "Then the coin slid off. The lid shut. That was your splash of water.",
+          "image_prompt": "Simple side closeup inside chest of one coin just dropping off the tilted bronze plate toward the bottom, no extra coins or gears.",
+          "alt_prompt": "Wide final view of same chest and ancient stick figure holding a small bowl, spout now dry except for one last suspended droplet, gauzy lamplight.",
+          "sources": [
+            "primary"
+          ],
+          "thumbnail": {
+            "role": "context",
+            "subject_box": [
+              0.17,
+              0.16,
+              0.83,
+              0.81
+            ]
+          }
+        }
+      ]
+    },
+    "hi": {
+      "id": "patan-queens-stepwell",
+      "language": "hi",
+      "title": "गुजरात में उल्टा मंदिर जैसी बावड़ी क्यों बनाई गई?",
+      "thumbnail_label": "ज़मीन के नीचे",
+      "style": "Original cinematic 2D Indian history stickman illustration, warm rose sandstone and teal shadows, same tiny expressive round-headed guide in rust red and cream, north Gujarat circa 11th century. Rani ki Vav at Patan: long narrow open-air rectangular descending corridor, long central staircase with carved sandstone walls and stacked square pillared pavilions, no enclosed roof over entire site, never a circular or symmetrical diamond-pattern stepwell, no towers, no lettering.",
+      "sources": [
+        {
+          "id": "primary",
+          "url": "https://whc.unesco.org/en/list/922"
+        }
+      ],
+      "beats": [
+        {
+          "narration": "ये किसी मंदिर जैसा लगता है। पर यहाँ ऊपर नहीं, नीचे उतरना पड़ता है।",
+          "image_prompt": "Dramatic steep overhead shot looking down into a long narrow rectangular open-air sandstone stepwell. Central broad staircase descends ahead, ancient carved walls on either side, tiny stick figure at the top gazing down.",
+          "alt_prompt": "Low shot beside sandstone stair treads, the guide's sandaled feet stepping downward, thin warm light cutting through carved columns.",
+          "sources": [
+            "primary"
+          ],
+          "thumbnail": {
+            "role": "hook",
+            "subject_box": [
+              0.17,
+              0.16,
+              0.83,
+              0.81
+            ]
+          }
+        },
+        {
+          "narration": "ये है गुजरात के पाटन की रानी की वाव। इसे लगभग हज़ार साल पहले बनाया गया था।",
+          "image_prompt": "View from the top down the long narrow stepped corridor with rose sandstone walls and stacked rectangular pillared pavilions, on a dry sunny day, guide seen from behind.",
+          "alt_prompt": "Tight diagonal view of carved bands on the side of a square sandstone column with weathered stone texture, no text or faces filling the frame.",
+          "sources": [
+            "primary"
+          ],
+          "thumbnail": {
+            "role": "context",
+            "subject_box": [
+              0.17,
+              0.16,
+              0.83,
+              0.81
+            ]
+          }
+        },
+        {
+          "narration": "सीढ़ियाँ सात स्तरों में नीचे जाती हैं। रास्ते में पत्थर की बारीक मूर्तियाँ हैं।",
+          "image_prompt": "Side oblique view of descending sandstone landings and stair flights seen through carved square pillars; natural scale, strong sun and shadow, no explicit cutaway or counts.",
+          "alt_prompt": "Closer view of rows of carved small sandstone figures set into rectangular wall niches, guide small to one side, no patterns of fantasy faces.",
+          "sources": [
+            "primary"
+          ],
+          "thumbnail": {
+            "role": "proof",
+            "subject_box": [
+              0.17,
+              0.16,
+              0.83,
+              0.81
+            ]
+          }
+        },
+        {
+          "narration": "और इतनी सीढ़ियों के नीचे क्या था? पानी। इसीलिए इसे उल्टे मंदिर जैसा कहा जाता है।",
+          "image_prompt": "Historically inspired reconstruction: deep at the end of a long carved stone corridor, a modest low tank of still teal water, the guide spots it from the bottom landing, no modern railing, clearly an imagined past.",
+          "alt_prompt": "Final up-angle from the lowest carved chamber toward the open rectangle of sunlight and steps high above, a small teal reflection flickers on the bottom sandstone wall.",
+          "sources": [
+            "primary"
+          ],
+          "thumbnail": {
+            "role": "proof",
+            "subject_box": [
+              0.17,
+              0.16,
+              0.83,
+              0.81
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
