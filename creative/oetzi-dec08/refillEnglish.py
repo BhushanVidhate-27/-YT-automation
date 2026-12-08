@@ -6,11 +6,11 @@ sys.path.insert(0,str(Path("creative/new-shorts-dec05").resolve()))
 import shorts_google_voice as g
 d=json.loads(Path("creative/oetzi-dec08/en.json").read_text())
 out=Path("voice-long-out");out.mkdir(exist_ok=True)
-groups=[[2,3],[10,11,12],[16,17,18],[20]]
+groups=[[20]]
 def prepare(words):
     model=os.environ["GOOGLE_TTS_MODEL"]
     name=os.environ["GOOGLE_TTS_VOICE_EN"]
-    prompt=("Read just the text below. Warm, conversational English documentary narration. "
+    prompt=("Read just the text below. Warm, conversational English documentary narration at normal pace, ready for a final thought. "
         "Pronounce Ötzi OHT-see. Natural pauses after sentences. No extra words or sounds.\n\n"+"\n\n".join(words))
     payload={"contents":[{"parts":[{"text":prompt}]}], "generationConfig":{"responseModalities":["AUDIO"],"speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":name}}}}}
     parts=g.request(model,payload)
