@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 22
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_ENGLISH }}
-      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
       GOOGLE_TTS_VOICE_EN: Charon
       GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
     steps:
