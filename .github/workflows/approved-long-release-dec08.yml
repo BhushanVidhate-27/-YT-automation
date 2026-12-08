@@ -1,0 +1,59 @@
+name: Dec 8 approved long-video releases
+on:
+  push:
+    branches: [ops/long-release-dec08]
+    paths: [.github/workflows/approved-long-release-dec08.yml]
+permissions:
+  contents: read
+concurrency:
+  group: approved-long-release-dec08
+  cancel-in-progress: false
+jobs:
+  en:
+    name: Release ENGLISH long video
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install uploader dependencies
+        run: |
+          python -m pip install --timeout 25 --retries 2 google-api-python-client google-auth pillow requests
+          command -v ffmpeg || (sudo apt-get -qq update && sudo apt-get -qq install ffmpeg)
+      - name: Verify assets and channel, set one thumbnail, then release
+        env:
+          EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_ENGLISH }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_ENGLISH }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_ENGLISH }}
+          GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_ENGLISH }}
+        run: python -u ops/approved_long_release_dec08.py en
+  hi:
+    name: Release HINDI long video
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install uploader dependencies
+        run: |
+          python -m pip install --timeout 25 --retries 2 google-api-python-client google-auth pillow requests
+          command -v ffmpeg || (sudo apt-get -qq update && sudo apt-get -qq install ffmpeg)
+      - name: Verify assets and channel, set one thumbnail, then release
+        env:
+          EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_HINDI }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_HINDI }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_HINDI }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_HINDI }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI }}
+          GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
+        run: python -u ops/approved_long_release_dec08.py hi
