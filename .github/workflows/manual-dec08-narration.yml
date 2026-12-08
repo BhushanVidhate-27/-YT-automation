@@ -2,7 +2,7 @@ name: Dec 8 bilingual history Shorts narration - artifacts only
 on:
   push:
     branches: [drafts/manual-shorts-dec08]
-    paths: [creative/manual-dec08/narration.json, .github/workflows/manual-dec08-narration.yml]
+    paths: [creative/manual-dec08/voice.py, creative/manual-dec08/narration.json, .github/workflows/manual-dec08-narration.yml]
 permissions:
   contents: read
 concurrency:
