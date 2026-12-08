@@ -1,0 +1,32 @@
+name: Vesuvius English narration - review only
+on:
+  push:
+    branches: [drafts/vesuvius-en-dec08]
+    paths: [.github/workflows/vesuvius-dec08-voice.yml]
+permissions:
+  contents: read
+concurrency:
+  group: vesuvius-dec08-voice
+  cancel-in-progress: false
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_ENGLISH }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_VOICE_EN: Charon
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - run: python -u creative/vesuvius-dec08/voice.py en
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vesuvius-voice-en
+          path: voice-long-out/*
+          if-no-files-found: error
+          retention-days: 7
