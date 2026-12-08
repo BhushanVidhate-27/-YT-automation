@@ -1,0 +1,35 @@
+name: December 8 public Shorts - Drive credential check
+on:
+  push:
+    branches: [ops/shorts-dec08-drive-check]
+    paths: [.github/workflows/shorts-dec08-drive-check.yml]
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: shorts-both-channels
+  cancel-in-progress: false
+jobs:
+  en_short:
+    name: English Short
+    uses: ./.github/workflows/es.yml
+    with:
+      resume_run_id: ''
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: false
+      publish_public: true
+    secrets: inherit
+  hi_short:
+    name: Hindi Short
+    uses: ./.github/workflows/hs.yml
+    with:
+      resume_run_id: ''
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: false
+      publish_public: true
+    secrets: inherit
