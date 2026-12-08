@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 13
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_ENGLISH }}
+      PAV_VOICE_MISSING: "4,8"
       GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
       GOOGLE_TTS_VOICE_EN: Charon
     steps:
