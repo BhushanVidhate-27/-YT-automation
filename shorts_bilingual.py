@@ -171,6 +171,10 @@ def fit_voice_timeline(wavs, lang):
         adjusted = wav.with_name(wav.stem + "_retimed.wav")
         target = frames * (RATE // FPS)
         samples, rate = sf.read(wav, dtype="float32")
+        if (rate != RATE or samples.ndim != 1 or not len(samples) or
+                not np.isfinite(samples).all() or np.max(np.abs(samples)) < .001):
+            raise ValueError(f"{lang} beat {i + 1} has invalid raw narration")
+        original_samples = len(samples)
         try:
             if tempo != 1 or len(samples) > target:
                 for attempt in range(2):
@@ -180,10 +184,20 @@ def fit_voice_timeline(wavs, lang):
                     if len(samples) <= target:
                         break
                     tempo = min(1.25, tempo * len(samples) / target * 1.03)
+            # At the tempo limit FFmpeg's overlap-add windows can leave
+            # extra samples. Correct at most one frame of measured drift
+            # by resampling the whole clip, never by dropping its ending.
+            # The measured raw-to-final tempo still cannot exceed 1.25x.
+            if (rate == RATE and samples.ndim == 1 and
+                    target < len(samples) <= target + RATE // FPS and
+                    4 * original_samples <= 5 * target):
+                samples = np.interp(
+                    np.linspace(0, len(samples) - 1, target),
+                    np.arange(len(samples)), samples).astype(np.float32)
             if (rate != RATE or not 0 < len(samples) <= target or
                     samples.ndim != 1 or not np.isfinite(samples).all() or
                     np.max(np.abs(samples)) < .001):
-                raise ValueError(f"{lang} beat {i} cannot be retimed without truncation")
+                raise ValueError(f"{lang} beat {i + 1} cannot be retimed without truncation")
             sf.write(adjusted, np.pad(samples, (0, target - len(samples))), RATE)
             adjusted.replace(wav)
         finally:
