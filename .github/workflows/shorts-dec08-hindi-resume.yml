@@ -1,4 +1,4 @@
-name: December 8 Hindi Shorts recovery
+name: December 8 Hindi Shorts - original artifact recovery
 on:
   push:
     branches: [ops/shorts-dec08-hindi-resume]

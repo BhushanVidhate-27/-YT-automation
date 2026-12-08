@@ -198,6 +198,52 @@ jobs:
           key: shorts-recovery-hs-${{ inputs.resume_run_id || github.run_id }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             shorts-recovery-hs-${{ inputs.resume_run_id || github.run_id }}-
+      - name: Check for same-episode cache data
+        id: recovery-cache-data
+        if: ${{ inputs.resume_run_id == '46706236765' && github.ref_name == 'ops/shorts-dec08-hindi-resume' && env.PRODUCTION_HOLD == '' && !inputs.verify_channel }}
+        run: |
+          if test -s short_output/stage_identity.json; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Retrieve the original Hindi checkpoint bundle
+        if: ${{ steps.recovery-cache-data.outputs.present == 'false' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: unfinished-hs-46706236765-1
+          run-id: 46706236765
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .exact-original-hindi-checkpoint
+      - name: Restore only locked same-episode JSON
+        if: ${{ steps.recovery-cache-data.outputs.present == 'false' }}
+        run: |
+          python - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          base=Path(".exact-original-hindi-checkpoint").resolve()
+          choices=list(base.rglob("SHORTS_PLAN.json"))
+          assert len(choices)==1, "Expected one saved original plan"
+          src=choices[0].parent
+          plan=json.loads(choices[0].read_text())
+          assert str(plan["run_id"])=="46706236765" and plan["brief"]["catalog_id"]=="pdf-ancient-topic-06"
+          identity=json.loads((src/"stage_identity.json").read_text())
+          assert identity["run_id"]=="46706236765", "Original checkpoint identity mismatch"
+          dest=Path("short_output")
+          dest.mkdir(exist_ok=True)
+          for name in ("stage_identity.json","script_en.json","script_hi.json"):
+              item=src/name
+              assert item.is_file() and not item.is_symlink() and item.stat().st_size<524288
+              if name.startswith("script_"):
+                  assert json.loads(item.read_text())==plan["scripts"][name[7:9]]
+              target=dest/name
+              if target.exists():
+                  assert target.read_bytes()==item.read_bytes(), "Conflicting restored original file"
+              else:
+                  shutil.copyfile(item,target)
+          print("Restored original JSON; Drive init will independently verify the script lock.")
+          PY
       - name: Require saved original assets for cross-run recovery
         if: ${{ inputs.resume_run_id != '' && env.PRODUCTION_HOLD == '' && !inputs.verify_channel }}
         run: test -s short_output/stage_identity.json
