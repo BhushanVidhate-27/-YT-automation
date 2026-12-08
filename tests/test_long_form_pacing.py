@@ -1,5 +1,10 @@
 """Long-form timeline regressions for measured English and Hindi tracks."""
+import json
 import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -51,6 +56,39 @@ class LongPacingTests(unittest.TestCase):
                 with patch.dict(os.environ, {"EXPLAINER_MODE":"true","MAX_SHOT_SECONDS":"12"}):
                     with self.assertRaisesRegex(ValueError,"Long-form shot"):
                         standards.validate_timeline(bad,shots)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
+    def test_real_long_preview_renderer_uses_paced_edit(self):
+        import documentary_v2 as pipeline
+        from PIL import Image, ImageDraw
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            stills=[]
+            for i in range(2):
+                img=Image.new("RGB",(1280,720),("#c59654","#a5c7dc")[i])
+                draw=ImageDraw.Draw(img)
+                draw.ellipse((110+i*160,60,850+i*160,675),fill="#4d3928")
+                draw.rectangle((440,175,780,460),fill="#fbecb0")
+                path=root/f"source_{i}.png"
+                img.save(path)
+                stills.append(path)
+            audio=root/"narration.wav"
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi",
+                "-i","sine=frequency=220:sample_rate=24000","-t","12.125",str(audio)],
+                check=True,timeout=30)
+            work=root/"work";work.mkdir()
+            with patch.object(pipeline,"OUT",root), patch.object(pipeline,"WORK",work), \
+                 patch.dict(os.environ,{"EXPLAINER_MODE":"true","ENTERTAINMENT_MODE":"false",
+                     "ENABLE_STICKMAN_PILOT":"false","VIDEO_RENDERER":"ffmpeg","DOCUMENTARY_ONE_MINUTE":"false"}):
+                video=pipeline.render_language(stills,[8.125,4],audio,"en",
+                                               [{"camera":"hold"},{"camera":"hold"}])
+            info=standards.ffprobe(video)
+            plan=json.loads((root/"shot_plan_en.json").read_text())
+            self.assertAlmostEqual(float(info["format"]["duration"]),12.125,delta=.1)
+            self.assertEqual(plan["unique_source_images"],2)
+            self.assertEqual(plan["reused_image_shots"],2)
+            self.assertLessEqual(plan["shots"][0]["duration_seconds"],3)
+            self.assertLessEqual(plan["opening_max_shot_seconds"],5)
 
     def test_existing_sentence_only_timeline_is_unchanged(self):
         with patch.dict(os.environ, {"EXPLAINER_MODE":"true"}):
