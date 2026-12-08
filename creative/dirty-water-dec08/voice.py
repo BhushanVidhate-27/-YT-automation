@@ -10,10 +10,10 @@ data=json.loads(Path(f'creative/dirty-water-dec08/{lang}.json').read_text())
 out=Path('voice-long-out');out.mkdir()
 parts=[row['text'].strip() for row in data['beats']]
 assert 14<=len(parts)<=32 and all(22<=len(x)<=480 for x in parts)
-groups=[parts[i:i+4] for i in range(0,len(parts),4)]
+groups=[parts[i:i+3] for i in range(0,len(parts),3)]
 gist=('Conversational documentary narrator, vivid and inviting. Use curiosity, clear emphasis and natural pauses. '
       'Read every supplied word verbatim with no labels or asides. '
-      + ('Speak like a friend telling a surprising story in conversational Indian Hindi, not reading a lecture. Let questions land with a real pause. Say अतलित याम as At-leet Yaam. ' if lang=='hi' else 'Natural English, lightly playful. Ju/’hoansi sounds like JOO-hoahn-see and Ur sounds like oor.'))
+      + ('Use conversational Indian Hindi, as if telling a curious friend a story. Let questions land with a real pause. Say अतलित याम as At-leet Yaam.' if lang=='hi' else 'Natural English, lightly playful. Ju/’hoansi sounds like JOO-hoahn-see and Ur sounds like oor.'))
 def retry(fn):
     for i in range(3):
         try:return fn()
@@ -31,7 +31,7 @@ def task(idx,beats):
     lines=[x for group in ss for x in group]
     local=[]
     def say(words):
-        return retry(lambda:g.generate_full(words,lang,minimum_seconds=3,maximum_seconds=70,performance=gist))
+        return retry(lambda:g.generate_full(words,lang,minimum_seconds=5,maximum_seconds=59,performance=gist))
     try:
         pcm,model,name=say(lines)
         chunk,_=g.split_aligned(pcm,lines,retry(lambda:g.measure(pcm,lines)),normalize_for=nrm)
@@ -60,7 +60,7 @@ def task(idx,beats):
                 intervals.append({'text':line,'start':end*prev/totals,'end':end*nxt/totals})
                 prev=nxt
             local.append((p,intervals))
-    for i,(clip,cues) in enumerate(local,idx*4+1):
+    for i,(clip,cues) in enumerate(local,idx*3+1):
         (out/f'{i:02}.wav').write_bytes(g.wav_bytes(clip))
         (out/f'{i:02}.json').write_text(json.dumps({'cues':cues,'duration':len(clip)/g.RATE,'voice':name,'model':model},ensure_ascii=False))
         print(f'VOICE_READY {lang} {i:02} {len(clip)/g.RATE:.2f}s',flush=True)
