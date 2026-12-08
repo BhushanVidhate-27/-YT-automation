@@ -1,4 +1,4 @@
-name: Cloudflare Workers AI shape probe
+name: Pavlopetri English draft - first visual and free quota check
 on:
   push:
     branches: ['checks/cloudflare-quota-dec05']
@@ -14,9 +14,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Generate one blue circle per account
+      - name: Generate one Pavlopetri draft image on the English free account
         env:
-          PROBE_ACCOUNTS: ${{ contains(github.event.head_commit.message, '[probe-en-and-2]') && 'ENGLISH,ACCOUNT_2' || 'HINDI,ENGLISH,BACKUP,ACCOUNT_2' }}
+          PROBE_ACCOUNTS: ENGLISH
           ACCOUNT_1: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TOKEN_1: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCOUNT_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
@@ -30,7 +30,7 @@ jobs:
           import base64, json, os, re, urllib.error, urllib.request
           from pathlib import Path
           model='@cf/black-forest-labs/flux-1-schnell'
-          payload=json.dumps({'prompt':'One solid flat blue 2D circle, centered on a plain pure white background. No other shapes, no shadows, no text.', 'steps':4}).encode()
+          payload=json.dumps({'prompt':'Cinematic illustrated underwater archaeology shot, wide composition across middle of frame for a 16:9 crop: one diver at left points a compact lamp along a low row of rough uncut stones on a sandy seabed, a second low row makes a striking right-angle stone foundation, clearly visible in turquoise shallow Greek coastal water with bright surface caustics. Pavlopetri Bronze Age town. No standing walls or columns, no temple, no treasure, no coins, no wreck, no writing; ancient foundations are knee-high or lower. Strong near foreground, diver as scale, clean cinematic texture and teal palette.', 'steps':4}).encode()
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*args,**kwargs):
                   return None
@@ -70,7 +70,7 @@ jobs:
                   except ValueError: data=b''
               ext='jpg' if data.startswith(b'\xff\xd8\xff') and data.endswith(b'\xff\xd9') else 'png' if data.startswith(b'\x89PNG\r\n\x1a\n') and data.endswith(b'IEND\xaeB`\x82') else None
               if not ext: return dict(state='NO_VALID_IMAGE',http=status)
-              name=f'{label.lower()}-blue-circle.{ext}'
+              name=f'{label.lower()}-pavlopetri-foundation.{ext}'
               (out/name).write_bytes(data)
               return dict(state='IMAGE_GENERATED',http=status,file=name)
           out=Path('probe-output')
@@ -96,8 +96,8 @@ jobs:
       - name: Save results and any images
         uses: actions/upload-artifact@v4
         with:
-          name: cloudflare-four-account-shape-probe
+          name: pavlopetri-first-visual-preview
           path: probe-output/
           retention-days: 7
 
-# Bounded verification requested on 2026-12-08: one inference per distinct configured Free account only.
+# Pavlopetri draft-only pilot: one inference on the previously verified English Free slot, no paid fallback or publishing.
