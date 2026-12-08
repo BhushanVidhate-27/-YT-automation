@@ -1,0 +1,42 @@
+name: Inspect Dec 8 held drafts (read only)
+on:
+  push:
+    branches: ['checks/cloudflare-quota-dec05']
+    paths: ['.github/workflows/inspect-held-quota-dec08.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '48085685938'
+          github-token: ${{ github.token }}
+          pattern: 'unfinished-*-48085685938-1'
+          path: selected
+      - name: Read held draft editorial evidence only
+        run: |
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          for lang in ('es','hs'):
+              root=Path(f'selected/unfinished-{lang}-48085685938-1')
+              if not root.is_dir(): raise RuntimeError('Expected exact failed artifact not found')
+              files=sorted(p for p in root.glob('*.json') if p.is_file() and not p.is_symlink())
+              print(json.dumps({'artifact':lang,'available_reports':[p.name for p in files]}))
+              for p in files:
+                  if p.stat().st_size > 2_000_000 or not re.search(r'editorial|release_review|claim|short_brief|source|^script_',p.name): continue
+                  if p.name.startswith('script_') and p.name != f'script_{"en" if lang=="es" else "hi"}.json': continue
+                  obj=json.loads(p.read_text())
+                  if not isinstance(obj,dict): continue
+                  data={}
+                  for k,v in obj.items():
+                      if re.search(r'issue|failure|reason|claim|verdict|pass|title|topic|source|catalog|narration',k,re.I):
+                          data[k]=v
+                      if k=='beats' and isinstance(v,list):
+                          data['spoken_beats']=[(x.get('narration') or x.get('text') or x.get('spoken_text')) for x in v if isinstance(x,dict)]
+                  print(json.dumps({'artifact':lang,'report':p.name,'evidence':data},ensure_ascii=True)[:6000])
+          PY
