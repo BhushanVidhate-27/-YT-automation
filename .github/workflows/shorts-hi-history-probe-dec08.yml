@@ -1,4 +1,4 @@
-name: Hindi Shorts read-only history
+name: Hindi Shorts read-only factual review
 on:
   push:
     branches: [ops/shorts-hi-history-probe-dec08]
@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_HINDI }}
       PDF_TOPIC_MODE: 'true'
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_HINDI }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_HINDI }}
@@ -24,4 +25,4 @@ jobs:
       with:
         persist-credentials: false
     - run: python -m pip install google-api-python-client Pillow
-    - run: PYTHONPATH=. python -u ops/shorts_hi_history_probe_dec08.py
+    - run: PYTHONPATH=. python -u ops/shorts_hi_resume_review.py
