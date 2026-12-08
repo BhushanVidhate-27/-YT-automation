@@ -5,7 +5,7 @@ sys.path.insert(0,str(Path('creative/new-shorts-dec05').resolve()))
 import shorts_google_voice as g
 p=Path('voice-long-out');p.mkdir()
 d=json.loads(Path('creative/dirty-water-dec08/hi.json').read_text())
-start=int(os.getenv('RESUME_AT','10')); end=int(os.getenv('RESUME_END',str(len(d['beats']))))
+start=int(os.getenv('RESUME_AT','16')); end=int(os.getenv('RESUME_END',str(len(d['beats']))))
 beats=[(i,d['beats'][i-1]['text']) for i in range(start,end+1)]
 def retry(words):
  for k in range(2):
@@ -14,7 +14,7 @@ def retry(words):
   except Exception as e:
    if k==1 or 'HTTP 429' not in str(e):raise
    print(f'RETRY_TTS {e}',flush=True)
-   time.sleep(22)
+   time.sleep(70)
 def regions(pcm,lines,slow=.015):
  rate=g.RATE; h=rate//100
  levels=np.abs(pcm[:len(pcm)//h*h]).reshape(-1,h).max(axis=1)
@@ -55,5 +55,5 @@ for j in range(0,len(beats),3):
   print(f'VOICE_FAILED {batch[0][0]} {type(e).__name__}: {e}',flush=True)
   failed += [i for i,_ in batch]
   if 'HTTP 429' in str(e):break
- time.sleep(4)
+ time.sleep(38)
 assert not failed,failed
