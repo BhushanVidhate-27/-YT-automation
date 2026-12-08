@@ -1,0 +1,66 @@
+{
+  "title": "How the Uros Build Floating Islands",
+  "scenes": [
+    {
+      "line": "You step off the boat. The ground bends. That’s because this island is floating.",
+      "shots": [
+        "flex step",
+        "aerial finished islands"
+      ]
+    },
+    {
+      "line": "Loose reeds get waterlogged. So the Uros of Lake Titicaca start with thick blocks of living reed roots. The tangled roots float.",
+      "shots": [
+        "wet reed close-up",
+        "floating root block"
+      ]
+    },
+    {
+      "line": "But separate blocks drift apart. So builders tie them into one platform, then anchor it so the wind can’t take the island with it.",
+      "shots": [
+        "rope connects blocks",
+        "anchor rope to bed stake"
+      ]
+    },
+    {
+      "line": "The roots aren’t much of a floor. So they lay dry totora reeds on top, then cross the next layer over them.",
+      "shots": [
+        "lay fresh reeds",
+        "layered cutaway"
+      ]
+    },
+    {
+      "line": "But the bottom gets wet and breaks down. So families keep laying fresh reeds over the old ones.",
+      "shots": [
+        "wet edge",
+        "spreading dry reeds"
+      ]
+    },
+    {
+      "line": "And cooking on a reed floor? Heat and dry reeds don’t mix. Stones help keep the fire off the floor.",
+      "shots": [
+        "floor detail",
+        "stone hearth"
+      ]
+    },
+    {
+      "line": "That same plant makes walls and roofs. You can even eat the tender white base, called chullo.",
+      "shots": [
+        "woven hut",
+        "peel white base"
+      ]
+    },
+    {
+      "line": "Add fishing nets and a solar panel and that’s not just a raft. It’s home. And the next layer is already growing in the lake.",
+      "shots": [
+        "solar and net",
+        "final island flyover"
+      ]
+    }
+  ],
+  "source_urls": [
+    "https://www.pbs.org/video/show-me-where-you-live-perus-islands-of-lake-titicaca-qqayxg/",
+    "https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers15-08/37968.pdf#page=541",
+    "https://peru.info/es-pe/turismo/blogperu/3/17/los-uros--pueblo-ancestral-y-originario-del-peru"
+  ]
+}
