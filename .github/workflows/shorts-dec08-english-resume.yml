@@ -1,0 +1,24 @@
+name: December 8 English Shorts recovery
+on:
+  push:
+    branches: [ops/shorts-dec08-english-resume]
+    paths: [.github/workflows/shorts-dec08-english-resume.yml]
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: shorts-both-channels
+  cancel-in-progress: false
+jobs:
+  en_short:
+    name: English Short
+    uses: ./.github/workflows/es.yml
+    with:
+      resume_run_id: '48010027017'
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: false
+      publish_public: true
+    secrets: inherit
