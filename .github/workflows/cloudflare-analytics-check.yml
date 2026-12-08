@@ -3,6 +3,7 @@ on:
   push:
     branches: ['checks/cloudflare-quota-dec05']
     paths: ['.github/workflows/cloudflare-analytics-check.yml']
+# Dec 8 user requested a four-account read-only quota check.
 permissions:
   contents: read
 jobs:
