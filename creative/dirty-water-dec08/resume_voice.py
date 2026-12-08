@@ -14,7 +14,7 @@ def retry(words):
   except Exception as e:
    if k==1 or 'HTTP 429' not in str(e):raise
    print(f'RETRY_TTS {e}',flush=True)
-   time.sleep(70)
+   time.sleep(55)
 def regions(pcm,lines,slow=.015):
  rate=g.RATE; h=rate//100
  levels=np.abs(pcm[:len(pcm)//h*h]).reshape(-1,h).max(axis=1)
@@ -55,5 +55,5 @@ for j in range(0,len(beats),3):
   print(f'VOICE_FAILED {batch[0][0]} {type(e).__name__}: {e}',flush=True)
   failed += [i for i,_ in batch]
   if 'HTTP 429' in str(e):break
- time.sleep(38)
+ time.sleep(18)
 assert not failed,failed
