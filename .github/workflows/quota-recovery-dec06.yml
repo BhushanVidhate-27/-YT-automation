@@ -1,4 +1,4 @@
-name: Dec 6 quota exhauster (Drive drafts only)
+name: Dec 8 quota exhauster (Drive drafts only)
 on:
   push:
     branches: [drafts/quota-recovery-dec06]
@@ -32,7 +32,7 @@ jobs:
       - name: Resolve the current eligible IST wave
         id: wave
         run: |
-          if [ "$(date -u +%F)" != "2026-12-06" ]; then
+          if [ "$(date -u +%F)" != "2026-12-08" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "marker={}" >> "$GITHUB_OUTPUT"
             exit 0
