@@ -1,0 +1,19 @@
+name: Verify strict Shorts topic selection (offline)
+on:
+  push:
+    branches: [fix/shorts-topic-exhaustion-dec08]
+    paths: [cartoon_fiction.py, tests/test_pdf_ancient_topics.py, .github/workflows/shorts-topic-exhaustion-test.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - run: python -m pip install Pillow
+    - run: |
+        python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+        python -m unittest discover -s tests -p 'test_cartoon_fiction.py' -v
