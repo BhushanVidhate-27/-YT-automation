@@ -11,7 +11,7 @@ from pathlib import Path
 
 import production_standards as standards
 
-CAMERAS=standards.CAMERAS
+CAMERAS=tuple(name for name in standards.CAMERAS if name!="detail")
 
 
 def _cameras(scene,beat,last_camera):
@@ -73,6 +73,71 @@ def expand_shots(images,durations,edits,max_shot_seconds=None,min_shot_seconds=N
                 shot["overlay_type"]="none"
                 shot["overlay_text"]=""
             shots.append(shot)
+    standards.validate_timeline(lengths,shots)
+    return pictures,lengths,shots
+
+
+
+def long_timeline(images,durations,edits):
+    """Frame-exact pacing from recorded narration without changing source budgets.
+
+    Prefer a new storyboard asset at each source boundary. Only split longer
+    source beats when the edit requires it, labeling any reframing as reused art.
+    """
+    cfg=standards.policy()
+    fps=cfg["fps"]
+    if not images or not len(images)==len(durations)==len(edits):
+        raise ValueError("Images, durations and edits must align")
+    explainer=os.getenv("EXPLAINER_MODE","false").lower()=="true"
+    body_max=min(cfg["max_shot_seconds"],standards.LONG_BODY_MAX_SECONDS)
+    if not explainer:
+        body_max=min(body_max,60.0/cfg["min_shots_per_minute"])
+    lengths=[];pictures=[];shots=[]
+    elapsed=0.0; frame=0
+    for scene,(image,seconds,edit) in enumerate(zip(images,durations,edits)):
+        seconds=float(seconds)
+        if not math.isfinite(seconds) or seconds<=0:
+            raise ValueError("Scene duration must be positive and finite")
+        elapsed+=seconds
+        end=round(elapsed*fps)
+        if end<=frame:
+            raise ValueError("A spoken scene is shorter than one frame")
+        opening=frame<standards.LONG_OPENING_SECONDS*fps
+        cap=math.floor(min(body_max,standards.LONG_OPENING_MAX_SECONDS if opening else body_max)*fps)
+        initial_cap=math.floor(min(body_max,standards.LONG_HOOK_MAX_SECONDS)*fps)
+        count=end-frame
+        first=0
+        if not shots and count>initial_cap:
+            # Do not tack on a blink cut if the hook is only slightly too long.
+            first=min(initial_cap, count//2 if count<=initial_cap+2*fps else initial_cap)
+        remainder=count-first
+        ideal=(min(cap/fps,3.5) if opening and not explainer else
+               cap/fps if explainer else min(cap/fps,60/cfg["target_shots_per_minute"]))
+        floor=min(cfg["min_shot_seconds"],ideal)
+        portions=_cut_count(remainder/fps,ideal,cap/fps,floor)
+        # Partition using differences between cumulative frame counts, not
+        # individually rounded durations (would drift across long episodes).
+        bounds=([first] if first else [])+[first+(i*remainder)//portions for i in range(1,portions+1)]
+        start=frame
+        for beat,offset in enumerate(bounds):
+            stop=frame+offset
+            length=(stop-start)/fps
+            camera=("detail" if beat%2 else
+                    "hold" if explainer else edit.get("camera","push_in"))
+            if camera not in CAMERAS and camera!="detail":
+                camera="push_in"
+            if beat and camera==shots[-1]["camera"]:
+                camera="hold" if camera=="detail" else "detail"
+            shot={**edit,"camera":camera,"source_scene":scene,
+                  "source_asset":str(image),"beat":beat,
+                  "start_seconds":start/fps,"end_seconds":stop/fps,
+                  "duration_seconds":length,"transition":"cut",
+                  "long_form_pacing":True}
+            if beat:
+                shot.update(overlay_type="none",overlay_text="")
+            shots.append(shot);pictures.append(image);lengths.append(length)
+            start=stop
+        frame=end
     standards.validate_timeline(lengths,shots)
     return pictures,lengths,shots
 

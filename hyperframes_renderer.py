@@ -12,7 +12,7 @@ from pathlib import Path
 import production_standards as standards
 import editorial_profiles as profiles
 
-VALID_CAMERAS = {"push_in", "pull_out", "pan_left", "pan_right", "hold"}
+VALID_CAMERAS = {"push_in", "pull_out", "pan_left", "pan_right", "hold", "detail"}
 
 
 def composition_html(images, durations, edits, title="Historical Documentary", fps=None):
@@ -39,6 +39,7 @@ def composition_html(images, durations, edits, title="Historical Documentary", f
         "background:rgba(10,22,30,.84);border-radius:10px;color:#f2dbad;text-shadow:0 2px 8px #07131c}",
         ".rule{position:absolute;top:74%;left:12%;width:12%;height:3px;background:#c2a16c}",
         "@keyframes push_in{from{transform:scale(1)}to{transform:scale(1.105)}}",
+        "@keyframes detail{from{transform:scale(1.24)}to{transform:scale(1.28)}}",
         "@keyframes pull_out{from{transform:scale(1.11)}to{transform:scale(1)}}",
         "@keyframes pan_left{from{transform:translateX(3%) scale(1.08)}to{transform:translateX(-3%) scale(1.08)}}",
         "@keyframes pan_right{from{transform:translateX(-3%) scale(1.08)}to{transform:translateX(3%) scale(1.08)}}",

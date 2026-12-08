@@ -51,10 +51,34 @@ def active_style_block():
             else STYLE_BLOCK)
 
 
-CAMERAS=("push_in","pull_out","pan_left","pan_right","hold")
+LONG_OPENING_SECONDS=120
+LONG_HOOK_MAX_SECONDS=3
+LONG_OPENING_MAX_SECONDS=5
+LONG_BODY_MAX_SECONDS=10
+CAMERAS=("push_in","pull_out","pan_left","pan_right","hold","detail")
 SHOT_KINDS=("illustration","timeline","map","chapter","detail")
 ALLOWED_TRANSITIONS=("cut","fade")
 ALLOWED_OVERLAYS=("none","date","location","chapter")
+
+
+OPENING_VISUAL_DIRECTION=(
+    "For rows marked opening_beat, show a concrete action, object or problem "
+    "from the title immediately and pay off part of that question early. "
+    "Change what the viewer learns at each beat: action, reaction, consequence "
+    "or a readable detail motivated by the current sentence. Prefer distinct "
+    "artwork over replayed setups; no decorative cuts with no new information. "
+    "Do not invent historical details or contradict narration. "
+)
+
+
+def opening_visual_beats(scenes):
+    # Prompt-time estimate at 150 words/minute. The renderer enforces
+    # the actual opening window from measured narration independently.
+    markers=[];words=0
+    for scene in scenes:
+        markers.append(words<300)
+        words+=len(scene.split())
+    return markers
 
 
 def setting(name,default,cast):
@@ -150,14 +174,24 @@ def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
     seconds=sum(float(t) for t in durations)
     rate=60*len(durations)/seconds if seconds>0 else 0
     explainer=os.getenv("EXPLAINER_MODE","false").lower()=="true"
-    if explainer and any(shot.get("source_scene")!=i or shot.get("camera")!="hold" or shot.get("beat")!=0 for i,shot in enumerate(edits)):
+    long_form=any(shot.get("long_form_pacing") for shot in edits)
+    if explainer and not long_form and any(shot.get("source_scene")!=i or shot.get("camera")!="hold" or shot.get("beat")!=0 for i,shot in enumerate(edits)):
         raise ValueError("Explainer must hold one distinct art beat per spoken segment")
     if not explainer and rate+1e-6<min_rate:raise ValueError(
         "Video edit density %.1f below minimum %d shots/minute"%(rate,min_rate))
     if any(not math.isfinite(float(t)) or float(t)<=0 or (not explainer and float(t)>max_seconds+1e-5) for t in durations):
         raise ValueError("Shot exceeds maximum length or has invalid duration")
     transition_stats=profiles.transition_policy(edits)
+    elapsed=0.0
     for i,shot in enumerate(edits):
+        if long_form:
+            limit=(LONG_HOOK_MAX_SECONDS if i==0 else
+                   LONG_OPENING_MAX_SECONDS if elapsed<LONG_OPENING_SECONDS-1e-6 else
+                   LONG_BODY_MAX_SECONDS)
+            limit=min(max_seconds,limit)
+            if float(durations[i])>limit+1e-5:
+                raise ValueError(f"Long-form shot {i+1} exceeds {limit:g}s at {elapsed:.2f}s")
+            elapsed+=float(durations[i])
         if shot.get("camera") not in CAMERAS:
             raise ValueError("Unsupported camera on shot "+str(i))
         if i:
@@ -170,7 +204,12 @@ def validate_timeline(durations,edits,min_rate=None,max_seconds=None):
             "shots_per_minute":round(rate,2),
             "max_shot_seconds":round(max(durations),2),
             "hard_cut_fraction":transition_stats["hard_cut_fraction"],
-            "reused_image_shots":sum(1 for s in edits if s.get("beat",0)>0)}
+            "reused_image_shots":sum(1 for s in edits if s.get("beat",0)>0),
+            **({"opening_window_seconds":LONG_OPENING_SECONDS,
+                "opening_shots":sum(float(s["start_seconds"])<LONG_OPENING_SECONDS for s in edits),
+                "opening_max_shot_seconds":round(max(
+                    float(t) for t,s in zip(durations,edits)
+                    if float(s["start_seconds"])<LONG_OPENING_SECONDS),2)} if long_form else {})}
 
 
 def visual_source_quality(total, generated, archive_or_stock, procedural_fallback,

@@ -112,13 +112,19 @@ def script(topic):
             except (ValueError,OSError,TypeError,AttributeError):
                 print("Ignoring incomplete script cache",i+1,flush=True)
         if data is None:
+            if i==0:
+                act_brief={**(act_brief or {}),"opening_editorial_direction":
+                    "Start with a concrete action or surprising object the viewer can see. "
+                    "Make the title question clear in the first line; show a partial answer early. "
+                    "During the first two minutes, use short, spoken clauses, each adding a new "
+                    "action, detail or consequence. No greeting, background lecture or repeated tease."}
             if entertainment:
                 import entertainment_script
                 polished,check=entertainment_script.build_section(
                     topic,i+1,sections,llm,brief=act_brief)
             else:
                 polished,check=spoken_script.build_section(
-                    topic,i+1,previous,llm,brief=brief,prior_sections=sections)
+                    topic,i+1,previous,llm,brief=act_brief,prior_sections=sections)
             data={"narration":polished,
                   "policy_version":spoken_script.SCHEMA_VERSION,
                   "source_digest":identity,
@@ -389,10 +395,14 @@ def clip(src,i,seconds,language="en",edit=None):
     cfg=standards.policy()
     fps=cfg["fps"]
     width,height=cfg["width"],cfg["height"]
-    dest=WORK/("clip_%s_%s_%03d.mp4"%(visual_framing.FRAMING_VERSION,language,i))
+    edit=edit or {"camera":"push_in","overlay_type":"none","overlay_text":""}
+    # A restored index-only cache may contain a different frame count or crop.
+    key=hashlib.sha256(json.dumps(
+        [str(src),hashlib.sha256(Path(src).read_bytes()).hexdigest(),seconds,cfg,edit],
+        sort_keys=True).encode()).hexdigest()[:16]
+    dest=WORK/("clip_%s_%s_%03d_%s.mp4"%(visual_framing.FRAMING_VERSION,language,i,key))
     if dest.exists() and dest.stat().st_size>1000:return dest
     prepared=WORK/("prepared_%03d.jpg"%i)
-    edit=edit or {"camera":"push_in","overlay_type":"none","overlay_text":""}
     decorated=WORK/("overlay_%s_%03d.png"%(language,i))
     with Image.open(src) as im:
         framed,_=visual_framing.frame_scene(im,(width*2,height*2))
@@ -418,9 +428,15 @@ def clip(src,i,seconds,language="en",edit=None):
     subprocess.run(cmd,check=True)
     return dest
 
+def presentation_timeline(images,durations,edits):
+    if os.getenv("DOCUMENTARY_ONE_MINUTE","false").lower()=="true":
+        return shot_density.expand_shots(images,durations,edits,
+            max_shot_seconds=float(os.getenv("MAX_SHOT_SECONDS","8")))
+    return shot_density.long_timeline(images,durations,edits)
+
+
 def render_language(images,durations,voice_path,language,edits,motion=None):
-    images,durations,edits=shot_density.expand_shots(images,durations,edits,
-        max_shot_seconds=float(os.getenv("MAX_SHOT_SECONDS","8")))
+    images,durations,edits=presentation_timeline(images,durations,edits)
     if os.getenv("VIDEO_RENDERER", "ffmpeg").lower()=="hyperframes":
         shot_density.write_plan(OUT,language,images,durations,edits)
         import hyperframes_renderer
@@ -741,7 +757,7 @@ def main():
             and os.getenv("VIDEO_RENDERER", "ffmpeg").lower() == "ffmpeg"):
         eligible = []
         for _, _, lengths in tracks.values():
-            _, _, shots = shot_density.expand_shots(images, lengths, edits)
+            _, _, shots = presentation_timeline(images, lengths, edits)
             eligible.append(kaggle_motion.select_shots(shots, generated_scenes))
         scenes_for_motion = kaggle_motion.spread_scenes(set.intersection(*(set(selection) for selection in eligible)))
         motion = kaggle_motion.generate(images, plan, scenes_for_motion, WORK / "kaggle-motion")

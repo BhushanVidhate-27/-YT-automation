@@ -75,6 +75,8 @@ def plan_visuals(topic, scenes, character, ask, out_dir, visual_directions=None)
             pass
     explainer=os.getenv("EXPLAINER_MODE","false").lower()=="true"
     visuals = []
+    opening=(standards.opening_visual_beats(scenes)
+             if os.getenv("DOCUMENTARY_ONE_MINUTE","false").lower()!="true" else [])
     for start in range(0, len(scenes), 5):
         batch = scenes[start:start + 5]
         numbered = [{
@@ -84,6 +86,9 @@ def plan_visuals(topic, scenes, character, ask, out_dir, visual_directions=None)
             "next_narration":scenes[start+i+1][:180] if start+i+1<len(scenes) else "",
             "act_progress_fraction":round((start+i+1)/len(scenes),3),
         } for i,text in enumerate(batch)]
+        if opening:
+            for item in numbered:
+                item["opening_beat"]=opening[item["index"]]
         if visual_directions is not None:
             for item in numbered:
                 item["scripted_visible_event"]=visual_directions[item["index"]]
@@ -125,6 +130,8 @@ def plan_visuals(topic, scenes, character, ask, out_dir, visual_directions=None)
             prompt += " For this explainer use sparse original ink line illustrations, pale uncluttered backgrounds, a simple expressive recurring human figure, limited color accents and one clear visual idea per narrated sentence. Prefer causal diagrams and object closeups over scenic cinematic portraits. Keep adjacent illustrations visually connected."
         if explainer:
             prompt = ("Storyboard an original educational ink explainer. " + standards.director_rules() + " " + standards.active_style_block() + " Recurring character and object bible: " + character["visual_description"] + ". Topic: " + topic + ". For every index depict exactly the current narration, using preceding and following sentences only for continuity. Choose a concrete subject and visible action; retain recurring designs and spatial relationships. No text inside art. Return JSON with scenes: each has index, subject, single_action, prompt, visual_kind, shot_size, lighting. All input indices must be present. Input: " + json.dumps(numbered,ensure_ascii=False))
+        if opening and any(opening[start:start+len(batch)]):
+            prompt=standards.OPENING_VISUAL_DIRECTION+prompt
         data = ask(prompt)
         by_index = {int(v["index"]): v for v in data.get("scenes", []) if isinstance(v, dict) and "index" in v}
         if explainer and set(by_index) != set(range(start,start+len(batch))):
