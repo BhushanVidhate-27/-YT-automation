@@ -54,7 +54,10 @@ class DailyQuotaTests(unittest.TestCase):
         self.assertNotIn("schedule:",workflow)
         self.assertNotIn("YOUTUBE_REFRESH_TOKEN",workflow)
         self.assertIn("$(date -u +%F)",workflow)
-        self.assertIn("2026-12-06",workflow)
+        import json
+        marker_path=Path(w.__file__).with_name("quota-recovery-dec06.json")
+        marker_day=json.loads(marker_path.read_text())["utc_day"]
+        self.assertIn(f'[ "$(date -u +%F)" != "{marker_day}" ]',workflow)
         self.assertIn("DRAFT_WAVE_MARKER",workflow)
         self.assertNotIn("ops/daily-quota-wave.json",workflow)
         self.assertNotIn("CF_ANALYTICS_TOKEN",workflow)
