@@ -99,3 +99,5 @@ jobs:
           name: cloudflare-four-account-shape-probe
           path: probe-output/
           retention-days: 7
+
+# Bounded verification requested on 2026-12-08: one inference per distinct configured Free account only.
