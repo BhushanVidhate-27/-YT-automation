@@ -1,0 +1,24 @@
+name: December 8 Hindi Shorts recovery
+on:
+  push:
+    branches: [ops/shorts-dec08-hindi-resume]
+    paths: [.github/workflows/shorts-dec08-hindi-resume.yml]
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: shorts-both-channels
+  cancel-in-progress: false
+jobs:
+  hi_short:
+    name: Hindi Short
+    uses: ./.github/workflows/hs.yml
+    with:
+      resume_run_id: '46706236765'
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: false
+      publish_public: true
+    secrets: inherit
