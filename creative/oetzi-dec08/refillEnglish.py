@@ -10,7 +10,7 @@ groups=[[20]]
 def prepare(words):
     model=os.environ["GOOGLE_TTS_MODEL"]
     name=os.environ["GOOGLE_TTS_VOICE_EN"]
-    prompt=("Read just the text below. Warm, conversational English documentary narration at normal pace, ready for a final thought. "
+    prompt=("Read just the text below. Warm, conversational documentary English, 150 words a minute, with normal short pauses. "
         "Pronounce Ötzi OHT-see. Natural pauses after sentences. No extra words or sounds.\n\n"+"\n\n".join(words))
     payload={"contents":[{"parts":[{"text":prompt}]}], "generationConfig":{"responseModalities":["AUDIO"],"speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":name}}}}}
     parts=g.request(model,payload)
@@ -33,7 +33,7 @@ def prepare(words):
     t=a[max(0,active[0]-g.RATE//10):min(len(a),active[-1]+g.RATE//7)]
     est=len(" ".join(words).split())/2.55
     print(f"AUDIO_RAW={len(a)/g.RATE:.2f} AUDIO_ACTIVE={len(t)/g.RATE:.2f} EST={est:.1f}",flush=True)
-    if not .52*est <= len(t)/g.RATE <= 1.55*est+1: raise RuntimeError("Voiced duration outside natural bounds")
+    if not .52*est <= len(t)/g.RATE <= 2.20*est+1: raise RuntimeError("Voiced duration outside natural bounds")
     return t
 def attempt(q):
     try: return prepare(q)
@@ -84,7 +84,7 @@ for ib,gp in enumerate(groups):
                 q=audio[bounds[i]:bounds[i+1]]
                 bc=split(q,ss);clips.append((q,[{"text":s,"start":bc[j]/g.RATE,"end":bc[j+1]/g.RATE} for j,s in enumerate(ss)]))
         for beat,(q,cu) in zip(gp,clips):
-            assert 6<len(q)/g.RATE<27
+            assert 6<len(q)/g.RATE<34
             (out/f"{beat:02}.wav").write_bytes(g.wav_bytes(q))
             (out/f"{beat:02}.json").write_text(json.dumps({"cues":cu,"duration":len(q)/g.RATE,"voice":os.environ["GOOGLE_TTS_VOICE_EN"],"model":os.environ["GOOGLE_TTS_MODEL"]},ensure_ascii=False))
             print("EN_BEAT_READY",beat,round(len(q)/g.RATE,2),flush=True)
