@@ -1,0 +1,56 @@
+name: English morning Dec 9 corrected Short - no YouTube
+on:
+  push:
+    branches: [drafts/morning-en-dec09]
+    paths: [.github/workflows/morning-en-dec09-short-correction.yml]
+permissions:
+  contents: read
+concurrency:
+  group: morning-en-dec09-draft-only
+  cancel-in-progress: false
+jobs:
+  draft:
+    name: Render review-only ${{ matrix.format }} master
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        format: [short]
+    env:
+      CF_EN_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+      CF_EN_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
+      OPENBLAS_NUM_THREADS: 2
+      OMP_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check and install local renderer
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg; then sudo apt-get -q update && sudo apt-get -q install ffmpeg; fi
+          python -m py_compile creative/morning-en-dec09/render.py
+          python -m pip install -q 'kokoro-onnx==0.4.9' soundfile Pillow
+          mkdir -p model
+          for n in kokoro-v1.0.int8.onnx voices-v1.0.bin; do
+            curl -fsSL --max-time 120 --retry 2 "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$n" -o "model/$n"
+          done
+      - name: Generate draft assets in isolated workspace and verify render
+        run: python -u creative/morning-en-dec09/render.py ${{ matrix.format }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: morning-en-dec09-${{ matrix.format }}-corrected-draft
+          path: result/${{ matrix.format }}/
+          retention-days: 7
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: morning-en-dec09-${{ matrix.format }}-corrected-checkpoint
+          path: |
+            work/${{ matrix.format }}/img*.jpg
+            work/${{ matrix.format }}/cover-base*.jpg
+            work/${{ matrix.format }}/voice-*.wav
+          retention-days: 7
