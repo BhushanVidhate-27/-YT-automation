@@ -191,7 +191,38 @@ def validate_plan(raw, source):
         bilingual.validate_script(scripts[lang],lang)
     return source["topic"],scripts
 
+class ShortsTopicExhausted(RuntimeError):
+    """A fresh episode is unsafe until the approved topic inventory changes."""
+
+
+def available_premises(variant, reserved, topics):
+    """Select only unused approved topics, preferring this variant's partition."""
+    def unused(candidates):
+        return [source for source in candidates
+                if source["id"] not in reserved and normalized(source["topic"]) not in topics]
+
+    primary=list(premises(variant))
+    available=unused(primary)
+    if available:
+        return available
+    if os.getenv("PDF_TOPIC_MODE","false").lower()=="true":
+        fallback_variant="v2" if variant=="v1" else "v1"
+        fallback=list(premises(fallback_variant))
+        available=unused(fallback)
+        if available:
+            return available
+        count=len({source["id"] for source in primary+fallback})
+        raise ShortsTopicExhausted(
+            f"Strict PDF Shorts topic whitelist exhausted: all {count} approved topics "
+            "are already reserved or used in this channel's Drive history. "
+            "Resume a verified unfinished episode or add owner-approved topics; "
+            "do not reset history, repeat topics, or substitute fiction."
+        )
+    raise ShortsTopicExhausted("Original cartoon topic inventory exhausted for this variant.")
+
+
 def plan(variant,reserved,topics):
+    available=available_premises(variant,reserved,topics)
     # Image-first story creation sees the REAL uploaded reference bytes, not
     # a private Drive URL the language model cannot necessarily open.
     from gemini_fallback import generate_json
@@ -205,13 +236,6 @@ def plan(variant,reserved,topics):
         assert_image_authorized()  # Never spend on image API without explicit opt-in
         reference_bundle=load_references()
         style_lock=build_visual_lock(reference_bundle,bilingual.OUT)
-    sources=list(premises(variant))
-    available=[source for source in sources
-               if source["id"] not in reserved and normalized(source["topic"]) not in topics]
-    if not available and os.getenv("PDF_TOPIC_MODE","false").lower()=="true":
-        fallback_variant="v2" if variant=="v1" else "v1"
-        available=[source for source in premises(fallback_variant)
-                   if source["id"] not in reserved and normalized(source["topic"]) not in topics]
     for source in available:
         feedback=""
         for attempt in range(3):
@@ -267,7 +291,10 @@ def plan(variant,reserved,topics):
             except (ValueError,KeyError,TypeError,RuntimeError,IndexError) as exc:
                 feedback="\nFix the exact schema and create FUNNIER physical jokes: "+str(exc)[:110]
                 print("Cartoon editorial retry",attempt+1,type(exc).__name__,flush=True)
-    raise RuntimeError("No unused original comedy premise could be generated safely")
+    raise RuntimeError(
+        f"Editorial review rejected scripts for all {len(available)} unused "
+        "approved Shorts topics; no new episode was reserved."
+    )
 
 def discover(reserved,topics):
     return plan("v2",reserved,topics)

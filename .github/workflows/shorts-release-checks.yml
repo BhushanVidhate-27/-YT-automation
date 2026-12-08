@@ -11,6 +11,8 @@ on:
       - 'tests/test_shorts_delivery_encoding.py'
       - 'shorts_bilingual.py'
       - 'shorts_stages.py'
+      - 'cartoon_fiction.py'
+      - 'tests/test_pdf_ancient_topics.py'
       - 'youtube_packaging.py'
       - 'tests/test_shorts_thumbnails.py'
       - 'manual_pipeline.py'
@@ -36,6 +38,7 @@ jobs:
       - name: Check publication receipts and recoverable holds without providers
         run: |
           python -m unittest discover -s tests -p 'test_shorts_release*.py' -v
+          python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
           python -m unittest discover -s tests -p 'test_production_policy.py' -v
           python -m unittest discover -s tests -p 'test_shorts_caption_styles.py' -v
           python -m unittest discover -s tests -p 'test_shorts_thumbnails.py' -v
