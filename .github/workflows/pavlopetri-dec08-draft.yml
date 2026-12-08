@@ -1,0 +1,48 @@
+name: Pavlopetri long video draft assets (no upload)
+on:
+  push:
+    branches: [drafts/pavlopetri-en-dec08]
+    paths: [.github/workflows/pavlopetri-dec08-draft.yml]
+permissions:
+  contents: read
+concurrency:
+  group: pavlopetri-dec08-draft
+  cancel-in-progress: false
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_ENGLISH }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+      GOOGLE_TTS_VOICE_EN: Charon
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - run: python -u creative/pavlopetri-dec08/voice.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pavlopetri-draft-voice
+          path: voice-long-out/
+          retention-days: 7
+  visuals:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      CF_EN_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+      CF_EN_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m py_compile creative/pavlopetri-dec08/voice.py creative/pavlopetri-dec08/visual.py
+      - run: python -u creative/pavlopetri-dec08/visual.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pavlopetri-draft-visuals
+          path: visuals/
+          retention-days: 7
