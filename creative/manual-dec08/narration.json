@@ -1,0 +1,26 @@
+{
+  "en": {
+    "id": "roman-pocket-cutlery",
+    "title": "The Roman Pocket Tool Made for Lunch",
+    "thumbnail_label": "ROMAN POCKET TOOL",
+    "url": "https://data.fitzmuseum.cam.ac.uk/id/object/70534",
+    "lines": [
+      "That’s not a modern pocket tool. It’s Roman cutlery.",
+      "This silver gadget folded a spoon and a three-pronged fork into the same handle.",
+      "It also had a little pick and a spatula. The iron blade has mostly corroded away.",
+      "The Fitzwilliam Museum calls it a Roman Swiss Army knife. Think lunch kit, not battle gear."
+    ]
+  },
+  "hi": {
+    "id": "mohenjo-daro-drains",
+    "title": "मोहनजोदड़ो में नहाने का पानी कहाँ जाता था?",
+    "thumbnail_label": "हड़प्पा की नालियाँ",
+    "url": "https://www.jstage.jst.go.jp/article/journalhs1990/15/0/15_0_87/_article",
+    "lines": [
+      "मोहनजोदड़ो में नहाने का पानी कहाँ जाता था? जवाब घर की दीवार के नीचे छिपा था।",
+      "कुछ घरों में ईंटों का पक्का फ़र्श था। पानी एक छोटी नाली से बाहर निकलता था।",
+      "घर की नाली गली की बड़ी नाली से जुड़ती थी। कई नालियों को ऊपर से ढका भी गया था।",
+      "यह आज का सीवर नहीं था। लेकिन घर से गली तक पानी निकालने की तरकीब हज़ारों साल पुरानी है।"
+    ]
+  }
+}
