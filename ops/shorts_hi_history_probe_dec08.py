@@ -1,4 +1,5 @@
 import json,os,re
+from cartoon_fiction import validate_lock
 from drive_handoff import drive_client, list_children, download_json
 from youtube_uploader import youtube_client
 
@@ -56,5 +57,9 @@ for name,folder in sorted(folders.items()):
  marker_risk=any(m.endswith(":hi") and re.search(r"(?:^|[-:])"+run_id+r":hi$",m) for m in markers)
  title=normalized(str(script.get("title","")))
  if complete and title and title not in titles and not marker_risk and not drive_risk and len(ready)<=1:
+  try:
+   validate_lock(b,plan["scripts"])
+  except (ValueError,KeyError,TypeError):
+   continue
   pending.append({"run_id":run_id,"topic":topic,"ready":bool(ready)})
-print("PROBE_RESULT "+json.dumps({"inventory_complete":complete,"videos_count":len(uniq),"topic_plan_counts":count,"candidate_ids_needing_manual_title_review":pending},sort_keys=True))
+print("PROBE_RESULT "+json.dumps({"inventory_complete":complete,"videos_count":len(uniq),"topic_plan_counts":count,"candidate_ids_needing_manual_title_review":[x for x in pending if count[x["topic"]]==1]},sort_keys=True))

@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
+      PDF_TOPIC_MODE: 'true'
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_HINDI }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_HINDI }}
       GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI }}
@@ -22,5 +23,5 @@ jobs:
     - uses: actions/checkout@v4
       with:
         persist-credentials: false
-    - run: python -m pip install google-api-python-client
+    - run: python -m pip install google-api-python-client Pillow
     - run: PYTHONPATH=. python -u ops/shorts_hi_history_probe_dec08.py
