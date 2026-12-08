@@ -3,6 +3,7 @@ on:
   push:
     branches: [drafts/oetzi-hi-dec08]
     paths: [.github/workflows/oetzi-final-english.yml]
+# Closing line only, concise revision.
 permissions:
   contents: read
 concurrency:
