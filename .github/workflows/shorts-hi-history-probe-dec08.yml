@@ -1,0 +1,26 @@
+name: Hindi Shorts read-only history
+on:
+  push:
+    branches: [ops/shorts-hi-history-probe-dec08]
+    paths: [.github/workflows/shorts-hi-history-probe-dec08.yml]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_HINDI }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_HINDI }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_HINDI }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+      EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_HINDI }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - run: python -m pip install google-api-python-client
+    - run: python -u ops/shorts_hi_history_probe_dec08.py
