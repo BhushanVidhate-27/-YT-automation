@@ -10,6 +10,8 @@ model=os.environ['GOOGLE_TTS_MODEL']; voice='Charon'
 targets=[int(n) for n in os.getenv('PAV_VOICE_MISSING','3,4,5,6,7,8').split(',')]
 for i in [(n-1)*2 for n in targets]:
     text='\n\n'.join(x['text'] for x in d['beats'][i:i+2])
+    if i==10: text=text.replace('New visits revealed buildings the first survey hadn’t mapped.', 'Later surveys mapped additional buildings.')
+    if i==12: text=text.replace('So what put a town under the sea?', 'So how did the streets end up underwater?')
     if i==2: text=text.replace('Pavlopetri','Pav-loh-PEH-tree')
     payload={'contents':[{'parts':[{'text':text}]}],'generationConfig':{'responseModalities':['AUDIO'],'speechConfig':{'voiceConfig':{'prebuiltVoiceConfig':{'voiceName':voice}}}}}
     try:
