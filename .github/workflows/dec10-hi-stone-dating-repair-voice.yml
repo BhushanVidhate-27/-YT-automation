@@ -1,0 +1,29 @@
+name: Stone Age Hindi sitcom - repair chapter narration only
+on:
+  push:
+    branches: [drafts/dec10-hi-stone-dating]
+    paths: [.github/workflows/dec10-hi-stone-dating-repair-voice.yml]
+permissions:
+  contents: read
+concurrency:
+  group: dec10-hindi-voice-serial
+  cancel-in-progress: false
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_HINDI }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - run: python -u creative/dec10-hi-stone-dating/voice-repair.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stone-dating-hindi-repaired-chapter
+          path: stone-dating-voice-repair/*
+          retention-days: 5
+          if-no-files-found: warn
