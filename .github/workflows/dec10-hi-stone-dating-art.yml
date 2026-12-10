@@ -1,0 +1,21 @@
+name: Stone Age Hindi sitcom - original visual review boards only
+on:
+  push:
+    branches: [drafts/dec10-hi-stone-dating]
+    paths: [creative/dec10-hi-stone-dating/boards/**]
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stone-dating-hindi-original-boards
+          path: creative/dec10-hi-stone-dating/boards/*.png
+          retention-days: 4
+          if-no-files-found: error
