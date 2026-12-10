@@ -1,0 +1,75 @@
+{
+  "title": "How Ancient Greeks Predicted Eclipses with Gears",
+  "sources": [
+    {
+      "label": "Freeth et al., Nature (2008), eclipse prediction and back dials",
+      "url": "https://www.nature.com/articles/nature07130"
+    },
+    {
+      "label": "Freeth, PLOS ONE (2014), eclipse glyphs and X-ray evidence",
+      "url": "https://doi.org/10.1371/journal.pone.0103275"
+    },
+    {
+      "label": "Freeth, Palgrave Communications (2019), eclipse possibilities and Saros",
+      "url": "https://www.nature.com/articles/s41599-018-0210-9"
+    },
+    {
+      "label": "UCL, research reconstruction of the mechanism",
+      "url": "https://www.ucl.ac.uk/news/2021/mar/experts-recreate-mechanical-cosmos-worlds-first-computer"
+    },
+    {
+      "label": "NASA Science, eclipse geometry",
+      "url": "https://science.nasa.gov/eclipses/geometry/"
+    }
+  ],
+  "beats": [
+    {
+      "text": "No batteries. No screen. Just a box of bronze gears. More than two thousand years ago, someone built a device that could tell you when the Sun might disappear. It spent centuries at the bottom of the sea."
+    },
+    {
+      "text": "The story starts near the Greek island of Antikythera. Around nineteen hundred, sponge divers came across a wreck. Statues grabbed the attention. One of the stranger things recovered was a lump of corroded bronze."
+    },
+    {
+      "text": "Then someone noticed gear teeth in the fragments. That's the giveaway. Bronze doesn't grow neat rows of teeth underwater. This wasn't just part of the cargo. It was part of a machine."
+    },
+    {
+      "text": "Years later, three-dimensional X-ray scans revealed details hidden inside the fragments, including inscriptions and lines on the scales. The machine was broken, but enough clues survived for researchers to reconstruct some of what it did."
+    },
+    {
+      "text": "Picture a wooden case with bronze dials. Turn the input and the pointers change position. That's a reconstruction, not a complete original: much of the machine is still missing, and the front remains open to debate."
+    },
+    {
+      "text": "Here's the trick. Connect a little gear to a bigger one, and the big one turns more slowly. Pick the tooth counts carefully and you can make different pointers advance at different speeds from one movement."
+    },
+    {
+      "text": "That makes gears good at counting cycles. Keep turning and one pointer can track a longer cycle while another advances through shorter steps. The box doesn't watch the sky. It moves through patterns people already knew."
+    },
+    {
+      "text": "So what pattern predicts an eclipse? Start with an alignment. For a solar eclipse, the Moon crosses in front of the Sun from our perspective. For a lunar eclipse, Earth's shadow falls on the Moon instead."
+    },
+    {
+      "text": "There's a catch. The Moon's orbit is tilted. Most months it passes above or below the line that would give us an eclipse. So counting new moons alone won't work. You need a bigger repeating pattern."
+    },
+    {
+      "text": "One of those patterns is called the Saros. After two hundred and twenty-three lunar months, a little over eighteen years, the geometry comes close to repeating. Not perfectly. But close enough for a useful forecast."
+    },
+    {
+      "text": "Ancient Babylonian astronomers already knew this cycle. The Greek device puts the pattern into hardware. On its back, the eclipse dial winds inward in a spiral, with two hundred and twenty-three divisions across four turns."
+    },
+    {
+      "text": "As the gears advance, the pointer moves through the months. Some divisions have little marks scratched into them. A marked month could tell you what kind of eclipse might happen: solar or lunar."
+    },
+    {
+      "text": "Think of it as a calendar with the interesting dates already marked. Now replace the act of counting by hand with a pointer moved by gears. That's what turns an astronomical pattern into something you can read."
+    },
+    {
+      "text": "But here's what the machine doesn't do. It can't promise that you, standing in one particular town, will see the Sun go dark. The device flags eclipse possibilities; the sky still gets the final word."
+    },
+    {
+      "text": "Researchers still disagree about details of how to rebuild the missing front. They don't have to settle those debates to read the eclipse dial. The spiral and its markings are there in the surviving evidence."
+    },
+    {
+      "text": "That's the part I love. Somebody took a pattern too long to notice in a single season, gave it teeth, and made it move when you turned a knob. The sky didn't get simpler. The way to read it did."
+    }
+  ]
+}
