@@ -1,0 +1,29 @@
+name: Hindi Dec 10 custom images - draft only
+on:
+  push:
+    branches: [drafts/morning-hi-dec10]
+    paths: [.github/workflows/morning-hi-dec10-images.yml]
+permissions:
+  contents: read
+concurrency:
+  group: dec10-hindi-images-serial
+  cancel-in-progress: false
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -u creative/morning-hi-dec10/images.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dec10-hindi-illustrations
+          path: hi-dec10-images/*.jpg
+          retention-days: 5
+          if-no-files-found: warn
