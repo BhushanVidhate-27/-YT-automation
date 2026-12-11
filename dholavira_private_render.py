@@ -45,6 +45,9 @@ def main():
     edits=[{"camera":"hold","overlay_type":"none","overlay_text":"",
             "preserve_diagram_frame":True,"subject":"Explanatory diagram",
             "single_action":s["visual"]} for s in scenes]
+    youtube_packaging.create_pack(art.TITLE,images,tracks["en"][1],tracks["hi"][1],
+                                 out,credits=credits,opening={"en":scenes[0]["narration"],
+                                 "hi":json.loads(Path("ops/dec11-dholavira-hindi.json").read_text(encoding="utf-8"))[0]})
     quality={}
     for lang,(audio,lengths,captions,subtitle_metrics) in tracks.items():
         video=renderer.render_language(images,lengths,audio,lang,edits.copy())
@@ -53,9 +56,6 @@ def main():
             captioning.burn_into_video(video,captions)
         quality[lang]={"technical":standards.validate_video(video,sum(lengths),standards.policy(),require_mastered=True),
                        "captions":subtitle_metrics,"master":mastered}
-    youtube_packaging.create_pack(art.TITLE,images,tracks["en"][1],tracks["hi"][1],
-                                 out,credits=credits,opening={"en":scenes[0]["narration"],
-                                 "hi":json.loads(Path("ops/dec11-dholavira-hindi.json").read_text(encoding="utf-8"))[0]})
     report={"title":art.TITLE,"visual_source":mix,"tracks":quality,
             "editorial_status":"PENDING_FINAL_REVIEW","publishing_enabled":False}
     (out/"dholavira_full_review.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")

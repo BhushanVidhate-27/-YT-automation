@@ -1,4 +1,4 @@
-name: Dec 11 Dholavira - corrected private bilingual review
+name: Dec 11 Dholavira - corrected private bilingual review with source credits
 on:
   push:
     branches: ['release/dec11-four-videos']

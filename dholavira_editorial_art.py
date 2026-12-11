@@ -149,7 +149,8 @@ def create(out):
         images.append(p)
         source=PLAN if i in (1,2) else WATER
         credits.append({"scene":i+1,"kind":"original_editorial_schematic","source":source,
-                        "url":source,"credit":"Original explanatory schematic based on ASI plans; not to scale."})
+                        "url":source,"source_url":source,"license":"Original artwork; ASI plan cited as evidence",
+                        "credit":"Original explanatory schematic based on ASI plans; not to scale."})
     if len({hashlib.sha256(p.read_bytes()).hexdigest() for p in images})!=len(scenes):
         raise ValueError("Each scene needs distinct art")
     return images,credits
