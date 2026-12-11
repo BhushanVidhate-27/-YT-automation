@@ -1,4 +1,4 @@
-name: Dec 11 Dholavira - sourced opening review
+name: Dec 11 Dholavira - uncropped schematic opening
 on:
   push:
     branches: ['release/dec11-four-videos']

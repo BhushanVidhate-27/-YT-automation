@@ -408,7 +408,8 @@ def clip(src,i,seconds,language="en",edit=None):
         framed,_=visual_framing.frame_scene(im,(width*2,height*2))
         framed.save(prepared,quality=94,subsampling=0)
     frames=max(1,round(seconds*fps))
-    vf=editor.camera_filter(edit.get("camera","push_in"),frames,
+    camera = "hold" if edit.get("preserve_diagram_frame") is True else edit.get("camera", "push_in")
+    vf=editor.camera_filter(camera,frames,
                            fps=fps,size=(width,height))+(
         ",scale=in_range=full:out_range=limited,format=yuv420p,"
         "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709")
@@ -719,7 +720,7 @@ def main():
             from dholavira_opening_art import opening_visuals
             def opening_images(opening_plan, opening_topic):
                 return opening_visuals(opening_plan, opening_topic, OUT)
-            edits = [{**entry, "camera":"hold", "overlay_type":"none"} for entry in edits]
+            edits = [{**entry, "camera":"hold", "overlay_type":"none", "preserve_diagram_frame":True} for entry in edits]
         render_opening(OUT,english_audio,english_lengths,scenes,plan,edits,cfg,
                        topic,opening_images,render_language)
         return
