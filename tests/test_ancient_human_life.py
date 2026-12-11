@@ -61,3 +61,15 @@ class AncientDailyLifeDiscoveryTest(unittest.TestCase):
         plan.assert_called_once_with("v2",{"an-old-id"},{"a used topic"})
         write.assert_any_call("short_brief.json",row)
         write.assert_any_call("reference_research.json",{"evidence":[{"id":row["id"]}],"failures":[]})
+
+    def test_long_preview_automatic_seed_is_stable_and_uses_independent_evidence(self):
+        seed=life.documentary_seed("48821857600")
+        self.assertEqual(seed,life.documentary_seed("48821857600"))
+        self.assertEqual(seed["source"]["channel_id"],life.REFERENCE_CHANNEL_ID)
+        self.assertEqual(seed["source"]["role"],"idea_only")
+        self.assertEqual(seed["editorial_status"],"UNREVIEWED")
+        self.assertEqual(seed["research"]["genre"],life.GENRE)
+        self.assertTrue(seed["research"]["curated_facts_and_uncertainty"])
+        self.assertTrue(all("youtube.com" not in url for url in seed["research"]["source_urls"]))
+        with self.assertRaisesRegex(ValueError,"workflow run ID"):
+            life.documentary_seed("")

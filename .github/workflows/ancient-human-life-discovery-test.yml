@@ -4,7 +4,7 @@ on:
     branches: ['discovery/ancient-human-life']
     paths: ['.github/workflows/ancient-human-life-discovery-test.yml']
   pull_request:
-    paths: ['ancient_human_life.py', 'cartoon_fiction.py', 'shorts_stages.py', 'shorts_upload.py', 'tests/test_ancient_human_life.py', '.github/workflows/ancient-human-life-discovery-test.yml']
+    paths: ['ancient_human_life.py', 'cartoon_fiction.py', 'shorts_stages.py', 'shorts_upload.py', 'documentary_v2.py', 'tests/test_ancient_human_life.py', '.github/workflows/ancient-human-life-discovery-test.yml']
 permissions:
   contents: read
 jobs:
@@ -19,7 +19,7 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - name: Verify discovery contracts without providers or publishing
         run: |
-          python -m py_compile ancient_human_life.py cartoon_fiction.py shorts_stages.py shorts_upload.py
+          python -m py_compile ancient_human_life.py cartoon_fiction.py shorts_stages.py shorts_upload.py documentary_v2.py
           python -m unittest discover -s tests -p 'test_ancient_human_life.py' -v
           python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
           python -m unittest discover -s tests -p 'test_shorts_*.py'

@@ -1,4 +1,5 @@
 """Ancient everyday-life angles, based solely on verified ANI STICKLY themes."""
+import hashlib
 import os
 
 MODE="ANCIENT_HUMAN_LIFE_TOPIC_MODE"
@@ -76,3 +77,20 @@ Exactly eight beats, natural English and conversational Hindi in Devanagari,
 8–12 words per beat. No written text in the art. JSON keys: title_en, title_hi,
 visual_bible, beats. Each beat: en, hi, visual, action. Visual 40–160 characters;
 action 25–130; visual_bible 40–500. Return one complete JSON object only."""
+
+
+def documentary_seed(run_id):
+    """Stable, source-locked auto topic for a requested private long preview."""
+    if not run_id or not str(run_id).isascii() or not str(run_id).isdigit():
+        raise ValueError("A stable workflow run ID is required for automatic discovery")
+    bank=sorted([*premises("v1"),*premises("v2")],key=lambda row:row["id"])
+    chosen=bank[int(hashlib.sha256(str(run_id).encode()).hexdigest()[:8],16)%len(bank)]
+    return {
+        "source":{"video_id":chosen["reference_video_id"],"channel_id":REFERENCE_CHANNEL_ID,
+                  "role":"idea_only"},
+        "research":{"topic":chosen["topic"],"original_angle":chosen["title"],
+                    "research_questions":["What did archaeologists find?","What does the find not prove?"],
+                    "curated_facts_and_uncertainty":chosen["text"],"source_urls":chosen["source_urls"],
+                    "genre":GENRE},
+        "editorial_status":"UNREVIEWED",
+    }
