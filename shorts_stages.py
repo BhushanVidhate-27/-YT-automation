@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 import shorts_bilingual as b
 import shorts_catalog as catalog
+from ancient_human_life import GENRE as DAILY_LIFE_GENRE, enabled as daily_life_enabled
 
 OUT=b.OUT
 
@@ -46,7 +47,7 @@ def select_catalog():
     if os.getenv("CARTOON_MODE") == "true":
         import cartoon_fiction as fiction
         brief, scripts = fiction.select(set(history["ids"]), set(history["topics"]))
-        print("Selected original fictional cartoon:",brief["catalog_id"],flush=True)
+        print("Selected approved cartoon episode:",brief["catalog_id"],flush=True)
     else:
         brief, scripts = catalog.select(set(history["ids"]), set(history["topics"]))
         print("Selected source-backed episode:", brief["catalog_id"], flush=True)
@@ -59,7 +60,7 @@ def select_catalog():
 def checked_plan():
     brief = read("short_brief.json")
     scripts = data()
-    if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history"):
+    if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history",DAILY_LIFE_GENRE):
         import cartoon_fiction as fiction
         fiction.validate_lock(brief, scripts)
     elif os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
@@ -98,7 +99,7 @@ def init():
         plan=download_json(service,plans[0]["id"])
         if plan["run_id"]!=run_id:
             raise RuntimeError("Plan run mismatch")
-        if plan["brief"].get("genre") in ("fictional-cartoon","pdf-ancient-history"):
+        if plan["brief"].get("genre") in ("fictional-cartoon","pdf-ancient-history",DAILY_LIFE_GENRE):
             import cartoon_fiction as fiction
             fiction.validate_lock(plan["brief"], plan["scripts"])
         elif os.getenv("SHORTS_CATALOG_REQUIRED") == "true":

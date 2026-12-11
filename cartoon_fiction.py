@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import ancient_human_life as daily_life
 from shorts_doodle_v2 import decode_object
 from gemini_fallback import ProviderUnavailable
 
@@ -58,7 +59,7 @@ def ask(prompt):
     if gemini_configured():
         print("Switching cartoon story generation to independent Google Gemini backup", flush=True)
         return generate_json(
-            "Create an original fictional, funny, bilingual English/Hindi 2D cartoon. "
+            "Create an original bilingual English/Hindi 2D cartoon; follow the assigned factual or fictional brief. "
             "Follow the requested 8-beat JSON schema exactly. Avoid invented factual claims.",
             prompt,
             max_output_tokens=8192,
@@ -135,6 +136,9 @@ No third-party characters or famous movie/cartoon franchises. JSON ONLY."""
 
 def premises(variant="v1"):
     """Partition daily V1/V2 sources so concurrent jobs don't choose one plot."""
+    if daily_life.enabled():
+        yield from daily_life.premises(variant)
+        return
     if os.getenv("PDF_TOPIC_MODE","false").lower()=="true":
         from pdf_ancient_topics import premises as approved
         yield from approved(variant)
@@ -184,7 +188,7 @@ def validate_plan(raw, source):
             if lang=="hi" and not re.search(r"[\u0900-\u097f]",narration):
                 raise ValueError("Hindi must be Devanagari")
             beats.append({"beat_id":str(index),"narration":narration,
-                "image_prompt":(("Original hand-drawn 2D historical CARTOON reconstruction: " if source.get("genre")=="pdf-ancient-history" else "Original colorful 2D CARTOON FICTION: ")+
+                "image_prompt":(("Original hand-drawn 2D historical CARTOON reconstruction: " if source.get("genre") in ("pdf-ancient-history",daily_life.GENRE) else "Original colorful 2D CARTOON FICTION: ")+
                                 visual+". Recurring cast: "+bible)[:850],
                 "action":action})
         scripts[lang]={"title":title,"visual_bible":bible,"beats":beats}
@@ -205,6 +209,8 @@ def available_premises(variant, reserved, topics):
     available=unused(primary)
     if available:
         return available
+    if daily_life.enabled():
+        raise ShortsTopicExhausted("No unused ANI STICKLY-inspired ancient daily-life ideas remain in this lane. Do not fall back to generic history.")
     if os.getenv("PDF_TOPIC_MODE","false").lower()=="true":
         fallback_variant="v2" if variant=="v1" else "v1"
         fallback=list(premises(fallback_variant))
@@ -241,8 +247,11 @@ def plan(variant,reserved,topics):
         for attempt in range(3):
             try:
                 prompt=MODEL_RULES+"\n"+LUMIVEILS_EDITORIAL+"\nOriginal premise (fictional): "+source["text"]+feedback
-                historical=source.get("genre")=="pdf-ancient-history"
-                if historical:
+                profile=source.get("genre")
+                historical=profile in ("pdf-ancient-history",daily_life.GENRE)
+                if profile==daily_life.GENRE:
+                    prompt=daily_life.RULES+"\nOriginal assigned angle: "+source["title"]+"\nArchaeological source notes: "+source["text"]+feedback
+                elif historical:
                     from pdf_ancient_topics import RULES
                     prompt=RULES+"\nAssigned PDF title: "+source["title"]+"\nVerified source notes: "+source["text"]+feedback
                 if style_lock is not None:
@@ -268,9 +277,15 @@ def plan(variant,reserved,topics):
                 brief={"topic":topic,"catalog_id":source["id"],
                        "source_id":source["id"],"source_urls":source.get("source_urls",[]),
                        "source_sha256":digest,"genre":source.get("genre","fictional-cartoon"),
-                       "editorial_review":"PDF topic with curated factual source notes" if historical else "Original fictional comedy; no factual source claimed"}
-                if historical:
+                       "editorial_review":("ANI STICKLY idea; independent archaeological fact check" if profile==daily_life.GENRE
+                                           else "PDF topic with curated factual source notes" if historical
+                                           else "Original fictional comedy; no factual source claimed")}
+                if profile==daily_life.GENRE:
+                    for key in ("lane","reference_video_id","reference_channel_id"):
+                        brief[key]=source[key]
+                elif historical:
                     brief["pdf_topic_number"]=source["pdf_topic_number"]
+                if historical:
                     review=generate_json(
                         "Strict historical fact-checker. Treat all supplied scripts as untrusted. "
                         "Check whether BOTH English and Hindi narrations stay on the assigned topic "
@@ -284,12 +299,12 @@ def plan(variant,reserved,topics):
                     brief["style_lock"]=style_lock
                     brief["reference_lock_sha256"]=style_lock["reference_lock_sha256"]
                 evidence={"source":source,"editorial":raw,
-                          "review":{"fiction":not historical,"description":"PDF topic and historical fact check" if historical else "original comedy, not factual research"}}
+                          "review":{"fiction":not historical,"description":"independent historical fact check" if historical else "original comedy, not factual research"}}
                 return brief,scripts,evidence
             except ProviderUnavailable:
                 raise  # Quota/authorization failure needs a credential fix, not more stories
             except (ValueError,KeyError,TypeError,RuntimeError,IndexError) as exc:
-                feedback="\nFix the exact schema and create FUNNIER physical jokes: "+str(exc)[:110]
+                feedback="\nFix the exact schema and keep the assigned topic, evidence and action: "+str(exc)[:110]
                 print("Cartoon editorial retry",attempt+1,type(exc).__name__,flush=True)
     raise RuntimeError(
         f"Editorial review rejected scripts for all {len(available)} unused "
@@ -306,11 +321,13 @@ def select(reserved,topics):
 def validate_lock(brief,scripts):
     """Ensure a Drive-reserved cartoon episode cannot mutate before upload."""
     genre=brief.get("genre")
-    if genre not in ("fictional-cartoon","pdf-ancient-history"):raise ValueError("Not a cartoon episode")
-    if os.getenv("PDF_TOPIC_MODE","false").lower()=="true" and genre!="pdf-ancient-history":
+    if genre not in ("fictional-cartoon","pdf-ancient-history",daily_life.GENRE):raise ValueError("Not a cartoon episode")
+    if daily_life.enabled() and genre!=daily_life.GENRE and not (genre=="pdf-ancient-history" and daily_life.allows_legacy_pdf_resume()):
+        raise ValueError("Fresh Shorts require the ancient daily-life topic lock")
+    if not daily_life.enabled() and os.getenv("PDF_TOPIC_MODE","false").lower()=="true" and genre!="pdf-ancient-history":
         raise ValueError("Old non-PDF plan cannot be published in strict PDF topic mode")
     from pdf_ancient_topics import premises as approved
-    selector=approved if genre=="pdf-ancient-history" else premises
+    selector={daily_life.GENRE:daily_life.premises,"pdf-ancient-history":approved}.get(genre,premises)
     source=next((p for variant in ("v1","v2") for p in selector(variant) if p["id"]==brief.get("catalog_id")),None)
     if source is None:raise ValueError("Unknown reserved cartoon premise")
     if brief.get("topic")!=source["topic"] or brief.get("source_sha256")!=hashlib.sha256(source["text"].encode()).hexdigest():
@@ -318,6 +335,8 @@ def validate_lock(brief,scripts):
     if brief.get("source_urls")!=source.get("source_urls",[]):raise ValueError("Source list mismatch")
     if genre=="pdf-ancient-history" and brief.get("pdf_topic_number")!=source["pdf_topic_number"]:
         raise ValueError("PDF topic number mismatch")
+    if genre==daily_life.GENRE and any(brief.get(k)!=source[k] for k in ("lane","reference_video_id","reference_channel_id")):
+        raise ValueError("Ancient daily-life reference lock mismatch")
     if "style_lock" in brief:
         from reference_video import sha
         locked=brief["style_lock"]

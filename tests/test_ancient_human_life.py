@@ -1,0 +1,49 @@
+import os
+import unittest
+from unittest.mock import patch
+import ancient_human_life as life
+import cartoon_fiction as fiction
+
+
+class AncientDailyLifeDiscoveryTest(unittest.TestCase):
+    def test_two_lanes_cannot_overlap_and_have_only_verified_idea_sources(self):
+        a=list(life.premises("v1"))
+        b=list(life.premises("v2"))
+        self.assertEqual(len(a),4)
+        self.assertEqual(len(b),4)
+        self.assertFalse({x["id"] for x in a}.intersection(x["id"] for x in b))
+        for p in a+b:
+            self.assertEqual(p["genre"],life.GENRE)
+            self.assertEqual(p["reference_channel_id"],life.REFERENCE_CHANNEL_ID)
+            self.assertRegex(p["reference_video_id"],r"^[A-Za-z0-9_-]{11}$")
+            self.assertTrue(all(u.startswith("https://") and "youtube.com" not in u for u in p["source_urls"]))
+        with self.assertRaises(ValueError):
+            list(life.premises("other"))
+
+    @patch.dict(os.environ,{life.MODE:"true","PDF_TOPIC_MODE":"true"},clear=True)
+    def test_new_lane_wins_even_with_old_pdf_flag_and_respects_reservations(self):
+        lane=list(life.premises("v1"))
+        self.assertEqual(list(fiction.premises("v1")),lane)
+        selected=fiction.available_premises("v1",{lane[0]["id"]},{fiction.normalized(lane[1]["topic"])})
+        self.assertEqual(selected,lane[2:])
+        with self.assertRaisesRegex(fiction.ShortsTopicExhausted,"ANI STICKLY"):
+            fiction.available_premises("v1",{p["id"] for p in lane},set())
+        with self.assertRaisesRegex(ValueError,"daily-life topic lock"):
+            fiction.validate_lock({"genre":"pdf-ancient-history"},{})
+
+    @patch.dict(os.environ,{life.MODE:"true","SHORTS_RESUME_RUN_ID":"48699071580"},clear=True)
+    def test_explicit_legacy_resume_never_authorizes_a_different_identity(self):
+        self.assertTrue(life.allows_legacy_pdf_resume("48699071580"))
+        self.assertFalse(life.allows_legacy_pdf_resume("49000000000"))
+        with self.assertRaisesRegex(ValueError,"Unknown reserved"):
+            fiction.validate_lock({"genre":"pdf-ancient-history","catalog_id":"missing"},{})
+
+    @patch.dict(os.environ,{life.MODE:"true"},clear=True)
+    def test_unverified_idea_reference_is_rejected(self):
+        from hashlib import sha256
+        p=next(life.premises("v2"))
+        brief={"genre":life.GENRE,"topic":p["topic"],"catalog_id":p["id"],"source_urls":p["source_urls"],
+               "source_sha256":sha256(p["text"].encode()).hexdigest(),"lane":p["lane"],
+               "reference_channel_id":"unexpected","reference_video_id":p["reference_video_id"]}
+        with self.assertRaisesRegex(ValueError,"reference lock mismatch"):
+            fiction.validate_lock(brief,{})
