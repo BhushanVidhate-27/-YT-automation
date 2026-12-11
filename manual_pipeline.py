@@ -72,7 +72,21 @@ def discover(code):
     lang, short, root = settings(code)
     from shorts_youtube_api import client, seconds
     yt = client()
-    # Keep the strict curated PDF topic selection for Shorts; reference metadata is style inspiration.
+    import ancient_human_life as daily_life
+    if short and daily_life.enabled():
+        variant=os.getenv("SHORTS_TOPIC_VARIANT","v1")
+        approved={p["reference_video_id"] for p in daily_life.premises(variant)}
+        rows=yt.videos().list(part="snippet,contentDetails,status",id=",".join(sorted(approved))).execute().get("items",[])
+        candidates=[]
+        for row in rows:
+            sn=row["snippet"]
+            if (row["id"] in approved and sn.get("channelId")==daily_life.REFERENCE_CHANNEL_ID
+                    and row.get("status",{}).get("privacyStatus")=="public"):
+                candidates.append({"video_id":row["id"],"title":sn["title"],"channel":sn.get("channelTitle",""),"url":"https://www.youtube.com/watch?v="+row["id"]})
+        require({item["video_id"] for item in candidates}==approved,"Unverified ancient daily-life reference; no unrelated fallback")
+        write(root/"manual_reference.json",{"candidates":candidates,"mode":"verified ANI STICKLY metadata for ideas only"})
+        return
+    # Legacy reference metadata is style inspiration only.
     q = ("ancient history animated facts shorts" if lang == "en" else "प्राचीन इतिहास रोचक तथ्य shorts") if short else ("funny animated ancient everyday human history stick figure explained" if lang == "en" else "प्राचीन इंसानों की रोजमर्रा जिंदगी मजेदार इतिहास")
     response = yt.search().list(part="snippet", q=q, type="video", videoDuration="short" if short else "medium", relevanceLanguage=lang, safeSearch="strict", order="viewCount", maxResults=20).execute()
     ids = [x.get("id", {}).get("videoId") for x in response.get("items", [])]
@@ -299,7 +313,13 @@ def review(code):
         brief,scripts=checked_plan()
         narrative=" ".join(x["narration"] for x in scripts[lang]["beats"])
         # The catalog's source-note factual review ran before script lock.
-        from pdf_ancient_topics import premises
+        import ancient_human_life as daily_life
+        if brief.get("genre")==daily_life.GENRE:
+            premises=daily_life.premises
+            require(brief["reference_video_id"] in {item["video_id"] for item in reference["candidates"]},
+                    "Assigned ancient daily-life idea missing from exact channel metadata")
+        else:
+            from pdf_ancient_topics import premises
         note=next((x for variant in ('v1','v2') for x in premises(variant) if x['id']==brief['catalog_id']),None)
         require(note,"Original curated source notes not found")
         evidence=note["text"]
