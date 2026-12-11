@@ -714,8 +714,14 @@ def main():
     if opening_only:
         from opening_preview import render_opening
         compact.check_runtime(sum(english_lengths))
+        opening_images = render_scene_images
+        if os.getenv("DHOLAVIRA_SCHEMATIC_OPENING") == "true":
+            from dholavira_opening_art import opening_visuals
+            def opening_images(opening_plan, opening_topic):
+                return opening_visuals(opening_plan, opening_topic, OUT)
+            edits = [{**entry, "camera":"hold", "overlay_type":"none"} for entry in edits]
         render_opening(OUT,english_audio,english_lengths,scenes,plan,edits,cfg,
-                       topic,render_scene_images,render_language)
+                       topic,opening_images,render_language)
         return
     caption_files = {
         lang: measured_caption_paths.get(lang) or captioning.save_srt(lines, lengths, OUT / f"captions_{lang}.srt")

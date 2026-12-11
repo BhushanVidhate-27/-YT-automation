@@ -35,6 +35,7 @@ jobs:
       COMPACT_SOURCE_BRIEF: >-
         [{"id":"UNESCO-site","url":"https://whc.unesco.org/en/list/1645/","fact":"Dholavira is a Harappan city on Khadir island in the Rann of Kutch. Its surviving stone-built settlement includes reservoirs and evidence of substantial water management."},{"id":"ASI-streams","url":"https://whc.unesco.org/document/184543#page=13","fact":"Two seasonal streams flank the site: Mansar on the north and Manhar on the south."},{"id":"ASI-waterworks","url":"https://whc.unesco.org/document/185385#page=44","fact":"Archaeological records identify check dams, diverted flow, a southern rock-cut reservoir and channels for surplus water. Reconstructed scenes are illustrative. Surviving features do not establish specific rituals, daily access rules, modern-style treatment, or a single cause of decline."}]
       DOCUMENTARY_OUTPUT_MODE: opening30
+      DHOLAVIRA_SCHEMATIC_OPENING: 'true'
       DOCUMENTARY_APPROVED_OPENING: 'false'
       PUBLISH: 'false'
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
@@ -110,6 +111,7 @@ jobs:
           path: |
             output/documentary_opening.mp4
             output/scene_plan.json
+            output/dholavira-original-schematic-*.png
             output/script.json
             output/script_audit.json
           if-no-files-found: error
