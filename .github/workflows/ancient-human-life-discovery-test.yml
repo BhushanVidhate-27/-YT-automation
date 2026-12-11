@@ -16,7 +16,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -r requirements.txt
+      - name: Install offline test dependencies
+        run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core fonts-dejavu-core
+          python -m pip install -r requirements.txt
       - name: Verify discovery contracts without providers or publishing
         run: |
           python -m py_compile ancient_human_life.py cartoon_fiction.py shorts_stages.py shorts_upload.py documentary_v2.py
