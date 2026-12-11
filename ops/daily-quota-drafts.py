@@ -219,7 +219,7 @@ def main(code):
     # No new episode when both providers have exhausted their allowance.
     # A saved reviewed video may still be delivered without new inference.
     if all_exhausted():
-        parent=create_folder(service,root,"Unfinished")
+        parent=create_folder(service,root,"Unfinished ancient life")
         pointers=list_children(service,parent,"ACTIVE-"+code.upper()+".json")
         if len(pointers)>1:raise RuntimeError("Duplicate active pointer")
         if not pointers:
@@ -280,7 +280,8 @@ def main(code):
     base.install_guard=guard
     # Separate languages use their own durable per-channel history. Prefer disjoint
     # source partitions, then unused topics from the other approved partition.
-    install_history_reference_bank(Path(__file__).resolve().parent.parent / "control" / "ops" / "history_reference_bank.json")
+    import ancient_human_life as daily_life
+    if not daily_life.enabled():raise RuntimeError("Ancient everyday-life mode required")
     import cartoon_fiction as fiction
     def select(reserved,topics):
         first,second=("v1","v2") if code=="es" else ("v2","v1")
@@ -304,7 +305,7 @@ def main(code):
             (recovery.out/"SHORTS_PLAN.json").write_text(json.dumps(download_json(service,rows[0]["id"]),ensure_ascii=False))
         recovery.save("stage_"+stage)
         if stage=="reserve":
-            from pdf_ancient_topics import premises
+            from ancient_human_life import premises
             brief,scripts=ss.checked_plan()
             source=next((p for v in ("v1","v2") for p in premises(v) if p["id"]==brief["catalog_id"]),{})
             base.before_cutoff(180)

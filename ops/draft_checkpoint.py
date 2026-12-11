@@ -57,7 +57,7 @@ class Checkpoint:
         self.code=code
         self.run_id=str(run_id)
         self.out=Path(out)
-        self.parent=create_folder(service,root,"Unfinished")
+        self.parent=create_folder(service,root,"Unfinished ancient life" if os.getenv("ANCIENT_HUMAN_LIFE_TOPIC_MODE")=="true" else "Unfinished")
         self.pointer_name="ACTIVE-"+code.upper()+".json"
         pointer=self.read(self.parent,self.pointer_name)
         self.resumed=False
