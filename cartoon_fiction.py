@@ -223,6 +223,10 @@ def available_premises(variant, reserved, topics):
 
 def plan(variant,reserved,topics):
     available=available_premises(variant,reserved,topics)
+    # One-off editorial priorities, applied only after the normal history and whitelist checks.
+    preferred={"en":"pdf-ancient-topic-09","hi":"pdf-ancient-topic-07"}.get(os.getenv("MIGRATION_LANGUAGE"))
+    if preferred:
+        available.sort(key=lambda source: source["id"] != preferred)
     # Image-first story creation sees the REAL uploaded reference bytes, not
     # a private Drive URL the language model cannot necessarily open.
     from gemini_fallback import generate_json
