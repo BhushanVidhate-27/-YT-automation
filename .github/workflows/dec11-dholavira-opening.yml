@@ -73,6 +73,23 @@ jobs:
           test "$DOCUMENTARY_OUTPUT_MODE" = opening30
           test "$DOCUMENTARY_ENGLISH_ONLY" = true
           python -m unittest discover -s tests -p 'test_compact_explainer.py' -v
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import compact_explainer as compact
+          import spoken_script
+          out = Path("output")
+          out.mkdir(exist_ok=True)
+          sources = compact.evidence_rows(os.environ["COMPACT_SOURCE_BRIEF"])
+          prompt = compact.make_prompt(os.environ["COMPACT_EXPLAINER_LANE"], os.environ["DOCUMENTARY_TOPIC"], sources)
+          story = json.loads(Path("ops/dec11-dholavira-storyboard.json").read_text(encoding="utf-8"))
+          scenes = compact.validate(story, sources)
+          spoken_script.finalize_script([scene["narration"] for scene in scenes], out / "script_audit.json")
+          key = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
+          (out / "compact_storyboard.json").write_text(json.dumps({"key": key, "result": story, "sources": sources}, ensure_ascii=False), encoding="utf-8")
+          PY
           python -u documentary_v2.py
       - name: Verify preview and frozen source brief
         run: |

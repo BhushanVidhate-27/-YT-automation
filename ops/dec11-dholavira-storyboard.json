@@ -1,0 +1,92 @@
+{
+  "opening": "Stand at the edge of a reservoir at Dholavira. There is no river pouring into it now. Just stone, steps, and a question: where did the water come from? The answer starts beyond the city walls. Follow the path of seasonal water, from the streams outside the settlement to the places where the people of Dholavira could store it.",
+  "title_promise": "Follow the surviving waterworks to see how Dholavira diverted and stored seasonal water.",
+  "acts": [
+    {
+      "beat": "cold_open",
+      "scenes": [
+        {
+          "visual": "A clearly labeled diagram of an empty stone reservoir at Dholavira. The outline lights up as an illustrative blue flow approaches.",
+          "narration": "Stand at the edge of a reservoir at Dholavira. There is no river pouring into it now. Just stone, steps, and a question: where did the water come from? The answer starts beyond the city walls. Follow the path of seasonal water, from the streams outside the settlement to the places where the people of Dholavira could store it.",
+          "evidence_ids": [
+            "UNESCO-site",
+            "ASI-streams",
+            "ASI-waterworks"
+          ]
+        },
+        {
+          "visual": "Top-down map of Dholavira on Khadir island, labeled Mansar north and Manhar south; animate arrows as seasonal flow, not a photographed event.",
+          "narration": "Dholavira was a Harappan city on Khadir island in the Rann of Kutch. On the map, two seasonal streams flank the site. The Mansar runs along the north side, the Manhar along the south. Seasonal is the important word. A useful flow can pass the city without being there whenever people need it.",
+          "evidence_ids": [
+            "UNESCO-site",
+            "ASI-streams"
+          ]
+        },
+        {
+          "visual": "Side-by-side schematic of the same streambed with and without rain-driven flow, labeled conceptual rather than historical reconstruction.",
+          "narration": "That creates two different problems. First, how do you get water out of a stream while it is flowing? Then, how do you keep some of it nearby after the flow passes? The surviving works at Dholavira are easier to read if you keep those two questions separate.",
+          "evidence_ids": [
+            "ASI-streams",
+            "ASI-waterworks"
+          ]
+        }
+      ]
+    },
+    {
+      "beat": "mechanism",
+      "scenes": [
+        {
+          "visual": "Flat technical sketch of a check dam affecting a small flow and a side channel, with labels for interpretation.",
+          "narration": "Look first at diversion. Archaeological records describe check dams and channels. A check dam interrupts the flow. A diversion gives some of that water another route. The diagram shows the idea, not an exact reconstruction of the ancient structures. The point is to redirect some moving water before it passes the settlement.",
+          "evidence_ids": [
+            "ASI-waterworks"
+          ]
+        },
+        {
+          "visual": "Show the directional link, with arrows, between a stream, a diversion, and a storage basin in an ASI-plan-inspired diagram.",
+          "narration": "Now follow that diverted flow toward storage. A channel and a reservoir do different jobs. The channel gives water a route. The reservoir gives it somewhere to collect. Dholavira has surviving evidence of both. That combination matters more than any single impressive stone wall, because a basin on its own does not tell you how it filled.",
+          "evidence_ids": [
+            "UNESCO-site",
+            "ASI-waterworks"
+          ]
+        },
+        {
+          "visual": "Rock-cut reservoir shown as a restrained schematic with a visible cutaway. Do not invent buildings or specific masonry details.",
+          "narration": "One of the most striking examples is a rock-cut reservoir on the south side. Rather than guessing at a scene from daily life, look at the space itself: a basin cut into rock where water could collect. Its position on the site helps archaeologists trace how the settlement managed the water around it.",
+          "evidence_ids": [
+            "ASI-waterworks"
+          ]
+        }
+      ]
+    },
+    {
+      "beat": "payoff",
+      "scenes": [
+        {
+          "visual": "An abstract basin and surplus channel; a rising waterline meets an outlet and blue arrows continue away, labeled schematic.",
+          "narration": "Storage raises another question. What happens when more water arrives than a basin can hold? The site plans identify routes for surplus water as well. The principle is straightforward: design a way for extra flow to leave, instead of assuming every drop can stay in one place.",
+          "evidence_ids": [
+            "ASI-waterworks"
+          ]
+        },
+        {
+          "visual": "Side-by-side: mapped surviving structures and a clearly labeled illustrative water diagram. Avoid depicting people or unrecorded rituals.",
+          "narration": "Stone survives better than daily routines. The remains help us understand the way water was moved and stored. They do not tell us who drew water on a particular day or what rules that person followed. That is why the diagrams show one possible flow path and are labeled as illustrations.",
+          "evidence_ids": [
+            "UNESCO-site",
+            "ASI-waterworks"
+          ]
+        },
+        {
+          "visual": "Three-part diagram closes the loop: seasonal stream, diversion channel, reservoir. Keep traces tied to labeled evidence.",
+          "narration": "Return to the empty reservoir. It is not the whole story. The reservoir makes more sense once you see the stream, the diversion, and the route for surplus water together. Dholavira's builders had to work with water that came and went. What survives is evidence of how they redirected some of it and made room to keep it.",
+          "evidence_ids": [
+            "UNESCO-site",
+            "ASI-streams",
+            "ASI-waterworks"
+          ]
+        }
+      ]
+    }
+  ]
+}
