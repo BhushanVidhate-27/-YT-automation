@@ -229,6 +229,8 @@ jobs:
       - name: Hindi narration first
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 12
+        env:
+          SHORTS_VOICE_PROVIDER_HI: ${{ github.ref == 'refs/heads/release/dec11-four-videos' && inputs.resume_run_id == '48699071580' && 'legacy' || 'google' }}
         run: python -u shorts_stages.py voice-hi
       - name: English narration
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}

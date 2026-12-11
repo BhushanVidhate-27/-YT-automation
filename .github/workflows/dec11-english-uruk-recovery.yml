@@ -1,0 +1,24 @@
+name: Dec 11 English Short - resume original Uruk episode
+on:
+  push:
+    branches: ['release/dec11-four-videos']
+    paths: ['.github/workflows/dec11-english-uruk-recovery.yml']
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: dec11-english-uruk-recovery
+  cancel-in-progress: false
+jobs:
+  en_short:
+    name: Resume English Short (ES)
+    uses: ./.github/workflows/es.yml
+    with:
+      resume_run_id: '48699071580'
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: false
+      publish_public: true
+    secrets: inherit
