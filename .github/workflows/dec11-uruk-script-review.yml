@@ -39,9 +39,12 @@ jobs:
           if len(plans) != 1:
               raise SystemExit('Expected exactly one original English-run plan')
           p = download_json(service, plans[0]['id'])
-          if str(p.get('run_id')) != run_id or 'uruk' not in str(p['brief']['topic']).casefold():
+          if str(p.get('run_id')) != run_id or p['brief'].get('catalog_id') != 'pdf-ancient-topic-08':
               raise SystemExit('Original plan identity did not match Uruk')
           subset = {lang: p['scripts'][lang]['beats'] for lang in ('hi', 'en')}
+          for lang, beats in subset.items():
+              for i, beat in enumerate(beats):
+                  print('NARRATION', lang, i + 1, json.dumps({k: v for k, v in beat.items() if k in ('voice','narration','line','text','dialogue')}, ensure_ascii=False))
           Path('uruk-narration.json').write_text(json.dumps(subset, ensure_ascii=False), encoding='utf-8')
           PY
       - uses: actions/upload-artifact@v4
