@@ -6,6 +6,9 @@ from pathlib import Path
 import re
 import time
 
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 import captioning
 import production_standards as standards
@@ -26,6 +29,22 @@ def one(root, name):
     if len(paths)!=1 or paths[0].stat().st_size==0:
         raise ValueError("Expected one nonempty "+name)
     return paths[0]
+
+
+def existing_release_client():
+    """Refresh just the existing OAuth grant; never request ungranted scopes."""
+    for key in ("YOUTUBE_CLIENT_ID","YOUTUBE_CLIENT_SECRET","YOUTUBE_REFRESH_TOKEN"):
+        if not os.getenv(key):
+            raise RuntimeError("Missing YouTube secret " + key)
+    credentials=Credentials(token=None,refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=os.environ["YOUTUBE_CLIENT_ID"],client_secret=os.environ["YOUTUBE_CLIENT_SECRET"])
+    credentials.refresh(Request())
+    granted=set(credentials.granted_scopes or ())
+    if not granted.intersection({upload.CAPTION_SCOPE,"https://www.googleapis.com/auth/youtubepartner"}):
+        raise RuntimeError("CAPTION_SCOPE_NOT_GRANTED: existing OAuth grant cannot complete reviewed release; no upload attempted")
+    print("RELEASE_OAUTH_SCOPE_READY",flush=True)
+    return build("youtube","v3",credentials=credentials,cache_discovery=False)
 
 
 def verify_channel(api, lang):
@@ -98,7 +117,7 @@ def main():
     mark=f"YT-AUTO-EPISODE:{PRODUCTION}:{lang}"
     meta=package.safe_metadata(TITLE["en"],lang,package.chapters_from_durations(lengths),mark,credits)
     meta["title"]=TITLE[lang]
-    api=upload.youtube_client()
+    api=existing_release_client()
     playlist=verify_channel(api,lang)
     record=channel_match(api,playlist,mark)
     if record is None:

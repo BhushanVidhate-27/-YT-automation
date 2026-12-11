@@ -21,7 +21,6 @@ jobs:
     env:
       EXACT_EDITORIAL_APPROVAL: dholavira-dec11-reviewed-final
       LANGUAGE: ${{ matrix.lang }}
-      ENABLE_CAPTION_UPLOAD: 'true'
       AUDIO_MASTERING: 'true'
       VIDEO_WIDTH: '1280'
       VIDEO_HEIGHT: '720'
@@ -59,6 +58,7 @@ jobs:
         run: |
           python -m py_compile dholavira_reviewed_release.py
           python -m unittest discover -s tests -p 'test_production_standards.py' -v
+          python -m unittest discover -s tests -p 'test_dholavira_release_grant.py' -v
       - name: Stage, verify, and release only the matching video and channel
         env:
           EXPECTED_CHANNEL_ID: ${{ matrix.lang == 'en' && secrets.YT_CHANNEL_ID_ENGLISH || secrets.YT_CHANNEL_ID_HINDI }}
