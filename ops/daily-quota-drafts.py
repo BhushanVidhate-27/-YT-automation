@@ -175,6 +175,10 @@ def main(code):
     marker=json.loads(os.environ["DRAFT_WAVE_MARKER"])
     now=clock()
     slot,cutoff=window(marker,now)
+    # English had three planning outages; this wave only recovers the saved Hindi episode.
+    if code=="es":
+        print("DRAFT_HELD: English planning unavailable after cooldown; checkpoint untouched")
+        return
     base=load("base_draft","overnight-drafts-20261130.py")
     base.CUTOFF=cutoff
     original_cutoff=base.before_cutoff
