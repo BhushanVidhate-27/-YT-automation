@@ -166,8 +166,13 @@ def fit_voice_timeline(wavs, lang):
 
     durations = [sf.info(wav).frames / RATE for wav in wavs]
     print("Raw narration durations", lang, durations, flush=True)
+    private_pan = (os.getenv("ANCIENT_PRIVATE_STILL_VOICE_6S") == "true"
+                   and os.getenv("IMAGE_FIRST_MODE") == "true"
+                   and all(os.getenv(key) == "false" for key in (
+                       "SHORTS_PUBLIC_UPLOAD", "MANUAL_PUBLIC_RELEASE", "MANUAL_PRIVATE_TEST")))
     timeline = []
-    for i, (wav, (frames, tempo)) in enumerate(zip(wavs, plan(durations))):
+    planned = plan(durations, max_clip_seconds=6 if private_pan else 5)
+    for i, (wav, (frames, tempo)) in enumerate(zip(wavs, planned)):
         adjusted = wav.with_name(wav.stem + "_retimed.wav")
         target = frames * (RATE // FPS)
         samples, rate = sf.read(wav, dtype="float32")

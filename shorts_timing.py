@@ -3,14 +3,16 @@ import math
 
 FPS=24
 
-def plan(seconds):
+def plan(seconds, *, max_clip_seconds=5):
+    if max_clip_seconds not in (5, 6):
+        raise ValueError("Invalid narration clip limit")
     if not 6<=len(seconds)<=12 or any(not math.isfinite(s) or s<=0 for s in seconds):
         raise ValueError("Invalid raw narration durations")
     # Allow speech tempo 0.80x–1.25x and at most 0.65s pause per beat.
     lower=[max(12,math.ceil(s/1.25*FPS)) for s in seconds]
-    upper=[min(120,math.floor((s/.80+.65)*FPS)) for s in seconds]
+    upper=[min(max_clip_seconds*FPS,math.floor((s/.80+.65)*FPS)) for s in seconds]
     if any(a>b for a,b in zip(lower,upper)):
-        raise ValueError("A narration beat cannot fit within a five-second motion clip")
+        raise ValueError(f"A narration beat cannot fit within a {max_clip_seconds}-second motion clip")
     frames=[min(b,max(a,math.ceil(s*FPS))) for s,a,b in zip(seconds,lower,upper)]
     if sum(lower)>59*FPS or sum(upper)<24*FPS:
         raise ValueError("Narration cannot reach Shorts duration within natural pacing bounds")

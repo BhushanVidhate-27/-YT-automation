@@ -276,6 +276,8 @@ def main(code):
                 time.sleep(20)
             return request_with_fallback(pool,state_for,invoke,before_attempt,persist,backoff)
         rv.cloudflare_reference_image=bounded
+    # Illustrated pans are rendered to narration length, unlike fixed 5s GPU clips.
+    os.environ["ANCIENT_PRIVATE_STILL_VOICE_6S"]="true"
     base.allowance=allowance
     base.install_guard=guard
     # Separate languages use their own durable per-channel history. Prefer disjoint

@@ -8,6 +8,21 @@ spec=importlib.util.spec_from_file_location("wave",Path(__file__).with_name("dai
 w=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(w)
 class DailyQuotaTests(unittest.TestCase):
+    def test_private_pan_timing_fits_without_weakening_default(self):
+        from shorts_timing import plan
+        raw=[4.45,4.425,4.675,4.2,4.425,4.975,5.625,6.525]
+        with self.assertRaises(ValueError):
+            plan(raw)
+        fitted=plan(raw,max_clip_seconds=6)
+        self.assertGreater(fitted[-1][0],120)
+        self.assertLessEqual(sum(frames for frames,_ in fitted),59*24)
+        for raw_seconds,(frames,tempo) in zip(raw,fitted):
+            self.assertLessEqual(frames,144)
+            self.assertTrue(.8<=tempo<=1.25)
+            self.assertLessEqual(raw_seconds/tempo,frames/24+.00001)
+        with self.assertRaises(ValueError):
+            plan([4]*7+[7.6],max_clip_seconds=6)
+
     def test_parallel_accounts(self):
         with patch.dict(os.environ,{"CF_ACCOUNT_EN":"a"*32,"CF_ACCOUNT_HI":"b"*32,"CF_ACCOUNT_EXTRA":"c"*32,"CF_ACCOUNT_FOURTH":"d"*32,"DRIVE_ROOT_EN":"x","DRIVE_ROOT_HI":"y"}):
             w.verify_distinct()
