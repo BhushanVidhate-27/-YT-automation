@@ -52,14 +52,15 @@ class AncientDailyLifeDiscoveryTest(unittest.TestCase):
     def test_real_catalog_entrypoint_selects_the_hindi_workflow_lane(self):
         import shorts_stages as stages
         row=next(life.premises("v2"))
+        brief={**row,"catalog_id":row["id"]}
         saved={"ids":["an-old-id"],"topics":["a used topic"]}
         example_scripts={"en":{"title":"Example test title"}, "hi":{"title":"उदाहरण शीर्षक"}}
         with patch.object(stages,"read",return_value=saved), patch.object(stages.b,"save") as write, \
-                patch.object(fiction,"plan",return_value=(row,example_scripts,{})) as plan, \
+                patch.object(fiction,"plan",return_value=(brief,example_scripts,{})) as plan, \
                 patch.object(stages.catalog,"select",side_effect=AssertionError("old catalog must not run")):
             stages.select_catalog()
         plan.assert_called_once_with("v2",{"an-old-id"},{"a used topic"})
-        write.assert_any_call("short_brief.json",row)
+        write.assert_any_call("short_brief.json",brief)
         write.assert_any_call("reference_research.json",{"evidence":[{"id":row["id"]}],"failures":[]})
 
     def test_long_preview_automatic_seed_is_stable_and_uses_independent_evidence(self):
