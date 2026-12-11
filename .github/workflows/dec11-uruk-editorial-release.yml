@@ -17,8 +17,6 @@ jobs:
       URUK_FINAL_REVIEW: verified-english-editorial
       APPROVED_URUK_SHA256: 0f80e9bc8518393a859bd389f5e5566357e3bf52fa37d4a11d0da1e3c65d573e
       ENABLE_CAPTION_UPLOAD: 'false'
-      VIDEO_WIDTH: '720'
-      VIDEO_HEIGHT: '1280'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,6 +41,7 @@ jobs:
           python -m py_compile uruk_english_editorial_release.py uruk_english_editorial.py
           python uruk_narration_revision.py
           python -m unittest discover -s tests -p 'test_production_standards.py' -v
+          python -c 'from pathlib import Path; from uruk_english_editorial_release import validate_vertical, standards; validate_vertical(standards.ffprobe(next(Path("uruk-input").rglob("uruk_english_review.mp4"))))'
       - name: Publish and verify only the original English Uruk episode
         env:
           EXPECTED_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}

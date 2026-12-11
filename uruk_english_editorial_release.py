@@ -1,5 +1,6 @@
 """Publish only the reviewed, fingerprinted original English Uruk editorial Short."""
 import json
+from fractions import Fraction
 import os
 from pathlib import Path
 import re
@@ -42,6 +43,20 @@ def matched(api, playlist):
     return found[0] if found else None
 
 
+def validate_vertical(media):
+    videos=[s for s in media["streams"] if s["codec_type"]=="video"]
+    audios=[s for s in media["streams"] if s["codec_type"]=="audio"]
+    if len(videos)!=1 or len(audios)!=1:
+        raise ValueError("The reviewed Short needs one video and one audio stream")
+    video,audio=videos[0],audios[0]
+    if ((video.get("width"),video.get("height"))!=(720,1280)
+            or video.get("codec_name")!="h264" or video.get("pix_fmt")!="yuv420p"
+            or not 23.8 <= float(Fraction(video["avg_frame_rate"])) <= 24.2
+            or audio.get("codec_name")!="aac" or str(audio.get("sample_rate"))!="48000"
+            or abs(float(media["format"]["duration"])-40)>0.25):
+        raise ValueError("Vertical Shorts media contract did not match the reviewed cut")
+
+
 def main():
     if os.getenv("URUK_FINAL_REVIEW")!="verified-english-editorial":
         raise ValueError("Exact English editorial review required")
@@ -55,7 +70,7 @@ def main():
             or digest(video)!=os.environ["APPROVED_URUK_SHA256"]
             or report["video_sha256"]!=os.environ["APPROVED_URUK_SHA256"]):
         raise ValueError("Input is not the exact reviewed same-episode Short")
-    standards.validate_video(video,40,standards.policy(),require_mastered=False)
+    validate_vertical(standards.ffprobe(video))
     thumb=Path("uruk-editorial.jpg")
     with Image.open(locked.one(root,"uruk_card_0.png")) as artwork:
         artwork.convert("RGB").save(thumb,"JPEG",quality=90)
