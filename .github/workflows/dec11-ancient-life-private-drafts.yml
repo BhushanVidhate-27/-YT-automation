@@ -2,7 +2,7 @@ name: Dec 11 ancient-life private draft wave
 on:
   push:
     branches: ['draft/ancient-life-dec11']
-    paths: ['ops/dec11-ancient-life-private-wave.json']
+    paths: ['ops/dec11-ancient-life-private-wave.json', '.github/workflows/dec11-ancient-life-private-drafts.yml']
 permissions:
   contents: read
   packages: read
@@ -46,7 +46,7 @@ jobs:
             python3 - "$marker" <<'PY'
           import json, sys
           from pathlib import Path
-          requested=json.loads(Path("ops/nightly-recovery-request.json").read_text())
+          requested=json.loads(Path("ops/dec11-ancient-life-private-wave.json").read_text())
           if requested != json.loads(sys.argv[1]):
               raise SystemExit("Recovery request is not for the current eligible slot")
           PY
