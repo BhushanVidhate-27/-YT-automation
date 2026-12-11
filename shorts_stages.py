@@ -44,7 +44,12 @@ def history(service,root,run_id):
 
 def select_catalog():
     history = read("shorts_history.json")
-    if os.getenv("CARTOON_MODE") == "true":
+    if daily_life_enabled():
+        import cartoon_fiction as fiction
+        variant=os.getenv("SHORTS_TOPIC_VARIANT","v1")
+        brief, scripts, _ = fiction.plan(variant, set(history["ids"]), set(history["topics"]))
+        print("Selected ancient everyday-life episode:",brief["catalog_id"],flush=True)
+    elif os.getenv("CARTOON_MODE") == "true":
         import cartoon_fiction as fiction
         brief, scripts = fiction.select(set(history["ids"]), set(history["topics"]))
         print("Selected approved cartoon episode:",brief["catalog_id"],flush=True)

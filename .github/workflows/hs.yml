@@ -72,6 +72,7 @@ jobs:
       SHORTS_CATALOG_REQUIRED: 'true'
       CARTOON_MODE: 'true'
       ANCIENT_HUMAN_LIFE_TOPIC_MODE: 'true'
+      SHORTS_TOPIC_VARIANT: 'v2'
       PDF_TOPIC_MODE: 'true'
       REFERENCE_IMAGE_PROVIDER: cloudflare
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
