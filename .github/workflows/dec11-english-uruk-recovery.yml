@@ -1,4 +1,4 @@
-name: Dec 11 English Short - resume original Uruk episode
+name: Dec 11 English Short - revised original Uruk episode
 on:
   push:
     branches: ['release/dec11-four-videos']
@@ -11,7 +11,18 @@ concurrency:
   group: dec11-english-uruk-recovery
   cancel-in-progress: false
 jobs:
+  narration_revision_checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m py_compile shorts_stages.py uruk_narration_revision.py
+          python uruk_narration_revision.py
   en_short:
+    needs: narration_revision_checks
     name: Resume English Short (ES)
     uses: ./.github/workflows/es.yml
     with:

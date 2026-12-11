@@ -64,6 +64,7 @@ jobs:
       EXPECTED_YOUTUBE_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
       MIGRATION_LANGUAGE: 'en'
       SHORTS_RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+      DEC11_URUK_NARRATION_REVISION: ${{ github.ref == 'refs/heads/release/dec11-four-videos' && github.workflow == 'Dec 11 English Short - revised original Uruk episode' && inputs.resume_run_id == '48699071580' && '1' || '0' }}
       SHORTS_CAPTION_STYLE: ${{ vars.SHORTS_CAPTION_STYLE || 'auto' }}
       PYTHONUNBUFFERED: '1'
       SHORTS_PUBLIC_UPLOAD: 'false'

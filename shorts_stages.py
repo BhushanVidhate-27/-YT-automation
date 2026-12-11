@@ -66,6 +66,13 @@ def checked_plan():
         catalog.validate_lock(brief, scripts)
     return brief, scripts
 
+def original_narration_revision(plan):
+    if os.getenv("DEC11_URUK_NARRATION_REVISION") != "1":
+        return plan
+    from uruk_narration_revision import revise
+    return revise(plan, identity(), True)
+
+
 def init():
     from drive_handoff import drive_client,list_children,create_folder,download_json
     service=drive_client()
@@ -88,6 +95,8 @@ def init():
     plans=list_children(service,folder,"SHORTS_PLAN.json")
     if len(ready)>1 or len(plans)>1:
         raise RuntimeError("Duplicate Shorts manifests")
+    if ready and os.getenv("DEC11_URUK_NARRATION_REVISION") == "1":
+        raise RuntimeError("Refusing to edit an upload-ready episode")
     if resuming and not (ready or plans):
         raise RuntimeError("Original run has no saved Shorts plan or completed manifest")
     if ready:
@@ -98,6 +107,8 @@ def init():
         plan=download_json(service,plans[0]["id"])
         if plan["run_id"]!=run_id:
             raise RuntimeError("Plan run mismatch")
+        original=plan
+        plan=original_narration_revision(original)
         if plan["brief"].get("genre") in ("fictional-cartoon","pdf-ancient-history"):
             import cartoon_fiction as fiction
             fiction.validate_lock(plan["brief"], plan["scripts"])
@@ -108,7 +119,7 @@ def init():
         for lang,script in plan["scripts"].items():
             b.validate_script(script,lang)
             path=OUT/f"script_{lang}.json"
-            if path.is_file() and read(path.name)!=script:
+            if path.is_file() and read(path.name) not in (script,original["scripts"][lang]):
                 raise RuntimeError("Recovered script does not match durable plan")
             b.save(path.name,script)
     refs,topics=history(service,root,run_id) if not ready else (set(),set())
@@ -131,9 +142,11 @@ def reserve():
     plan={"run_id":run_id,"evidence":evidence,"brief":brief,"scripts":scripts}
     existing=list_children(service,folder,"SHORTS_PLAN.json")
     if existing:
-        if len(existing)!=1 or download_json(service,existing[0]["id"])!=plan:
+        if len(existing)!=1 or original_narration_revision(download_json(service,existing[0]["id"]))!=plan:
             raise RuntimeError("Conflicting existing plan")
         return
+    if os.getenv("DEC11_URUK_NARRATION_REVISION") == "1":
+        raise RuntimeError("Narration revision cannot create a new reservation")
     refs,topics=history(service,root,run_id)
     if refs.intersection(x["id"] for x in evidence) or normalized(brief["topic"]) in topics:
         raise RuntimeError("Duplicate reference or exact normalized topic; production stopped")
