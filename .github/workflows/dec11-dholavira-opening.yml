@@ -79,7 +79,7 @@ jobs:
           import os
           from pathlib import Path
           import compact_explainer as compact
-          import spoken_script
+          import script_narration as spoken_script
           out = Path("output")
           out.mkdir(exist_ok=True)
           sources = compact.evidence_rows(os.environ["COMPACT_SOURCE_BRIEF"])
