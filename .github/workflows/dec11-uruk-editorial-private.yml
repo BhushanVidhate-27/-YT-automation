@@ -1,0 +1,42 @@
+name: Dec 11 Uruk - review independently authored editorial illustrations
+on:
+  push:
+    branches: ['release/dec11-four-videos']
+    paths: ['.github/workflows/dec11-uruk-editorial-private.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dec11-uruk-editorial-review
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache/restore@v4
+        with:
+          path: short_output
+          key: shorts-recovery-es-48699071580-48769372694-2
+          fail-on-cache-miss: true
+      - run: |
+          sudo apt-get update -o Acquire::Retries=1
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          python -m pip install pillow
+      - name: Render original educational diagrams using verified existing voice only
+        run: |
+          python -m py_compile uruk_english_editorial.py
+          python -u uruk_english_editorial.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uruk-english-editorial-private
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            uruk-editorial-review/uruk_english_review.mp4
+            uruk-editorial-review/uruk_review.json
+            uruk-editorial-review/uruk_card_0.png
