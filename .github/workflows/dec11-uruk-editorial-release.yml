@@ -1,0 +1,52 @@
+name: Dec 11 Uruk - publish the reviewed English Short
+on:
+  push:
+    branches: ['release/dec11-four-videos']
+    paths: ['.github/workflows/dec11-uruk-editorial-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dec11-uruk-editorial-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      URUK_FINAL_REVIEW: verified-english-editorial
+      APPROVED_URUK_SHA256: 0f80e9bc8518393a859bd389f5e5566357e3bf52fa37d4a11d0da1e3c65d573e
+      ENABLE_CAPTION_UPLOAD: 'false'
+      VIDEO_WIDTH: '720'
+      VIDEO_HEIGHT: '1280'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: |
+          sudo apt-get update -o Acquire::Retries=1
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fontconfig libsndfile1
+      - run: python -m pip install --timeout 25 --retries 2 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+      - run: |
+          python -m pip install --timeout 25 --retries 2 -r requirements.txt
+          python -m pip check
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48819353542
+          name: uruk-english-editorial-private
+          path: uruk-input
+      - name: Compile and verify production scope
+        run: |
+          python -m py_compile uruk_english_editorial_release.py uruk_english_editorial.py
+          python uruk_narration_revision.py
+          python -m unittest discover -s tests -p 'test_production_standards.py' -v
+      - name: Publish and verify only the original English Uruk episode
+        env:
+          EXPECTED_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_ENGLISH }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+        run: python -u uruk_english_editorial_release.py

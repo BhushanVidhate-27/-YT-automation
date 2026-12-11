@@ -71,7 +71,9 @@ def main():
             raise RuntimeError("A non-public Uruk checkpoint exists; no duplicate will be uploaded")
         vid=record["id"]
     else:
-        vid=upload.upload_private(api,video,TITLE,description,metadata={"tags":["Uruk","ancient Mesopotamia","ancient cities"],
+        named=Path("uruk_en.mp4")
+        os.link(video,named)
+        vid=upload.upload_private(api,named,TITLE,description,metadata={"tags":["Uruk","ancient Mesopotamia","ancient cities"],
                           "containsSyntheticMedia":True},privacy="public")
         print("UPLOAD_CHECKPOINT en",vid,flush=True)
     shorts_upload.wait_processed(api,vid)
