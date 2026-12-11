@@ -1,0 +1,68 @@
+name: Dec 11 ancient-life independent editorial previews
+on:
+  push:
+    branches: ['draft/ancient-life-dec11']
+    paths: ['.github/workflows/dec11-ancient-life-editorial-preview.yml']
+permissions:
+  contents: read
+jobs:
+  private_preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lang: en
+            suffix: ENGLISH
+          - lang: hi
+            suffix: HINDI
+    env:
+      PUBLISH: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get update -o Acquire::Retries=1
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core libharfbuzz0b
+          python -m pip install 'edge-tts<8,>=6.1' 'Pillow<13' google-api-python-client google-auth
+      - name: Render original, source-grounded illustrations with no image-provider use
+        run: python -u ops/ancient_life_editorial_preview.py ${{ matrix.lang }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ancient-life-editorial-preview-${{ matrix.lang }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            editorial-previews/ancient-life-${{ matrix.lang }}-editorial-preview.mp4
+            editorial-previews/${{ matrix.lang }}-preview.json
+      - name: Transfer the reviewed-source preview to the existing private Drive
+        env:
+          LANG_CODE: ${{ matrix.lang }}
+          GOOGLE_CLIENT_ID: ${{ secrets[format('GOOGLE_CLIENT_ID_{0}', matrix.suffix)] }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets[format('GOOGLE_CLIENT_SECRET_{0}', matrix.suffix)] }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets[format('GOOGLE_DRIVE_REFRESH_TOKEN_{0}', matrix.suffix)] }}
+          GOOGLE_DRIVE_FOLDER_ID: ${{ vars[format('GOOGLE_DRIVE_FOLDER_ID_{0}', matrix.suffix)] }}
+        run: |
+          python - <<'PY'
+          import hashlib,json,os,tempfile
+          from pathlib import Path
+          from drive_handoff import drive_client,create_folder,upload_file,download_media
+          root=Path("editorial-previews")
+          lang=os.environ["LANG_CODE"]
+          report=json.loads((root/f"{lang}-preview.json").read_text())
+          video=root/report["file"]
+          if report["language"]!=lang or not report["draft_only"] or hashlib.sha256(video.read_bytes()).hexdigest()!=report["sha256"]:
+              raise ValueError("Preview did not match the private receipt")
+          service=drive_client()
+          parent=create_folder(service,os.environ["GOOGLE_DRIVE_FOLDER_ID"],"Drafts")
+          folder=create_folder(service,parent,"Ancient Life Editorial "+os.environ["GITHUB_RUN_ID"])
+          item=upload_file(service,folder,video)
+          with tempfile.TemporaryDirectory() as tmp:
+              check=Path(tmp)/video.name
+              download_media(service,item["drive_id"],check)
+              if hashlib.sha256(check.read_bytes()).hexdigest()!=report["sha256"]:raise RuntimeError("Drive readback mismatch")
+          print("EDITORIAL_PRIVATE_FILE",lang,"https://drive.google.com/file/d/"+item["drive_id"]+"/view")
+          PY
