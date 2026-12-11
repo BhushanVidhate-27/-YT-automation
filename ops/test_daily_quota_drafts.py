@@ -49,8 +49,9 @@ class DailyQuotaTests(unittest.TestCase):
             self.assertTrue(skipped.get("skip"))
             self.assertIn("slot",skipped)
     def test_native_trigger_is_self_contained(self):
-        workflow=(Path(w.__file__).parent.parent/".github/workflows/daily-quota-drafts.yml").read_text()
-        self.assertIn("30 14-22 * * *",workflow)
+        workflow=(Path(w.__file__).parent.parent/".github/workflows/dec11-ancient-life-private-drafts.yml").read_text()
+        self.assertNotIn("  schedule:",workflow)
+        self.assertIn("branches: ['draft/ancient-life-dec11']",workflow)
         self.assertIn("DRAFT_WAVE_MARKER",workflow)
         self.assertNotIn("ops/daily-quota-wave.json",workflow)
         self.assertNotIn("CF_ANALYTICS_TOKEN",workflow)
@@ -119,12 +120,14 @@ class DailyQuotaTests(unittest.TestCase):
                     w.install_history_reference_bank(p)
     def test_reference_bank_present_in_nightly_runtime(self):
         runner=Path(w.__file__).read_text()
-        self.assertIn('install_history_reference_bank(Path(__file__).resolve().parent.parent / "control" / "ops" / "history_reference_bank.json")',runner)
-        self.assertLess(runner.index('install_history_reference_bank(Path(__file__)'),runner.index('fiction.select=select'))
+        self.assertIn("if not daily_life.enabled()",runner)
+        self.assertIn("from ancient_human_life import premises",runner)
+        self.assertNotIn('install_history_reference_bank(Path(__file__)',runner)
 
     def test_recovery_trigger_is_scoped(self):
-        workflow=(Path(w.__file__).parent.parent/".github/workflows/daily-quota-drafts.yml").read_text()
-        self.assertIn("paths: ['ops/nightly-recovery-request.json']",workflow)
+        workflow=(Path(w.__file__).parent.parent/".github/workflows/dec11-ancient-life-private-drafts.yml").read_text()
+        self.assertIn("paths: ['ops/dec11-ancient-life-private-wave.json'",workflow)
+        self.assertIn('Path("ops/dec11-ancient-life-private-wave.json")',workflow)
         self.assertIn("requested != json.loads(sys.argv[1])",workflow)
 
     def test_preflight_rejects_unsupported_narration(self):

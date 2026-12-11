@@ -127,7 +127,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: production
-      - name: Verify draft runner offline
+      - name: Verify this branch-scoped, private draft runner offline
         working-directory: production
         run: |
           cp ../control/ops/overnight-drafts-20261130.py ../control/ops/daily-quota-drafts.py ../control/ops/draft_checkpoint.py .
