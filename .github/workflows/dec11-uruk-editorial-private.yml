@@ -1,4 +1,4 @@
-name: Dec 11 Uruk - review independently authored editorial illustrations
+name: Dec 11 Uruk - review independently authored editorial illustrations and safe margins
 on:
   push:
     branches: ['release/dec11-four-videos']

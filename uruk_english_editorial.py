@@ -78,8 +78,8 @@ def draw_card(i):
     d.text((55,126),LABELS[i][1],font=font(48,True),fill=LIGHT)
     d.line((55,202,665,202),fill=TERRA,width=4)
     d.text((55,249),LABELS[i][0],font=font(19,True),fill=PAPER)
-    d.line((55,944,665,944),fill=TERRA,width=3)
-    d.text((55,962),"ORIGINAL EDITORIAL ILLUSTRATION  •  NOT A RECONSTRUCTION",font=font(14,True),fill=MUTED)
+    d.line((55,908,665,908),fill=TERRA,width=3)
+    d.text((55,925),"ORIGINAL EDITORIAL ILLUSTRATION  •  NOT A RECONSTRUCTION",font=font(14,True),fill=MUTED)
 
     def house(x,y,k=1):
         d.polygon([(x,y),(x+75*k,y-32*k),(x+133*k,y),(x+58*k,y+34*k)],fill=PAPER,outline=DARK,width=2)
@@ -95,7 +95,8 @@ def draw_card(i):
                 house(90+col*130+(row%2)*20,370+row*67+(col%2)*16,0.70+i*0.012)
         if i==6:
             d.line((345,372,345,826),fill=TEAL,width=4)
-            d.text((360,795),"SHARED ROUTE",font=font(19,True),fill=LIGHT)
+            d.rounded_rectangle((192,808,505,861),14,fill=INK,outline=TEAL,width=2)
+            d.text((217,821),"SHARED ROUTE",font=font(22,True),fill=LIGHT)
         if i==7:
             for j,label in enumerate(("TRADE","RECORDS","WORK")):
                 x=90+j*192
@@ -108,7 +109,8 @@ def draw_card(i):
             d.line(pts,fill=(133,194,173),width=5)
         d.ellipse((335,678,372,715),fill=TERRA,outline=LIGHT,width=3)
         d.text((380,680),"URUK",font=font(28,True),fill=LIGHT)
-        d.text((105,790),"TIGRIS + EUPHRATES BASIN",font=font(23,True),fill=PAPER)
+        d.rounded_rectangle((70,832,515,882),14,fill=INK,outline=TEAL,width=2)
+        d.text((91,842),"TIGRIS + EUPHRATES BASIN",font=font(23,True),fill=PAPER)
     elif i==3:
         for j in range(6):
             x=125+j*41
@@ -133,16 +135,16 @@ def draw_card(i):
                 d.line((x+36,y+16,x+57,y+23),fill=DARK,width=5)
         d.text((150,821),"SCHEMATIC MARKS, NOT A TRANSCRIPTION",font=font(18,True),fill=PAPER)
     elif i==5:
-        for j in range(5):
-            x=89+47*j
-            y=700-57*j
-            house(x,y,4.05-0.62*j)
-        d.line((75,865,650,865),fill=TEAL,width=5)
+        # An elevated platform and single building, not a reconstructed temple.
+        house(75,654,3.6)
+        house(220,555,1.8)
+        d.rounded_rectangle((135,817,625,875),14,fill=INK,outline=TEAL,width=2)
+        d.text((162,832),"BUILDING ON AN ELEVATED PLATFORM",font=font(21,True),fill=PAPER)
 
     cap=textwrap.wrap(AFTER["en"][i],width=36)
     if len(cap)>3: raise ValueError("Caption overflow")
     for j,row in enumerate(cap):
-        d.text((360,1058+j*40),row,anchor="mt",font=font(28,True),fill=LIGHT)
+        d.text((360,993+j*40),row,anchor="mt",font=font(28,True),fill=LIGHT)
     return im
 
 
