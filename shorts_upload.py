@@ -5,6 +5,7 @@ import os
 import re
 import time
 from pathlib import Path
+import ancient_human_life as daily_life
 
 LANGS=("hi","en")
 REQUIRED=[f"{prefix}_{lang}.{ext}" for lang in LANGS for prefix,ext in (("short","mp4"),("thumbnail","jpg"),("captions","srt"),("script","json"))]+["short_report.json"]
@@ -24,7 +25,7 @@ def deliver(service,folder,out,run_id,data,*,brief=None):
         if len(matches)!=1: raise RuntimeError("Duplicate Shorts manifest")
         return matches[0]["id"],download_json(service,matches[0]["id"])
     if brief is not None:
-        if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history"):
+        if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history",daily_life.GENRE):
             from cartoon_fiction import validate_lock
         else:
             from shorts_catalog import validate_lock
@@ -111,7 +112,7 @@ def upload(service,manifest_id,manifest,out,*,require_catalog=False):
         return path
     sources=()
     if brief:
-        if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history"):
+        if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history",daily_life.GENRE):
             from cartoon_fiction import validate_lock
         else:
             from shorts_catalog import validate_lock
@@ -120,7 +121,11 @@ def upload(service,manifest_id,manifest,out,*,require_catalog=False):
         sources=brief["source_urls"]
         if any(manifest["titles"][lang]!=scripts[lang]["title"]+" #Shorts" for lang in LANGS):
             raise ValueError("Manifest titles differ from the locked episode")
-    if os.getenv("PDF_TOPIC_MODE","false")=="true" and (not brief or brief.get("genre")!="pdf-ancient-history"):
+    genre=brief.get("genre") if brief else None
+    if daily_life.enabled() and genre!=daily_life.GENRE and not (
+            genre=="pdf-ancient-history" and daily_life.allows_legacy_pdf_resume(manifest["production_id"].removeprefix("shorts-"))):
+        raise ValueError("Fresh Shorts require an approved ancient daily-life topic before upload")
+    if not daily_life.enabled() and os.getenv("PDF_TOPIC_MODE","false")=="true" and genre!="pdf-ancient-history":
         raise ValueError("Strict PDF production refuses legacy non-PDF upload")
     if os.getenv("IMAGE_FIRST_MODE","false")=="true":
         from reference_video import verify_scene_assets

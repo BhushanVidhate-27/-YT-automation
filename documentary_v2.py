@@ -73,7 +73,7 @@ def script(topic):
     if discovery_path.is_file():
         research = json.loads(discovery_path.read_text(encoding="utf-8")).get("research", {})
         if research.get("topic") == topic:
-            brief_keys=("original_angle","research_questions")
+            brief_keys=("original_angle","research_questions","curated_facts_and_uncertainty","source_urls")
             if entertainment:
                 brief_keys+=("character_goal","story_conflict","ending_payoff","genre")
             brief={key:research.get(key) for key in brief_keys}
@@ -150,7 +150,8 @@ def script(topic):
         json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
     result={"title":topic,"narration":" ".join(sections),"word_count":words,
             "editorial_status":"UNREVIEWED","script_audit":"script_audit.json",
-            **({"source_urls": reference_profile.SOURCES} if narrative_style and topic==reference_profile.TOPIC else {})}
+            **({"source_urls":research["source_urls"]} if research.get("topic")==topic and research.get("source_urls")
+               else {"source_urls": reference_profile.SOURCES} if narrative_style and topic==reference_profile.TOPIC else {})}
     (OUT/"script.json").write_text(json.dumps(result,indent=2,ensure_ascii=False),
                                    encoding="utf-8")
     return result
@@ -645,7 +646,14 @@ def main():
         (OUT/"script.json").write_text(json.dumps({"title":topic,"narration":" ".join(scenes),
             "source_urls":[s["url"] for s in evidence],"editorial_status":"UNREVIEWED"},ensure_ascii=False,indent=2),encoding="utf-8")
     else:
-        topic = selected_topic(os.getenv("DOCUMENTARY_TOPIC"),os.getenv("GITHUB_RUN_ID"))
+        import ancient_human_life as daily_life
+        explicit=os.getenv("DOCUMENTARY_TOPIC","").strip()
+        if daily_life.enabled() and not explicit:
+            seed=daily_life.documentary_seed(os.getenv("GITHUB_RUN_ID"))
+            topic=seed["research"]["topic"]
+            (OUT/"discovery.json").write_text(json.dumps(seed,ensure_ascii=False),encoding="utf-8")
+        else:
+            topic=selected_topic(explicit,os.getenv("GITHUB_RUN_ID"))
         data = script(topic)
         scenes = segment(data["narration"], int(os.getenv("TARGET_SCENES", "36")))
     if len(scenes)>int(os.getenv("MAX_IMAGE_REQUESTS","45")):

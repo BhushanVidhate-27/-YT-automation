@@ -71,6 +71,8 @@ jobs:
       ALLOW_DEFAULT_SHORTS_THUMBNAIL: 'true'
       SHORTS_CATALOG_REQUIRED: 'true'
       CARTOON_MODE: 'true'
+      ANCIENT_HUMAN_LIFE_TOPIC_MODE: 'true'
+      SHORTS_TOPIC_VARIANT: 'v1'
       PDF_TOPIC_MODE: 'true'
       REFERENCE_IMAGE_PROVIDER: cloudflare
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
@@ -162,10 +164,11 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as f:
               f.write("GOOGLE_DRIVE_FOLDER_ID=" + folder + "\n")
           PY
-      - name: Validate strict PDF topic whitelist
+      - name: Validate current discovery and legacy PDF recovery
         if: ${{ !inputs.verify_channel }}
         run: |
-          python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+          ANCIENT_HUMAN_LIFE_TOPIC_MODE=false python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+          python -m unittest discover -s tests -p 'test_ancient_human_life.py' -v
           python -m unittest discover -s tests -p 'test_reference_video.py' -v
       - name: Validate code before expensive generation
         if: ${{ !inputs.verify_channel }}
