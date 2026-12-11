@@ -12,7 +12,8 @@ def plan(seconds, *, max_clip_seconds=5):
     lower=[max(12,math.ceil(s/1.25*FPS)) for s in seconds]
     upper=[min(max_clip_seconds*FPS,math.floor((s/.80+.65)*FPS)) for s in seconds]
     if any(a>b for a,b in zip(lower,upper)):
-        raise ValueError(f"A narration beat cannot fit within a {max_clip_seconds}-second motion clip")
+        limit_label = "five-second" if max_clip_seconds == 5 else "six-second"
+        raise ValueError(f"A narration beat cannot fit within a {limit_label} motion clip")
     frames=[min(b,max(a,math.ceil(s*FPS))) for s,a,b in zip(seconds,lower,upper)]
     if sum(lower)>59*FPS or sum(upper)<24*FPS:
         raise ValueError("Narration cannot reach Shorts duration within natural pacing bounds")
