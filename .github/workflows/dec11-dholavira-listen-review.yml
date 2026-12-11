@@ -1,0 +1,74 @@
+name: Dec 11 Dholavira - check the spoken final cuts
+on:
+  push:
+    branches: ['release/dec11-four-videos']
+    paths: ['.github/workflows/dec11-dholavira-listen-review.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  speech:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lang: en
+            model: base
+          - lang: hi
+            model: small
+    env:
+      WHISPER_SHA: d1be6fde11ac6e0407606b4e42fe72d34add8037
+      MODEL: ${{ matrix.model }}
+      LANGUAGE: ${{ matrix.lang }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48782876628
+          name: dholavira-corrected-private-full-review
+          path: review
+      - name: Install FFmpeg when missing
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -o Acquire::Retries=2
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Build pinned whisper.cpp and download public model
+        run: |
+          mkdir -p "$RUNNER_TEMP/whisper-cpp"
+          git -C "$RUNNER_TEMP/whisper-cpp" init -q
+          git -C "$RUNNER_TEMP/whisper-cpp" fetch -q --depth=1 https://github.com/ggml-org/whisper.cpp.git "$WHISPER_SHA"
+          git -C "$RUNNER_TEMP/whisper-cpp" checkout -q --detach FETCH_HEAD
+          cd "$RUNNER_TEMP/whisper-cpp"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF \
+            -DWHISPER_BUILD_SERVER=OFF -DGGML_NATIVE=OFF -DBUILD_SHARED_LIBS=OFF
+          cmake --build build --target whisper-cli --parallel 2
+          bash models/download-ggml-model.sh "$MODEL"
+      - name: Compare speech from the actual final video against its captions
+        run: |
+          file="$(find review -name "documentary_${LANGUAGE}.mp4" -print -quit)"
+          test -n "$file"
+          sha256sum "$file"
+          ffmpeg -v error -i "$file" -vn -ar 16000 -ac 1 "$RUNNER_TEMP/final.wav"
+          "$RUNNER_TEMP/whisper-cpp/build/bin/whisper-cli" \
+            -m "$RUNNER_TEMP/whisper-cpp/models/ggml-$MODEL.bin" \
+            -f "$RUNNER_TEMP/final.wav" -l "$LANGUAGE" -t 4 -np -ng -otxt \
+            -of "$RUNNER_TEMP/speech"
+          python3 - <<'PY'
+          import difflib, os, re, unicodedata
+          from pathlib import Path
+          lang=os.environ["LANGUAGE"]
+          raw=(Path(os.environ["RUNNER_TEMP"])/"speech.txt").read_text()
+          srt=next(Path("review").rglob(f"captions_{lang}.srt")).read_text()
+          expected=" ".join(l for l in srt.splitlines() if l.strip() and not l.strip().isdigit() and "-->" not in l)
+          norm=lambda text: "".join(c for c in unicodedata.normalize("NFC",text.casefold())
+                                     if unicodedata.category(c)[0] in "LMN")
+          found=norm(raw); wanted=norm(expected)
+          if not wanted or not found:
+              raise ValueError("Missing independently decoded speech")
+          print("SPEECH_EXPECTED",lang,expected)
+          print("SPEECH_DECODED",lang," ".join(raw.split()))
+          print("SPEECH_ALIGNMENT",lang,round(difflib.SequenceMatcher(None,wanted,found,autojunk=False).ratio(),3))
+          PY
