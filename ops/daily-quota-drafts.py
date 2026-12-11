@@ -295,6 +295,12 @@ def main(code):
     import manual_pipeline as mp
     original_stage=ss.main
     original_review=mp.review
+    original_available=fiction.available_premises
+    # These two standalone private editorial previews already went to the owner.
+    # Skip only new selections; do not alter or invalidate any earlier lock.
+    def available_without_delivered_preview(variant,reserved,topics):
+        return original_available(variant,set(reserved)|{"ancient-human-life-02","ancient-human-life-03"},topics)
+    fiction.available_premises=available_without_delivered_preview
     def checkpoint_stage(stage):
         original_stage(stage)
         if stage=="reserve" and not (recovery.out/"SHORTS_PLAN.json").is_file():
