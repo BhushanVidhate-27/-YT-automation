@@ -201,6 +201,9 @@ jobs:
       - name: Require saved original assets for cross-run recovery
         if: ${{ inputs.resume_run_id != '' && env.PRODUCTION_HOLD == '' && !inputs.verify_channel }}
         run: test -s short_output/stage_identity.json
+      - name: Select owner-approved Jaipur sundial brief for this one-off run
+        if: ${{ github.workflow == 'Dec 11 Hindi Short - Jaipur sundial' && github.ref_name == 'release/dec11-four-videos' }}
+        run: echo "DEC11_HINDI_SUNDIAL=1" >> "$GITHUB_ENV"
       - name: Inspect Drive plan and public upload checkpoint
         if: ${{ !inputs.verify_channel && env.PRODUCTION_HOLD == '' }}
         id: state

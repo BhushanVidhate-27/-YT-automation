@@ -1,0 +1,24 @@
+name: Dec 11 Hindi Short - Jaipur sundial
+on:
+  push:
+    branches: ['release/dec11-four-videos']
+    paths: ['.github/workflows/dec11-hindi-sundial.yml']
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: dec11-hindi-sundial
+  cancel-in-progress: false
+jobs:
+  hi_short:
+    name: Hindi Short (HS)
+    uses: ./.github/workflows/hs.yml
+    with:
+      resume_run_id: ''
+      verify_channel: false
+      full_pipeline: true
+      legacy_test: false
+      test_private: false
+      publish_public: true
+    secrets: inherit

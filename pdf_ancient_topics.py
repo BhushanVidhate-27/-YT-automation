@@ -39,6 +39,19 @@ PDF_TOPICS=(
 def premises(variant):
     # Disjoint assignment: V1 odd-numbered PDF topics, V2 even-numbered.
     if variant not in ("v1","v2"):raise ValueError("Invalid Shorts variant")
+    # One owner-authorized replacement for the Dec 11 Hindi episode only.
+    import os
+    if (os.getenv("DEC11_HINDI_SUNDIAL") == "1" and
+            os.getenv("MIGRATION_LANGUAGE") == "hi"):
+        if variant == "v1":
+            title = "How Jaipur's Giant Sundial Tells the Time"
+            yield {"id": "history-jaipur-samrat-yantra", "topic": title, "title": title,
+                   "text": "The Brihat Samrat Yantra at Jaipur's Jantar Mantar is a large stone sundial. Its inclined edge casts a shadow onto graduated curved scales. As the sun appears to move, the shadow sweeps the scale and indicates local solar time, which is not automatically the time on a modern Indian clock. Demonstrate sunlight, the diagonal stone edge, the moving shadow and the curved scale. No magic, no invented dialogue presented as fact, no dimensions or precision claims. Use short Hindi sentences designed to fit the existing five-second audio shots.",
+                   "source_urls": ["https://whc.unesco.org/en/list/1338/",
+                                   "https://whc.unesco.org/uploads/nominations/1338.pdf",
+                                   "https://www.tourism.rajasthan.gov.in/jantar-mantar.html"],
+                   "genre": "pdf-ancient-history"}
+        return
     for i,(title,notes,urls) in enumerate(PDF_TOPICS,1):
         if (i%2==1)!=(variant=="v1"):continue
         yield {"id":f"pdf-ancient-topic-{i:02d}","topic":title,"title":title,
