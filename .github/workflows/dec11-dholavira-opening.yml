@@ -29,7 +29,7 @@ jobs:
       DOCUMENTARY_TOPIC: 'How an Ancient City Stored Water in the Rann of Kutch'
       ENABLE_STOCK_MEDIA: 'false'
       AUDIO_MASTERING: 'true'
-      ENGLISH_TTS_SPEED: '1.0'
+      ENGLISH_TTS_SPEED: '0.92'
       ENGLISH_VOICE: af_heart
       COMPACT_EXPLAINER_LANE: ancient-history-explainer
       COMPACT_SOURCE_BRIEF: >-
