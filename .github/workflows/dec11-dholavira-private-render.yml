@@ -1,0 +1,100 @@
+name: Dec 11 Dholavira - corrected private bilingual review
+on:
+  push:
+    branches: ['release/dec11-four-videos']
+    paths: ['.github/workflows/dec11-dholavira-private-render.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dec11-dholavira-private-full
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      VIDEO_RENDERER: ffmpeg
+      VIDEO_WIDTH: '1280'
+      VIDEO_HEIGHT: '720'
+      REQUIRE_VISUAL_SOURCE_GATE: 'true'
+      AUDIO_MASTERING: 'true'
+      BURN_SUBTITLES: 'false'
+      PUBLISH: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install native media packages
+        timeout-minutes: 7
+        run: |
+          sudo apt-get update -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fonts-noto-extra fontconfig libsndfile1
+      - name: Install CPU narration runtime
+        timeout-minutes: 10
+        run: python -m pip install --timeout 25 --retries 2 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+      - name: Install and check project dependencies
+        timeout-minutes: 10
+        run: |
+          python -m pip install --timeout 25 --retries 2 -r requirements.txt
+          python -m pip check
+      - name: Verify runtime
+        run: |
+          python -c "import PIL,requests; print('runtime ok')"
+          ffmpeg -hide_banner -version | head -n 1
+      - name: Get opening-checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48736959814
+          name: opening-checkpoint
+          path: output
+      - name: Get opening-review
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48736959814
+          name: opening-review
+          path: output
+      - name: Get dholavira-private-bilingual-narration
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48773052277
+          name: dholavira-private-bilingual-narration
+          path: output
+      - name: Test provenance and render both corrected videos
+        run: |
+          python -m py_compile production_standards.py dholavira_editorial_art.py dholavira_private_render.py
+          python -m unittest discover -s tests -p 'test_production_standards.py' -v
+          python -m unittest discover -s tests -p 'test_compact_explainer.py' -v
+          python - <<'PY'
+          from production_standards import visual_source_quality
+          assert visual_source_quality(9,0,0,0,original_editorial=9)['original_editorial_schematics'] == 9
+          assert not visual_source_quality(9,0,0,5,original_editorial=4)['passes_source_mix_gate']
+          try:
+              visual_source_quality(9,0,0,0,original_editorial=10)
+          except ValueError:
+              pass
+          else:
+              raise AssertionError('source counts must reconcile')
+          PY
+          python -u dholavira_private_render.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dholavira-corrected-private-full-review
+          path: |
+            output/documentary_en.mp4
+            output/documentary_hi.mp4
+            output/dholavira_full_review.json
+            output/visual_source_report.json
+            output/media_credits.json
+            output/shot_plan_*.json
+            output/dholavira-original-schematic-*.png
+            output/narration_plan_*.json
+            output/captions_*.srt
+            output/youtube*
+          if-no-files-found: error
+          retention-days: 7
