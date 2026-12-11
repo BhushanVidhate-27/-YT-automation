@@ -50,6 +50,7 @@ def premises(variant):
                    "source_urls": ["https://whc.unesco.org/en/list/1338/",
                                    "https://whc.unesco.org/uploads/nominations/1338.pdf",
                                    "https://www.tourism.rajasthan.gov.in/jantar-mantar.html"],
+                   "oneoff_topic_ref": "dec11-jaipur-samrat-yantra",
                    "genre": "pdf-ancient-history"}
         return
     for i,(title,notes,urls) in enumerate(PDF_TOPICS,1):
