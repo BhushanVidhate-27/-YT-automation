@@ -74,3 +74,25 @@ class AncientDailyLifeDiscoveryTest(unittest.TestCase):
         self.assertTrue(all("youtube.com" not in url for url in seed["research"]["source_urls"]))
         with self.assertRaisesRegex(ValueError,"workflow run ID"):
             life.documentary_seed("")
+
+
+    @patch.dict(os.environ,{life.MODE:"true","SHORTS_TOPIC_VARIANT":"v1"},clear=True)
+    def test_manual_reference_entrypoint_accepts_only_the_exact_ani_stickly_channel(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        import manual_pipeline
+        import shorts_youtube_api
+        ids={p["reference_video_id"] for p in life.premises("v1")}
+        rows=[{"id":i,"snippet":{"title":"Public reference","channelId":life.REFERENCE_CHANNEL_ID},
+               "status":{"privacyStatus":"public"}} for i in ids]
+        api=SimpleNamespace(videos=lambda: SimpleNamespace(list=lambda **_: SimpleNamespace(
+            execute=lambda: {"items": rows})))
+        with patch.object(manual_pipeline,"settings",return_value=("en",True,Path("."))), \
+                patch.object(shorts_youtube_api,"client",return_value=api), \
+                patch.object(manual_pipeline,"write") as write:
+            manual_pipeline.discover("es")
+            self.assertEqual({r["video_id"] for r in write.call_args.args[1]["candidates"]},ids)
+            rows[0]["snippet"]["channelId"]="unrelated"
+            with self.assertRaisesRegex(RuntimeError,"Unverified ancient daily-life reference"):
+                manual_pipeline.discover("es")
+            self.assertEqual(write.call_count,1)
