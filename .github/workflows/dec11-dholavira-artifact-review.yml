@@ -1,0 +1,61 @@
+name: Dec 11 Dholavira - inspect the exact corrected private cuts
+on:
+  push:
+    branches: ['release/dec11-four-videos']
+    paths: ['.github/workflows/dec11-dholavira-artifact-review.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update -o Acquire::Retries=1 && sudo apt-get install -y ffmpeg && python -m pip install pillow
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48782876628
+          name: dholavira-corrected-private-full-review
+          path: review
+      - name: Generate private frame comparisons and inspect actual video streams
+        run: |
+          python - <<'PY'
+          import base64, hashlib, io, json, subprocess
+          from pathlib import Path
+          from PIL import Image
+          root=Path("review")
+          report=json.loads(next(root.rglob("dholavira_full_review.json")).read_text())
+          if report["editorial_status"]!="PENDING_FINAL_REVIEW" or report["publishing_enabled"]:
+              raise RuntimeError("Expected a private pending-review artifact")
+          print("REVIEW_VISUAL_JSON",json.dumps(report["visual_source"],separators=(",",":")))
+          for lang in ("en","hi"):
+              video=next(root.rglob(f"documentary_{lang}.mp4"))
+              shots=json.loads(next(root.rglob(f"shot_plan_{lang}.json")).read_text())["shots"]
+              scenes={}
+              for s in shots:
+                  scenes.setdefault(s["source_scene"],s)
+              if sorted(scenes)!=list(range(9)):
+                  raise RuntimeError("Incomplete scene coverage")
+              proof=[]
+              canvas=Image.new("RGB",(1080,609))
+              for i,s in sorted(scenes.items()):
+                  if not s.get("preserve_diagram_frame"):
+                      raise RuntimeError("Unprotected label framing")
+                  t=(float(s["start_seconds"])+float(s["end_seconds"]))/2
+                  raw=subprocess.check_output(["ffmpeg","-v","error","-ss",str(t),"-i",str(video),
+                       "-frames:v","1","-vf","scale=360:203","-f","image2pipe","-vcodec","mjpeg","-threads","1","-"])
+                  canvas.paste(Image.open(io.BytesIO(raw)).convert("RGB"),((i%3)*360,(i//3)*203))
+                  proof.append(round(t,2))
+              buf=io.BytesIO(); canvas.save(buf,format="JPEG",quality=59,optimize=True)
+              print("REVIEW_IMAGE",lang,base64.b64encode(buf.getvalue()).decode())
+              print("REVIEW_TIMES",lang,proof)
+              print("REVIEW_SHA",lang,hashlib.sha256(video.read_bytes()).hexdigest())
+              meta=subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration:stream=codec_name,codec_type,width,height,avg_frame_rate","-of","json",str(video)])
+              print("REVIEW_STREAM",lang,json.dumps(json.loads(meta),separators=(",",":")))
+              audio=subprocess.check_output(["ffmpeg","-v","error","-ss","3","-i",str(video),"-t","10","-vn","-ar","16000","-ac","1","-b:a","24k","-f","mp3","-"])
+              print("REVIEW_SPEECH",lang,base64.b64encode(audio).decode())
+          PY
