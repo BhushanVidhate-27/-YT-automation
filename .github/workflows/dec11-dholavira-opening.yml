@@ -1,0 +1,99 @@
+name: Dec 11 Dholavira - sourced opening review
+on:
+  push:
+    branches: ['release/dec11-four-videos']
+    paths: ['.github/workflows/dec11-dholavira-opening.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dec11-dholavira-opening
+  cancel-in-progress: false
+jobs:
+  opening:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      IMAGE_PROVIDER: cloudflare
+      VIDEO_RENDERER: ffmpeg
+      VIDEO_WIDTH: '1280'
+      VIDEO_HEIGHT: '720'
+      ENTERTAINMENT_MODE: 'false'
+      DOCUMENTARY_NARRATIVE_PROFILE: standard
+      DOCUMENTARY_ENGLISH_ONLY: 'true'
+      DOCUMENTARY_TOPIC: 'How an Ancient City Stored Water in the Rann of Kutch'
+      ENABLE_STOCK_MEDIA: 'false'
+      AUDIO_MASTERING: 'true'
+      ENGLISH_TTS_SPEED: '1.0'
+      ENGLISH_VOICE: af_heart
+      COMPACT_EXPLAINER_LANE: ancient-history-explainer
+      COMPACT_SOURCE_BRIEF: >-
+        [{"id":"UNESCO-site","url":"https://whc.unesco.org/en/list/1645/","fact":"Dholavira is a Harappan city on Khadir island in the Rann of Kutch. Its surviving stone-built settlement includes reservoirs and evidence of substantial water management."},{"id":"ASI-streams","url":"https://whc.unesco.org/document/184543#page=13","fact":"Two seasonal streams flank the site: Mansar on the north and Manhar on the south."},{"id":"ASI-waterworks","url":"https://whc.unesco.org/document/185385#page=44","fact":"Archaeological records identify check dams, diverted flow, a southern rock-cut reservoir and channels for surplus water. Reconstructed scenes are illustrative. Surviving features do not establish specific rituals, daily access rules, modern-style treatment, or a single cause of decline."}]
+      DOCUMENTARY_OUTPUT_MODE: opening30
+      DOCUMENTARY_APPROVED_OPENING: 'false'
+      PUBLISH: 'false'
+      REQUIRE_VISUAL_SOURCE_GATE: 'true'
+      BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install native media packages
+        timeout-minutes: 7
+        run: |
+          sudo apt-get update -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fonts-noto-extra fontconfig libsndfile1
+      - name: Install CPU narration runtime
+        timeout-minutes: 10
+        run: python -m pip install --timeout 25 --retries 2 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+      - name: Install and check project dependencies
+        timeout-minutes: 10
+        run: |
+          python -m pip install --timeout 25 --retries 2 -r requirements.txt
+          python -m pip check
+      - name: Verify runtime
+        run: |
+          python -c "import PIL,requests; print('runtime ok')"
+          ffmpeg -hide_banner -version | head -n 1
+      - name: Test the narrative profiles and pipeline contracts
+        run: |
+          python -m unittest discover -s tests -p 'test_reference_narrative_profile.py' -v
+          python -m py_compile documentary_v2.py reference_narrative_profile.py
+      - name: Test the compact evidence contract and render an opening only
+        run: |
+          test "$PUBLISH" = false
+          test "$REQUIRE_VISUAL_SOURCE_GATE" = true
+          test "$DOCUMENTARY_OUTPUT_MODE" = opening30
+          test "$DOCUMENTARY_ENGLISH_ONLY" = true
+          python -m unittest discover -s tests -p 'test_compact_explainer.py' -v
+          python -u documentary_v2.py
+      - name: Verify preview and frozen source brief
+        run: |
+          test -s output/documentary_opening.mp4
+          test -s output/opening_report.json
+          test -s output/compact_storyboard.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opening-checkpoint
+          path: |
+            output/opening_report.json
+            output/compact_storyboard.json
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opening-review
+          path: |
+            output/documentary_opening.mp4
+            output/scene_plan.json
+            output/script.json
+            output/script_audit.json
+          if-no-files-found: error
+          retention-days: 14
