@@ -1,0 +1,42 @@
+name: Dec 11 Dholavira - review open captions on both exact cuts
+on:
+  push:
+    branches: ['release/dec11-four-videos']
+    paths: ['.github/workflows/dec11-dholavira-open-captions.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dec11-dholavira-open-caption-review
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get update -o Acquire::Retries=1
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core fontconfig
+          python -m pip install pillow
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48782876628
+          name: dholavira-corrected-private-full-review
+          path: review
+      - name: Validate and render open captions without YouTube access
+        run: |
+          python -m py_compile dholavira_open_captions.py
+          python -u dholavira_open_captions.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dholavira-open-captions-reviewed-input
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            caption-review/dholavira_open_captions_*.mp4
+            caption-review/derivative.json
