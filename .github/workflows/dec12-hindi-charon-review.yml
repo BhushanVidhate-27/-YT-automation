@@ -1,0 +1,38 @@
+name: Dec 12 - inspect all ten Hindi preview shots read only
+on:
+  push:
+    branches: ['drafts/dec12-hindi-charon-needle']
+    paths: ['.github/workflows/dec12-hindi-charon-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_HINDI }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_HINDI }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install --timeout 25 'google-api-python-client>=2,<3' 'Pillow>=10,<13'
+      - run: |
+          python - <<'PY'
+          import base64,hashlib,subprocess,io
+          from pathlib import Path
+          from PIL import Image
+          from drive_handoff import drive_client,download_media
+          media=Path("draft.mp4")
+          download_media(drive_client(),"1Xr47DE0I47t6S49Xve5_ZVCbVZSwIv_U",media)
+          assert hashlib.sha256(media.read_bytes()).hexdigest()=="63519d2de5a26472d27651e892597a5e307fa4ee38d79c0eb1f0bf17fd9a05fd"
+          tile=Image.new("RGB",(700,498))
+          for i,s in enumerate((.7,2.7,4.6,7.8,10.3,13.2,15.7,18.1,21.7,24.4)):
+              p=subprocess.check_output(["ffmpeg","-v","error","-ss",str(s),"-i",str(media),"-frames:v","1","-vf","scale=140:249","-f","image2pipe","-c:v","mjpeg","-"])
+              tile.paste(Image.open(io.BytesIO(p)).convert("RGB"),((i%5)*140,(i//5)*249))
+          b=io.BytesIO()
+          tile.save(b,"JPEG",quality=70)
+          print("HI_REVIEW_TEN="+base64.b64encode(b.getvalue()).decode())
+          PY
