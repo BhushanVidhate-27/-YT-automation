@@ -1,0 +1,73 @@
+name: Dec 12 - Jerimalai English documentary private preview
+on:
+  push:
+    branches: ['drafts/dec12-jerimalai-long']
+    paths: ['.github/workflows/dec12-jerimalai-long.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dec12-jerimalai-long-private
+  cancel-in-progress: false
+jobs:
+  long_preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      PYTHONPATH: .
+      PUBLISH: 'false'
+      IMAGE_PROVIDER: cloudflare
+      CF_OWNER_CONFIRMED_FREE_ONLY: 'true'
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_ENGLISH }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+      GOOGLE_TTS_VOICE_EN: Charon
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_ENGLISH }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_ENGLISH }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_ENGLISH }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_ENGLISH }}
+      VIDEO_WIDTH: '1920'
+      VIDEO_HEIGHT: '1080'
+      VIDEO_RENDERER: ffmpeg
+      ENABLE_STOCK_MEDIA: 'false'
+      ENABLE_STICKMAN_PILOT: 'false'
+      MAX_IMAGE_REQUESTS: '20'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg libsndfile1 fonts-noto-core
+          python -m pip install --timeout 25 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1' 'google-api-python-client>=2,<3'
+      - name: Restore exact-episode, same-run assets
+        uses: actions/cache/restore@v4
+        with:
+          path: output
+          key: jerimalai-dec12-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            jerimalai-dec12-v1-${{ github.run_id }}-
+      - name: Verify and run production
+        run: |
+          python -m py_compile creative/dec12-jerimalai/run.py
+          python -m unittest discover -s tests -p 'test_long_form_pacing.py'
+          python -u creative/dec12-jerimalai/run.py
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && failure() }}
+        with:
+          path: output
+          key: jerimalai-dec12-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jerimalai-long-private-preview
+          path: |
+            output/How-Did-Humans-Catch-Tuna-Jerimalai-Private-Preview.mp4
+            output/captions_en.srt
+            output/tuna-contact.jpg
+            output/long-preview-receipt.json
+          if-no-files-found: error
+          retention-days: 14
