@@ -1,0 +1,46 @@
+name: Dec 12 - repair five Hindi preview artifact detail shots
+on:
+  push:
+    branches: ['drafts/dec12-hindi-charon-needle']
+    paths: ['.github/workflows/dec12-hindi-charon-visual-repair.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dec12-hindi-charon-needle-private
+  cancel-in-progress: false
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      PYTHONPATH: .
+      ANCIENT_IMAGE_FREE_CONFIRMED: 'true'
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_HINDI }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_HINDI }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48923024194
+          name: dec12-private-hi-charon-needle
+          path: hi-charon-in
+      - run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
+          python -m pip install --timeout 25 'Pillow>=10,<13' 'google-api-python-client>=2,<3'
+          python -m py_compile 'creative/dec12-hindi-charon-visual-repair.py'
+          python -u 'creative/dec12-hindi-charon-visual-repair.py'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dec12-reviewed-hindi-charon
+          path: hi-charon-repaired/ice-age-bone-needle-hi-reviewed.mp4
+          if-no-files-found: error
+          retention-days: 7
