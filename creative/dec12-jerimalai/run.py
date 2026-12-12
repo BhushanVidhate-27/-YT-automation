@@ -41,8 +41,7 @@ def motion_hook(lines,metadata):
         else:
             original=lines[start:stop]
             if len(original)!=1:raise RuntimeError("Verified opening required")
-            pcm,model,voice=g.generate_full(original,"en",chapter_min=4,chapter_max=17,
-                performance="Read this short passage exactly once, from the first word without delay. Brisk natural speech; pause only where punctuation calls for it.")
+            pcm,model,voice=g.generate_full(original,"en",chapter_min=4,chapter_max=17,raw_script=True)
             if voice!="Charon" or model!="gemini-3.8-flash-lite-tts":
                 raise RuntimeError("Configured voice doesn't match Uluburun")
             alignment=g.measure(pcm,original)

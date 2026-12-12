@@ -59,14 +59,15 @@ def direction(lang):
             "pause at paragraph boundaries, without long dead air. Read only the exact script "
             "below, verbatim, without reading directions or adding words, music or effects.")
 
-def generate_full(lines,lang,*,chapter_min=24,chapter_max=59,performance=None):
+def generate_full(lines,lang,*,chapter_min=24,chapter_max=59,performance=None,raw_script=False):
     if not 4<=chapter_min<chapter_max<=85:
         raise ValueError("Unsupported narration chapter bounds")
     model=os.getenv("GOOGLE_TTS_MODEL",MODEL)
     voice=os.getenv(f"GOOGLE_TTS_VOICE_{lang.upper()}",os.getenv("GOOGLE_TTS_VOICE",VOICE))
     style=direction(lang)
     if performance:style+=" "+performance
-    prompt=style+"\n\nSCRIPT:\n"+"\n\n".join(lines)
+    script="\n\n".join(lines)
+    prompt=script if raw_script else style+"\n\nSCRIPT:\n"+script
     payload={"contents":[{"parts":[{"text":prompt}]}],
              "generationConfig":{"responseModalities":["AUDIO"],
                   "speechConfig":{"voiceConfig":{"prebuiltVoiceConfig":{"voiceName":voice}}}}}
