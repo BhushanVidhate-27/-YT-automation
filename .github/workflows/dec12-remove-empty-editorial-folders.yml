@@ -1,0 +1,57 @@
+name: Dec 12 - trash only two empty rejected-preview folders
+on:
+  push:
+    branches: ['release/dec12-uluburun']
+    paths: ['.github/workflows/dec12-remove-empty-editorial-folders.yml']
+permissions:
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suffix: ENGLISH
+            folder: '1WpzGZBFnYr0MOsWCDYNYNhs_vuT2Z6aC'
+            parent: '1QCs8s1Y8aPruSDv12FLMsoBaqiXWiA3y'
+          - suffix: HINDI
+            folder: '1zJXICJIPlYkrIY8-HalysSuYy6qczM_D'
+            parent: '1aPrZOSIdOnkGFZTrkPLwZQIVp9ihAwET'
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets[format('GOOGLE_CLIENT_ID_{0}', matrix.suffix)] }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets[format('GOOGLE_CLIENT_SECRET_{0}', matrix.suffix)] }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets[format('GOOGLE_DRIVE_REFRESH_TOKEN_{0}', matrix.suffix)] }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars[format('GOOGLE_DRIVE_FOLDER_ID_{0}', matrix.suffix)] }}
+      CLEANUP_FOLDER: ${{ matrix.folder }}
+      CLEANUP_PARENT: ${{ matrix.parent }}
+      CLEANUP_LANE: ${{ matrix.suffix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install --timeout 25 'google-api-python-client>=2,<3'
+      - run: |
+          python - <<'PY'
+          import os
+          from drive_handoff import drive_client
+          files=drive_client().files()
+          folder=os.environ["CLEANUP_FOLDER"]
+          fields="id,name,mimeType,parents,trashed"
+          def exact():
+              return files.get(fileId=folder,supportsAllDrives=True,fields=fields).execute()
+          f=exact()
+          if (f["id"],f.get("name"),f.get("mimeType"),f.get("parents"))!=(folder,"Ancient Life Editorial 48829353744",
+              "application/vnd.google-apps.folder",[os.environ["CLEANUP_PARENT"]]):
+              raise RuntimeError("Not the exact disputed preview folder")
+          if not f.get("trashed"):
+              page=files.list(q=f"'{folder}' in parents and trashed = false",fields="nextPageToken,files(id)",
+                  pageSize=1,supportsAllDrives=True,includeItemsFromAllDrives=True).execute()
+              if page.get("files") or page.get("nextPageToken"):
+                  raise RuntimeError("Folder is not empty; left untouched")
+              files.update(fileId=folder,body={"trashed":True},supportsAllDrives=True,fields="id,trashed").execute()
+          if exact().get("trashed") is not True:
+              raise RuntimeError("Trash state not verified")
+          print("EMPTY_EDITORIAL_FOLDER_TRASHED",os.environ["CLEANUP_LANE"])
+          PY
