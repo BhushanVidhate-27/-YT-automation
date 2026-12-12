@@ -1,0 +1,39 @@
+name: Dec 12 - publish the approved Hindi Charon Short
+on:
+  push:
+    branches: ['release/dec12-hindi-charon']
+    paths: ['.github/workflows/dec12-hindi-charon-release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dec12-hindi-charon-publish
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      EXPECTED_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_HINDI }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_HINDI }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_HINDI }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_HINDI }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_HINDI }}
+      ENABLE_CAPTION_UPLOAD: 'false'
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          python -m pip install --timeout 25 'google-api-python-client>=2,<3' 'google-auth>=2,<3' 'Pillow>=10,<13'
+      - name: Verify the exact source and publish only once on the Hindi channel
+        run: |
+          python -m py_compile creative/dec12-hindi-charon-release.py
+          python -u creative/dec12-hindi-charon-release.py
