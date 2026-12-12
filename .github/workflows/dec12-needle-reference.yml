@@ -1,0 +1,46 @@
+name: Dec 12 English style reference and Charon narration - private
+on:
+  push:
+    branches: ['drafts/dec12-charon-needle']
+    paths: ['.github/workflows/dec12-needle-reference.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: .
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_ENGLISH }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_ENGLISH }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_ENGLISH }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID_ENGLISH }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python -m pip install 'google-api-python-client>=2,<3'
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          python -u creative/needle-dec12/reference.py
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_ENGLISH }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+      GOOGLE_TTS_VOICE_EN: Charon
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python -m pip install 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+          python -u creative/needle-dec12/voice.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dec12-needle-exact-charon
+          path: voice-long-out/*
+          if-no-files-found: error
+          retention-days: 7
