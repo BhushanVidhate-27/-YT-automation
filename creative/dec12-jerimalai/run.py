@@ -26,10 +26,11 @@ g.normalize=normalize
 
 def motion_hook(lines,metadata):
     chunks=[]; lengths=[]
-    for chapter, start in enumerate(range(0,len(lines),4),1):
+    chapter_ranges=[(0,4)]+[(i,i+2) for i in range(4,len(lines),2)]
+    for chapter,(start,stop) in enumerate(chapter_ranges,1):
         target=OUT/f"chapter_{chapter:02d}.wav"
         j=target.with_suffix(".json")
-        expected=hashlib.sha256("\n".join(lines[start:start+4]).encode()).hexdigest()
+        expected=hashlib.sha256("\n".join(lines[start:stop]).encode()).hexdigest()
         if target.is_file() and j.is_file():
             q=json.loads(j.read_text())
             if q["script"]!=expected or q["voice"]!="Charon" or hashlib.sha256(target.read_bytes()).hexdigest()!=q["sha"]:
@@ -38,12 +39,12 @@ def motion_hook(lines,metadata):
             if sr!=g.RATE:raise RuntimeError("Invalid Charon chapter sample rate")
             ch_lengths=q["lengths"]
         else:
-            original=lines[start:start+4]
+            original=lines[start:stop]
             # Sentence-sized alignment windows use the pre-existing verifier.
             # Group them back into shots after real audio boundaries are measured.
             groups=[re.split(r"(?<=[.?!])\s+",t.strip()) for t in original]
             flat=[sentence for row in groups for sentence in row]
-            pcm,model,voice=g.generate_full(flat,"en",chapter_min=18,chapter_max=82)
+            pcm,model,voice=g.generate_full(flat,"en",chapter_min=12,chapter_max=42,performance="Brisk continuous delivery at about 155 words per minute. No slow or drawn-out pauses, no repeats. Paragraph gaps about a quarter second. Start with the first word, say every line exactly once, and stop at the end of the last word.")
             if voice!="Charon" or model!="gemini-3.8-flash-lite-tts":
                 raise RuntimeError("Configured voice doesn't match Uluburun")
             alignment=g.measure(pcm,flat)
@@ -55,7 +56,7 @@ def motion_hook(lines,metadata):
                 ch_lengths.append(samples/g.RATE)
                 index+=len(row)
             part=np.concatenate(segmented)
-            if len(ch_lengths)!=4 or not all(1.4<=x<=17 for x in ch_lengths):
+            if len(ch_lengths)!=stop-start or not all(1.4<=x<=17 for x in ch_lengths):
                 raise RuntimeError("Chapter narration pacing outside guard")
             target.write_bytes(g.wav_bytes(part))
             j.write_text(json.dumps({"script":expected,"voice":voice,"sha":hashlib.sha256(target.read_bytes()).hexdigest(),"lengths":ch_lengths}))
