@@ -59,7 +59,9 @@ def direction(lang):
             "pause at paragraph boundaries, without long dead air. Read only the exact script "
             "below, verbatim, without reading directions or adding words, music or effects.")
 
-def generate_full(lines,lang):
+def generate_full(lines,lang,*,chapter_min=24,chapter_max=59):
+    if not 12<=chapter_min<chapter_max<=85:
+        raise ValueError("Unsupported narration chapter bounds")
     model=os.getenv("GOOGLE_TTS_MODEL",MODEL)
     voice=os.getenv(f"GOOGLE_TTS_VOICE_{lang.upper()}",os.getenv("GOOGLE_TTS_VOICE",VOICE))
     prompt=direction(lang)+"\n\nSCRIPT:\n"+"\n\n".join(lines)
@@ -86,8 +88,9 @@ def generate_full(lines,lang):
         clips.append(samples)
     if not clips:raise VoiceUnavailable("No audio returned")
     samples=np.concatenate(clips)
-    if not 24<=len(samples)/RATE<=59 or not np.isfinite(samples).all() or np.max(np.abs(samples))<.01:
-        raise VoiceUnavailable("Full narration duration or signal outside limits")
+    duration=len(samples)/RATE
+    if not chapter_min<=duration<=chapter_max or not np.isfinite(samples).all() or np.max(np.abs(samples))<.01:
+        raise VoiceUnavailable(f"Full narration duration or signal outside limits: {duration:.2f}s")
     return samples,model,voice
 
 def wav_bytes(samples):

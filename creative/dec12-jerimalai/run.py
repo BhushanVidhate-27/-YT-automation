@@ -43,7 +43,7 @@ def motion_hook(lines,metadata):
             # Group them back into shots after real audio boundaries are measured.
             groups=[re.split(r"(?<=[.?!])\s+",t.strip()) for t in original]
             flat=[sentence for row in groups for sentence in row]
-            pcm,model,voice=g.generate_full(flat,"en")
+            pcm,model,voice=g.generate_full(flat,"en",chapter_min=18,chapter_max=82)
             if voice!="Charon" or model!="gemini-3.8-flash-lite-tts":
                 raise RuntimeError("Configured voice doesn't match Uluburun")
             alignment=g.measure(pcm,flat)
