@@ -26,7 +26,7 @@ g.normalize=normalize
 
 def motion_hook(lines,metadata):
     chunks=[]; lengths=[]
-    chapter_ranges=[(0,4)]+[(i,i+2) for i in range(4,len(lines),2)]
+    chapter_ranges=[(0,4)]+[(i,i+1) for i in range(4,len(lines))]
     for chapter,(start,stop) in enumerate(chapter_ranges,1):
         target=OUT/f"chapter_{chapter:02d}.wav"
         j=target.with_suffix(".json")
@@ -40,22 +40,23 @@ def motion_hook(lines,metadata):
             ch_lengths=q["lengths"]
         else:
             original=lines[start:stop]
-            # Sentence-sized alignment windows use the pre-existing verifier.
-            # Group them back into shots after real audio boundaries are measured.
-            groups=[re.split(r"(?<=[.?!])\s+",t.strip()) for t in original]
-            flat=[sentence for row in groups for sentence in row]
-            pcm,model,voice=g.generate_full(flat,"en",chapter_min=12,chapter_max=42,performance="Brisk continuous delivery at about 155 words per minute. No slow or drawn-out pauses, no repeats. Paragraph gaps about a quarter second. Start with the first word, say every line exactly once, and stop at the end of the last word.")
+            if len(original)!=1:raise RuntimeError("Verified opening required")
+            pcm,model,voice=g.generate_full(original,"en",chapter_min=4,chapter_max=17,
+                performance="Read this short passage exactly once, from the first word without delay. Brisk natural speech; pause only where punctuation calls for it.")
             if voice!="Charon" or model!="gemini-3.8-flash-lite-tts":
                 raise RuntimeError("Configured voice doesn't match Uluburun")
-            alignment=g.measure(pcm,flat)
-            segmented,_=g.split_aligned(pcm,flat,alignment)
-            index=0
-            ch_lengths=[]
-            for row in groups:
-                samples=sum(len(k) for k in segmented[index:index+len(row)])
-                ch_lengths.append(samples/g.RATE)
-                index+=len(row)
-            part=np.concatenate(segmented)
+            alignment=g.measure(pcm,original)
+            heard=alignment.get("scenes",[])
+            if (alignment.get("extra_speech") is not False or normalize(alignment.get("transcript",""))!=normalize(original[0])
+                    or len(heard)!=1 or heard[0].get("id")!=0 or normalize(heard[0].get("heard",""))!=normalize(original[0])):
+                raise RuntimeError("Single-scene narration transcript differs from approved script")
+            # A whole verified take is one scene; retain all speech. Measure its
+            # boundary from the actual PCM without trusting ASR subscene timestamps.
+            active=np.flatnonzero(np.abs(pcm)>.008)
+            if len(active)<g.RATE:raise RuntimeError("Narration is too quiet")
+            part=pcm[max(0,active[0]-g.RATE//12):min(len(pcm),active[-1]+g.RATE//7)]
+            part=np.pad(part,(0,round(g.RATE*.20)))
+            ch_lengths=[len(part)/g.RATE]
             if len(ch_lengths)!=stop-start or not all(1.4<=x<=17 for x in ch_lengths):
                 raise RuntimeError("Chapter narration pacing outside guard")
             target.write_bytes(g.wav_bytes(part))

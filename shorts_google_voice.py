@@ -60,7 +60,7 @@ def direction(lang):
             "below, verbatim, without reading directions or adding words, music or effects.")
 
 def generate_full(lines,lang,*,chapter_min=24,chapter_max=59,performance=None):
-    if not 12<=chapter_min<chapter_max<=85:
+    if not 4<=chapter_min<chapter_max<=85:
         raise ValueError("Unsupported narration chapter bounds")
     model=os.getenv("GOOGLE_TTS_MODEL",MODEL)
     voice=os.getenv(f"GOOGLE_TTS_VOICE_{lang.upper()}",os.getenv("GOOGLE_TTS_VOICE",VOICE))
