@@ -1,4 +1,4 @@
-name: Mahdia visual remake — diver mascot preview
+name: Mahdia diver remake — preserve reviewed shots
 on:
   push:
     branches: ['ops/shorts-autopilot-preview-20261213']
@@ -57,4 +57,13 @@ jobs:
             remake/Mahdia-Diver-Style.mp4
             remake/review.json
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Preserve reviewed frames if the preview was held
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mahdia-Approved-Scene-Checkpoint
+          path: remake/approved-shots/
+          if-no-files-found: ignore
           retention-days: 7

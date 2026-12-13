@@ -35,8 +35,8 @@ PLAN=[
  "Use wood grain, rope and a row of pale stone cargo under the wooden deck, no figures or human crew. No shipwreck storm.", False),
 ("THE CARGO","Close on the same white-face diver mascot with goggles on the forehead, sitting in a sunlit working boat. "
  "Gloved hands sketch the cross-section of one marble column in a blank notebook with no letters, mountains and blue sea softly behind.", True),
-("MARBLE COLUMNS","The underwater reveal: very large pale fluted marble columns lie in several parallel rows on the seabed, "
- "warm beam grazing the grooves and a tiny white-circle black-suit diver mascot to show scale. No copper ingots or coins.", True),
+("MARBLE COLUMNS","An object-only museum-style underwater wide shot: three large white fluted stone shafts lie parallel "
+ "on clean sand. Amber light from outside the frame illuminates the carved grooves. Blue water behind. No figure, no text.", False),
 ("SCULPTURES","Extreme underwater close-up of clearly carved pale stone sculpture fragments and weathered metal furniture fittings "
  "beside a fluted marble shaft. Warm highlights on relief, dark teal behind, only objects, no living people.", False),
 ("EXCAVATION","Underwater over-the-shoulder shot: recognizable white-circle guide in black dive kit watches a taut rope with a "
@@ -125,6 +125,8 @@ def main():
     slots=times(SOURCE/"captions_en.srt")
     refs=refs_from_original()
     evidence=[]
+    checkpoint=OUT/"approved-shots"
+    checkpoint.mkdir(exist_ok=True)
     clips=[]
     for i,((start,end),(label,shot,mascot)) in enumerate(zip(slots,PLAN),1):
         picture=OUT/f"shot-{i}.jpg"
@@ -142,6 +144,8 @@ def main():
             if passed:
                 evidence.append({"scene":i,"scene_hash":digest(picture),"attempts":attempt+1,"style_match":True,"no_ancient_person":True,
                                  "prop_and_action_correct":True,"no_text_or_ui":True})
+                (checkpoint/picture.name).write_bytes(picture.read_bytes())
+                (checkpoint/"reviewed-scenes.json").write_text(json.dumps(evidence,indent=2))
                 print(f"Scene {i}/8 passed visual checks",flush=True)
                 break
             raw_issues=verdict.get("issues")
