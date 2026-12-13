@@ -1,0 +1,25 @@
+name: Shorts error-control tests
+on:
+  push:
+    branches: ['fix/shorts-early-error-control']
+    paths: ['.github/workflows/shorts-error-control-ci.yml']
+  pull_request:
+    paths:
+      - '**.py'
+      - '.github/workflows/es.yml'
+      - '.github/workflows/hs.yml'
+      - '.github/workflows/shorts-error-control-ci.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'Pillow>=10,<13'
+      - run: python -m py_compile shorts_timing.py shorts_bilingual.py shorts_stages.py cartoon_fiction.py manual_pipeline.py production_policy.py
+      - run: python -m unittest discover -s tests -p test_shorts_error_control.py -v
