@@ -644,6 +644,11 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                     "exactly. Keep the background flat and simple so the exact narrated action and props are "
                     "immediately readable. Keep temporary props separate from permanent clothing. "
                     "Frame critical props clearly in the middle of the portrait crop. "+
+                    ("For a pointing gesture, freeze the arm at its fully extended endpoint: clearly "
+                     "show the index finger, the object it points to, and the direction between them. "
+                     "If the action says down, the finger must visibly point down toward the target. "
+                     "Do not substitute looking, holding an object, or a near-neutral standing pose. "
+                     if "point" in previous_issue.lower() else "")+
                     ("Correct these prior visual defects: "+previous_issue[:600] if previous_issue else "")+
                     "\n"+prompt)
         for attempt in range(4):

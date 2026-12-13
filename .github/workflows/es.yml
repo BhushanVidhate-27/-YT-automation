@@ -231,9 +231,22 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          from drive_handoff import drive_client, create_folder
-          folder=create_folder(drive_client(), os.environ["GOOGLE_DRIVE_FOLDER_ID"],
-                               "shorts-preview-validation-"+os.environ["GITHUB_RUN_ID"])
+          from drive_handoff import drive_client, create_folder, list_children
+          client=drive_client()
+          root=os.environ["GOOGLE_DRIVE_FOLDER_ID"]
+          resume=os.environ.get("SHORTS_RESUME_RUN_ID","")
+          original=resume or os.environ["GITHUB_RUN_ID"]
+          if not original.isascii() or not original.isdigit():
+              raise ValueError("Invalid preview run identity")
+          name="shorts-preview-validation-"+original
+          if resume:
+              matches=[x for x in list_children(client,root,name)
+                       if x.get("mimeType")=="application/vnd.google-apps.folder"]
+              if len(matches)!=1:
+                  raise RuntimeError("Could not verify one original preview workspace")
+              folder=matches[0]["id"]
+          else:
+              folder=create_folder(client,root,name)
           with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as output:
               output.write("GOOGLE_DRIVE_FOLDER_ID="+folder+"\n")
           PY

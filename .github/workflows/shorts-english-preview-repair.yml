@@ -1,0 +1,34 @@
+name: English preview — repair rejected scene only
+on:
+  push:
+    branches: ['ops/shorts-autopilot-preview-20261213']
+    paths: ['.github/workflows/shorts-english-preview-repair.yml']
+permissions:
+  actions: read
+  contents: read
+  packages: read
+concurrency:
+  group: shorts-daily-autopilot
+  cancel-in-progress: false
+jobs:
+  english:
+    if: ${{ github.run_attempt == 1 }}
+    uses: ./.github/workflows/es.yml
+    with:
+      resume_run_id: '49057219477'
+      unattended: true
+      verify_channel: false
+      full_pipeline: true
+      publish_public: false
+      test_private: false
+      legacy_test: false
+    secrets: inherit
+  require_preview:
+    needs: english
+    if: ${{ !cancelled() && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require an approved English preview
+        env:
+          OUTCOME: ${{ needs.english.outputs.autopilot_outcome }}
+        run: test "$OUTCOME" = preview_passed
