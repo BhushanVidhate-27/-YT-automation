@@ -1,0 +1,73 @@
+name: Daily Shorts autopilot
+on:
+  schedule:
+    - cron: '30 0 * * *' # 06:00 India time
+permissions:
+  actions: read
+  contents: read
+  packages: read
+concurrency:
+  group: shorts-daily-autopilot
+  cancel-in-progress: false
+jobs:
+  en:
+    if: ${{ vars.SHORTS_AUTOPILOT_ENABLED == 'true' && github.run_attempt == 1 }}
+    uses: ./.github/workflows/es.yml
+    with:
+      unattended: true
+      retry_pass: false
+      verify_channel: false
+      full_pipeline: true
+      publish_public: true
+    secrets: inherit
+  en_retry:
+    needs: en
+    if: ${{ !cancelled() && needs.en.result == 'success' && needs.en.outputs.autopilot_outcome == 'transient' }}
+    uses: ./.github/workflows/es.yml
+    with:
+      unattended: true
+      retry_pass: true
+      verify_channel: false
+      full_pipeline: true
+      publish_public: true
+    secrets: inherit
+  hi:
+    needs: [en, en_retry]
+    if: >-
+      ${{ !cancelled() && (
+        (needs.en.result == 'success' && (needs.en.outputs.autopilot_outcome == 'published' || needs.en.outputs.autopilot_outcome == 'review_required')) ||
+        (needs.en_retry.result == 'success' && (needs.en_retry.outputs.autopilot_outcome == 'published' || needs.en_retry.outputs.autopilot_outcome == 'review_required'))
+      ) }}
+    uses: ./.github/workflows/hs.yml
+    with:
+      unattended: true
+      retry_pass: false
+      verify_channel: false
+      full_pipeline: true
+      publish_public: true
+    secrets: inherit
+  hi_retry:
+    needs: hi
+    if: ${{ !cancelled() && needs.hi.result == 'success' && needs.hi.outputs.autopilot_outcome == 'transient' }}
+    uses: ./.github/workflows/hs.yml
+    with:
+      unattended: true
+      retry_pass: true
+      verify_channel: false
+      full_pipeline: true
+      publish_public: true
+    secrets: inherit
+  report:
+    needs: [en, en_retry, hi, hi_retry]
+    if: ${{ always() && !cancelled() && vars.SHORTS_AUTOPILOT_ENABLED == 'true' && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail unless both channels have verified public receipts
+        env:
+          EN_FIRST: ${{ needs.en.outputs.autopilot_outcome }}
+          EN_RETRY: ${{ needs.en_retry.outputs.autopilot_outcome }}
+          HI_FIRST: ${{ needs.hi.outputs.autopilot_outcome }}
+          HI_RETRY: ${{ needs.hi_retry.outputs.autopilot_outcome }}
+        run: python3 shorts_autopilot.py summary

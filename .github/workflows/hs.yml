@@ -24,7 +24,17 @@ on:
         type: boolean
         default: false
   workflow_call:
+    outputs:
+      autopilot_outcome:
+        description: 'Public receipt or a safe pre-publication hold'
+        value: ${{ jobs.generate.outputs.autopilot_outcome }}
     inputs:
+      unattended:
+        type: boolean
+        default: false
+      retry_pass:
+        type: boolean
+        default: false
       resume_run_id:
         description: 'Original Hindi Shorts workflow run ID; blank starts a new episode'
         type: string
@@ -53,10 +63,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
+    outputs:
+      autopilot_outcome: ${{ steps.autopilot_outcome.outputs.state }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     env:
-      KAGGLE_IMAGE_BACKUP: ${{ inputs.full_pipeline && 'true' || 'false' }}
+      KAGGLE_IMAGE_BACKUP: 'false'
+      SHORTS_UNATTENDED: ${{ inputs.unattended && 'true' || 'false' }}
       MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
       MANUAL_PRIVATE_TEST: ${{ inputs.full_pipeline && inputs.test_private && !inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
       MANUAL_PUBLIC_RELEASE: ${{ inputs.full_pipeline && inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
@@ -198,11 +211,11 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: short_output
-          key: shorts-recovery-hs-${{ inputs.resume_run_id || github.run_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: shorts-recovery-hs-${{ inputs.resume_run_id || github.run_id }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.retry_pass && 'retry' || 'first' }}
           restore-keys: |
             shorts-recovery-hs-${{ inputs.resume_run_id || github.run_id }}-
       - name: Require saved original assets for cross-run recovery
-        if: ${{ inputs.resume_run_id != '' && env.PRODUCTION_HOLD == '' && !inputs.verify_channel }}
+        if: ${{ (inputs.resume_run_id != '' || inputs.retry_pass) && env.PRODUCTION_HOLD == '' && !inputs.verify_channel }}
         run: test -s short_output/stage_identity.json
       - name: Inspect Drive plan and public upload checkpoint
         if: ${{ !inputs.verify_channel && env.PRODUCTION_HOLD == '' }}
@@ -286,14 +299,23 @@ jobs:
         run: python -u manual_pipeline.py deliver hs
 
       - name: Require verified receipt for public Shorts
-        if: ${{ !cancelled() && !failure() && env.MANUAL_PUBLIC_RELEASE == 'true' && !inputs.verify_channel }}
+        if: ${{ !cancelled() && !failure() && env.MANUAL_PUBLIC_RELEASE == 'true' && !inputs.verify_channel && !inputs.unattended }}
         env:
           PUBLISH_STEP_OUTCOME: ${{ steps.publish_short.outcome }}
         run: python -u shorts_release_outcome.py
 
       - name: Preserve Shorts assets after interruption
+        id: save_short_recovery
         if: ${{ !cancelled() && ((failure() || (env.PRODUCTION_HOLD != '' && env.PRODUCTION_HOLD != 'already_published')) && inputs.full_pipeline && !inputs.verify_channel) }}
         uses: actions/cache/save@v4
         with:
           path: short_output
-          key: shorts-recovery-hs-${{ inputs.resume_run_id || github.run_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: shorts-recovery-hs-${{ inputs.resume_run_id || github.run_id }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.retry_pass && 'retry' || 'first' }}
+
+      - name: Classify unattended result from checkpoint and verified receipt
+        id: autopilot_outcome
+        if: ${{ !cancelled() && !failure() && inputs.unattended && env.MANUAL_PUBLIC_RELEASE == 'true' && !inputs.verify_channel }}
+        env:
+          PUBLISH_STEP_OUTCOME: ${{ steps.publish_short.outcome }}
+          RECOVERY_SAVE_OUTCOME: ${{ steps.save_short_recovery.outcome }}
+        run: python -u shorts_autopilot.py lane

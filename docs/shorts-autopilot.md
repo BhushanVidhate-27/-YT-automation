@@ -1,0 +1,28 @@
+# Daily Shorts autopilot
+
+GitHub Actions is the scheduler and recovery engine. Enable live production only
+after a controlled end-to-end validation on both channels, by setting the
+repository Actions variable `SHORTS_AUTOPILOT_ENABLED` to `true`. Without it,
+the scheduled workflow will not run a generation or publish job. It targets
+06:00 IST; GitHub's scheduler can be delayed.
+
+- English runs first. Hindi can start after English publishes or reaches a
+  verified editorial hold without calling the uploader. Unknown failures, quota,
+  or missing state stop the sequence rather than trying another account.
+- Each language gets at most one same-run recovery after a classified network
+  or provider outage. The failed attempt must have skipped the uploader and
+  saved its original stage identity. The retry restores that cache and the
+  existing Drive plan before continuing; it cannot regenerate without a saved
+  identity. Do not manually rerun a job that reached the uploader without
+  first checking its public receipt and YouTube inventory.
+- Narration timing and factual revisions run before the Drive plan is reserved.
+  Unrecoverable quality issues and quota holds preserve the existing work. No
+  backup image provider is used to bypass quota. Final quality checks remain
+  required in each language.
+- The daily run is only successful when both native job outputs were backed
+  by canonical public YouTube receipts. If a hold repeats across days, use the
+  run summary to fix the underlying provider, credential, source or quality
+  issue. This is not an automatic quota refill or cross-day retry mechanism.
+- The manual launchers are available for investigation and human operations.
+  Do not add a second daily producer or manually dispatch a parallel catch-up
+  while autopilot is active.

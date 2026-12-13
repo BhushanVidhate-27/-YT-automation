@@ -1,4 +1,4 @@
-name: "1) Shorts - Create & Upload Both Channels (EN + HI, parallel)"
+name: "1) Shorts - Create & Upload Both Channels (EN then HI)"
 on:
   workflow_dispatch:
     inputs:
@@ -34,6 +34,7 @@ jobs:
       publish_public: ${{ inputs.publish_public }}
     secrets: inherit
   hi_short:
+    needs: en_short
     name: Hindi Short (HS)
     uses: ./.github/workflows/hs.yml
     with:

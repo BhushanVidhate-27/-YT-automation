@@ -8,6 +8,10 @@ from pathlib import Path
 class RetryLater(RuntimeError):
     pass
 
+class TransientShortsError(RuntimeError):
+    """Known transient pre-publication provider failure, not quota."""
+
+
 class ReviewRequired(ValueError):
     pass
 
@@ -15,6 +19,8 @@ def failure_state(error):
     name=type(error).__name__
     if name in ("PromptBlocked","ReviewPending","ReviewRequired","EditorialRecoveryExhausted","EditorialClaimRejected","NarrationTimingError"):
         return "review_required"
+    if name == "TransientShortsError":
+        return "transient"
     if name in ("RetryLater","ImageQuotaExhausted","RequestBudgetReached"):
         return "deferred"
     if re.search(r"\b(?:401|403)\b|credentials missing|access denied|authentication|authorization",str(error).lower()):
@@ -44,8 +50,21 @@ def execute(script,args):
         runpy.run_path(script,run_name="__main__")
     except Exception as error:
         state=failure_state(error)
+        # daily-life metadata discovery is read-only upstream; never infer
+        # retryability for other errors based on loose log text.
+        if (state == "failed" and os.getenv("SHORTS_UNATTENDED") == "true"
+                and script == "manual_pipeline.py" and args in (["discover","es"],["discover","hs"])):
+            from urllib.error import URLError
+            status = getattr(getattr(error, "resp", None), "status", None)
+            if status == 429:
+                state = "deferred"
+            elif status in (408, 500, 502, 503, 504) or (
+                status is None and isinstance(error, (TimeoutError, ConnectionError, URLError))
+                and not hasattr(error,"code")
+            ):
+                state = "transient"
         # Only explicit typed holds are nonfatal; unexpected/auth failures remain red.
-        if state not in ("deferred","review_required") or not os.getenv("GITHUB_ENV"):
+        if state not in ("deferred","review_required","transient") or not os.getenv("GITHUB_ENV"):
             raise
         record(state)
         return state

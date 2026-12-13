@@ -316,10 +316,10 @@ def plan(variant,reserved,topics,*,preflight=None):
             except (ProviderUnavailable, EditorialRecoveryExhausted):
                 raise  # Do not retry provider or preflight-budget failures.
             except (ValueError,KeyError,TypeError,RuntimeError,IndexError) as exc:
-                from production_policy import RetryLater
+                from production_policy import RetryLater, TransientShortsError
                 from manual_pipeline import EditorialClaimRejected
                 from shorts_timing import NarrationTimingError
-                if isinstance(exc, RetryLater) or (in_preflight and not isinstance(exc, (EditorialClaimRejected, NarrationTimingError))):
+                if isinstance(exc, (RetryLater, TransientShortsError)) or (in_preflight and not isinstance(exc, (EditorialClaimRejected, NarrationTimingError))):
                     raise
                 feedback=("\nRevise on the same topic using only source notes. Never broaden the "
                           "evidence beyond its site, period or uncertainty. If timing failed, "
