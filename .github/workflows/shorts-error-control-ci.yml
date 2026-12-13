@@ -2,7 +2,11 @@ name: Shorts error-control tests
 on:
   push:
     branches: ['fix/shorts-early-error-control']
-    paths: ['.github/workflows/shorts-error-control-ci.yml']
+    paths:
+      - '**.py'
+      - '.github/workflows/es.yml'
+      - '.github/workflows/hs.yml'
+      - '.github/workflows/shorts-error-control-ci.yml'
   pull_request:
     paths:
       - '**.py'
