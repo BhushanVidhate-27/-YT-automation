@@ -70,7 +70,6 @@ jobs:
     env:
       KAGGLE_IMAGE_BACKUP: 'false'
       SHORTS_PREVIEW_ONLY: 'true'
-      SHORTS_REQUIRE_GOOGLE_EN: 'true'
       SHORTS_SCENE_RETRY_PASS: ${{ inputs.retry_pass && 'true' || 'false' }}
       SHORTS_UNATTENDED: ${{ inputs.unattended && 'true' || 'false' }}
       MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
@@ -96,10 +95,9 @@ jobs:
       MODEL_NAME: ${{ secrets.MODEL_NAME }}
       GEMINI_API_KEY: ${{ (inputs.legacy_test && secrets.GEMINI_API_KEY) || (!inputs.legacy_test && secrets.GEMINI_API_KEY_ENGLISH) || '' }}
       SHORTS_VOICE_PROVIDER: google
-      SHORTS_VOICE_PROVIDER_EN: google
-      GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+      SHORTS_VOICE_PROVIDER_EN: legacy
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
       GOOGLE_TTS_VOICE: Charon
-      GOOGLE_TTS_VOICE_EN: Charon
       GOOGLE_TTS_VOICE_HI: Kore
       GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
       IMAGE_FIRST_MODE: 'true'
@@ -267,6 +265,10 @@ jobs:
         timeout-minutes: 20
         env:
           SHORTS_EDITORIAL_PICK: ancient-human-life-13
+          GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+          SHORTS_REQUIRE_GOOGLE_EN: 'true'
+          SHORTS_VOICE_PROVIDER_EN: google
+          GOOGLE_TTS_VOICE_EN: Charon
         run: python -u production_policy.py shorts_stages.py catalog
       - name: Reserve episode and lock both scripts in Drive
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
@@ -275,10 +277,20 @@ jobs:
       - name: Hindi narration first
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 12
+        env:
+          GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+          SHORTS_REQUIRE_GOOGLE_EN: 'true'
+          SHORTS_VOICE_PROVIDER_EN: google
+          GOOGLE_TTS_VOICE_EN: Charon
         run: python -u production_policy.py shorts_stages.py voice-hi
       - name: English narration
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 12
+        env:
+          GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+          SHORTS_REQUIRE_GOOGLE_EN: 'true'
+          SHORTS_VOICE_PROVIDER_EN: google
+          GOOGLE_TTS_VOICE_EN: Charon
         run: python -u production_policy.py shorts_stages.py voice-en
       - name: Keyframe generation
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}

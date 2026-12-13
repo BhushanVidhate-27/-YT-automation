@@ -1,4 +1,4 @@
-name: Mahdia divers — English preview, production checks scoped
+name: Mahdia divers — full preview with scoped Charon voice
 on:
   push:
     branches: ['ops/shorts-autopilot-preview-20261213']
