@@ -1,4 +1,4 @@
-name: Ancient Egypt sick-day story — entertainment recut
+name: Ancient Egypt sick-day story — retry scenes 19 and 20
 on:
   push:
     branches: ['drafts/dec13-egypt-sick-days']
@@ -30,7 +30,7 @@ jobs:
       VIDEO_RENDERER: ffmpeg
       ENABLE_STOCK_MEDIA: 'false'
       ENABLE_STICKMAN_PILOT: 'false'
-      MAX_IMAGE_REQUESTS: '24'
+      MAX_IMAGE_REQUESTS: '4'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,78 +44,74 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg libsndfile1 fonts-noto-core
           python -m pip install --timeout 25 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1' 'google-api-python-client>=2,<3'
       - uses: actions/cache/restore@v4
+        id: approved_checkpoint
         with:
           path: |
             output/checkpoints
             output/scenes/image_*.jpg
             output/scenes/image_*.source.json
-          key: egypt-sickday-dec13-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            egypt-sickday-dec13-v1-${{ github.run_id }}-
-      - name: Download the previous narration checkpoint
-        uses: actions/download-artifact@v4
-        with:
-          run-id: 49069923827
-          github-token: ${{ github.token }}
-          name: Egypt-Long-Resume-Checkpoint
-          path: previous
-      - name: Restore only approved chapters two and three
+          key: egypt-sickday-dec13-v1-49085614285-1
+          fail-on-cache-miss: true
+      - name: Verify exact recovery scope and remove rejected candidates only
+        env:
+          EXACT_CACHE: ${{ steps.approved_checkpoint.outputs.cache-hit }}
         run: |
           python - <<'PY'
+          import hashlib, json, os
           from pathlib import Path
-          from shutil import copyfile
-          dest=Path("output/checkpoints")
-          dest.mkdir(parents=True,exist_ok=True)
-          for number in (2,3):
-              for ext in ("wav","json"):
-                  name=f"chapter-{number:02}.{ext}"
-                  matches=list(Path("previous").rglob(name))
-                  if len(matches)!=1: raise RuntimeError("Expected exact previously approved narration file")
-                  target=dest/name
-                  if not target.exists():
-                      copyfile(matches[0],target)
-          PY
-      - name: Download the twelve reviewed illustrations
-        uses: actions/download-artifact@v4
-        with:
-          run-id: 49070577823
-          github-token: ${{ github.token }}
-          name: Egypt-Three-Chapter-Reusable-Scenes
-          path: reviewed
-      - name: Restore and verify the approved illustration checksums
-        run: |
-          python - <<'PY'
-          import hashlib, json
-          from pathlib import Path
-          from shutil import copyfile
-          sources=list(Path("reviewed").rglob("approved-images.json"))
-          if len(sources)!=1: raise RuntimeError("Missing exact source art ledger")
-          ledger=json.loads(sources[0].read_text())
-          if set(ledger)!={str(i) for i in range(1,13)}:
-              raise RuntimeError("Wrong source art scope")
-          folder=Path("output/scenes")
-          folder.mkdir(parents=True,exist_ok=True)
-          base=Path("output/checkpoints/approved-images.json")
-          current=json.loads(base.read_text()) if base.exists() else {}
-          for k,row in ledger.items():
-              i=int(k)-1
+          if os.environ.get("EXACT_CACHE") != "true":
+              raise RuntimeError("Exact private recut checkpoint was not recovered")
+          root=Path("output")
+          checkpoint=root/"checkpoints"
+          for chapter in range(1,6):
+              for suffix in ("wav","json"):
+                  path=checkpoint/f"chapter-{chapter:02}.{suffix}"
+                  if not path.is_file() or not path.stat().st_size:
+                      raise RuntimeError("Approved Charon narration checkpoint missing")
+          ledger=json.loads((checkpoint/"approved-images.json").read_text())
+          if set(ledger)!={str(i) for i in range(1,19)}:
+              raise RuntimeError("Expected exactly the 18 approved scenes")
+          used=set()
+          for key, row in ledger.items():
+              i=int(key)-1
               n=row["asset_index"]
+              asset=root/"scenes"/f"image_{n:03}.jpg"
               if n not in (i,i+100) or not all(row.get(x) is True for x in ("subject","lighting","texture","clean")):
-                  raise RuntimeError("Source art has no valid review")
-              name=f"image_{n:03}.jpg"
-              pictures=list(Path("reviewed").rglob(name))
-              if len(pictures)!=1 or hashlib.sha256(pictures[0].read_bytes()).hexdigest()!=row["sha"]:
-                  raise RuntimeError("Source image checksum mismatch")
-              copyfile(pictures[0],folder/name)
-              current[k]=row
-          base.write_text(json.dumps(current))
-          print("RESTORED_TWELVE_REVIEWED_ILLUSTRATIONS")
+                  raise RuntimeError("Approved image review mismatch")
+              sha=hashlib.sha256(asset.read_bytes()).hexdigest()
+              if sha != row["sha"] or sha in used:
+                  raise RuntimeError("Approved image checksum mismatch")
+              used.add(sha)
+          for i in (18,19,118,119):
+              for suffix in (".jpg",".source.json"):
+                  (root/"scenes"/f"image_{i:03}{suffix}").unlink(missing_ok=True)
+          print("RECOVERY_VERIFIED 5 narration chapters and 18 approved unique illustrations")
           PY
       - name: Validate and render the source-locked episode
         run: |
           python -m py_compile creative/dec13-egypt/run.py
           python -m unittest discover -s tests -p 'test_long_form_pacing.py'
           python -u creative/dec13-egypt/run.py
+      - name: Verify private render receipt and media hash
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          out=Path("output")
+          receipt=json.loads((out/"long-preview-receipt.json").read_text())
+          movie=out/"Ancient-Egypt-Sick-Day-Preview.mp4"
+          with movie.open("rb") as stream:
+              digest=hashlib.file_digest(stream,"sha256").hexdigest()
+          images=receipt.get("approved_images",{})
+          if (receipt.get("passed") is not True or receipt.get("published") is not False
+              or receipt.get("voice")!="Charon" or receipt.get("unique_illustrations")!=20
+              or not 230<=receipt.get("seconds",0)<=320
+              or set(images)!={str(i) for i in range(1,21)}
+              or len({row["sha"] for row in images.values()})!=20
+              or digest!=receipt.get("sha256")):
+              raise RuntimeError("Private preview receipt or media hash mismatch")
+          print("PRIVATE_PREVIEW_HASH_VERIFIED",digest,"seconds",receipt["seconds"],"voice",receipt["voice"],"illustrations",len(images))
+          PY
       - uses: actions/cache/save@v4
         if: ${{ !cancelled() && failure() }}
         with:
