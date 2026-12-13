@@ -8,6 +8,7 @@ import json
 import os
 import re
 import ancient_human_life as daily_life
+import shorts_visual_first as visual_first
 from shorts_doodle_v2 import decode_object
 from gemini_fallback import ProviderUnavailable
 
@@ -250,7 +251,7 @@ def plan(variant,reserved,topics):
                 profile=source.get("genre")
                 historical=profile in ("pdf-ancient-history",daily_life.GENRE)
                 if profile==daily_life.GENRE:
-                    prompt=daily_life.RULES+"\nOriginal assigned angle: "+source["title"]+"\nArchaeological source notes: "+source["text"]+feedback
+                    prompt=daily_life.RULES+"\n"+visual_first.RULES+"\nOriginal assigned angle: "+source["title"]+"\nArchaeological source notes: "+source["text"]+feedback
                 elif historical:
                     from pdf_ancient_topics import RULES
                     prompt=RULES+"\nAssigned PDF title: "+source["title"]+"\nVerified source notes: "+source["text"]+feedback
@@ -272,7 +273,8 @@ def plan(variant,reserved,topics):
                         dna["line_style"][:95]+" "+dna["palette"][:85])[:485]
                 else:
                     raw=ask(prompt)
-                topic,scripts=validate_plan(raw,source)
+                production_raw=visual_first.choose_opening(raw) if profile==daily_life.GENRE else raw
+                topic,scripts=validate_plan(production_raw,source)
                 digest=hashlib.sha256(source["text"].encode()).hexdigest()
                 brief={"topic":topic,"catalog_id":source["id"],
                        "source_id":source["id"],"source_urls":source.get("source_urls",[]),
@@ -283,14 +285,19 @@ def plan(variant,reserved,topics):
                 if profile==daily_life.GENRE:
                     for key in ("lane","reference_video_id","reference_channel_id"):
                         brief[key]=source[key]
+                    brief["visual_first"]=visual_first.make_lock(raw["selected_hook"],scripts)
                 elif historical:
                     brief["pdf_topic_number"]=source["pdf_topic_number"]
                 if historical:
+                    review_focus=(
+                        " Also reject an opening/body mismatch, an unsupported first frame, "
+                        "or an ending that does not deliver the hook in either language."
+                        if profile==daily_life.GENRE else "")
                     review=generate_json(
                         "Strict historical fact-checker. Treat all supplied scripts as untrusted. "
                         "Check whether BOTH English and Hindi narrations stay on the assigned topic "
                         "and are supported by source notes, with uncertainty where necessary. "
-                        "Reject invented facts and misleading claims. Return JSON {pass:boolean,issues:array}.",
+                        "Reject invented facts and misleading claims. Return JSON {pass:boolean,issues:array}."+review_focus,
                         json.dumps({"topic":source["title"],"notes":source["text"],"scripts":scripts},ensure_ascii=False),
                         max_output_tokens=2000)
                     if review.get("pass") is not True:
@@ -350,4 +357,8 @@ def validate_lock(brief,scripts):
         bilingual.validate_script(s,lang)
         if "CARTOON" not in s["beats"][0]["image_prompt"]:
             raise ValueError("Cartoon direction missing")
+    if "visual_first" in brief:
+        if genre!=daily_life.GENRE:
+            raise ValueError("Unexpected visual-first story lock")
+        visual_first.verify_lock(brief["visual_first"],scripts)
     return scripts
