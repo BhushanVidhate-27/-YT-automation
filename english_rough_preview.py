@@ -65,9 +65,9 @@ def main():
             frames = round(timeline[i]*24)
             seconds = frames/24
             with wave.open(str(voice),"rb") as wav:
-                if wav.getnchannels()!=1 or wav.getsampwidth()!=2 or wav.getframerate()!=48000:
+                if wav.getnchannels()!=1 or wav.getsampwidth()!=2 or wav.getframerate()!=24000:
                     raise ValueError("Unexpected original voice format")
-                if abs(wav.getnframes()/48000-seconds)>.10:
+                if abs(wav.getnframes()/24000-seconds)>.10:
                     raise ValueError("Original audio duration does not match its timeline")
                 if not clips:
                     merged.setparams(wav.getparams())

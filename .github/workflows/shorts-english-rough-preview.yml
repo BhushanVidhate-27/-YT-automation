@@ -1,4 +1,4 @@
-name: English rough preview — approved scenes only
+name: English rough preview — original voice and approved scenes
 on:
   push:
     branches: ['ops/shorts-autopilot-preview-20261213']
