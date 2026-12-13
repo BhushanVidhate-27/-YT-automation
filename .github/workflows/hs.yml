@@ -216,7 +216,7 @@ jobs:
       - name: Select unused source-backed episode
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true')) }}
         timeout-minutes: 20
-        run: python -u shorts_stages.py catalog
+        run: python -u production_policy.py shorts_stages.py catalog
       - name: Reserve episode and lock both scripts in Drive
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 5
@@ -224,11 +224,11 @@ jobs:
       - name: Hindi narration first
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 12
-        run: python -u shorts_stages.py voice-hi
+        run: python -u production_policy.py shorts_stages.py voice-hi
       - name: English narration
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 12
-        run: python -u shorts_stages.py voice-en
+        run: python -u production_policy.py shorts_stages.py voice-en
       - name: Keyframe generation
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 100
