@@ -1,0 +1,41 @@
+name: English rough preview — approved scenes only
+on:
+  push:
+    branches: ['ops/shorts-autopilot-preview-20261213']
+    paths: ['.github/workflows/shorts-english-rough-preview.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: shorts-daily-autopilot
+  cancel-in-progress: false
+jobs:
+  rough_cut:
+    if: ${{ github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache/restore@v4
+        with:
+          path: short_output
+          key: shorts-recovery-es-49057219477-49057219477-1-first
+          fail-on-cache-miss: true
+      - name: Ensure standard media tools
+        run: |
+          python -m pip install 'Pillow>=11,<13'
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -o Acquire::Retries=2
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Assemble original accepted images and voice with scene 2 removed
+        run: python3 english_rough_preview.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: English-rough-preview
+          path: rough_preview/English-rough-preview.mp4
+          if-no-files-found: error
+          retention-days: 7
