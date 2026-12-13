@@ -59,7 +59,7 @@ class AncientDailyLifeDiscoveryTest(unittest.TestCase):
                 patch.object(fiction,"plan",return_value=(brief,example_scripts,{})) as plan, \
                 patch.object(stages.catalog,"select",side_effect=AssertionError("old catalog must not run")):
             stages.select_catalog()
-        plan.assert_called_once_with("v2",{"an-old-id"},{"a used topic"})
+        plan.assert_called_once_with("v2",{"an-old-id"},{"a used topic"}, preflight=stages.preflight_candidate)
         write.assert_any_call("short_brief.json",brief)
         write.assert_any_call("reference_research.json",{"evidence":[{"id":row["id"]}],"failures":[]})
 
