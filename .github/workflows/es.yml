@@ -70,7 +70,6 @@ jobs:
     env:
       KAGGLE_IMAGE_BACKUP: 'false'
       SHORTS_PREVIEW_ONLY: 'true'
-      SHORTS_EDITORIAL_PICK: ancient-human-life-13
       SHORTS_REQUIRE_GOOGLE_EN: 'true'
       SHORTS_SCENE_RETRY_PASS: ${{ inputs.retry_pass && 'true' || 'false' }}
       SHORTS_UNATTENDED: ${{ inputs.unattended && 'true' || 'false' }}
@@ -266,6 +265,8 @@ jobs:
       - name: Select unused source-backed episode
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true')) }}
         timeout-minutes: 20
+        env:
+          SHORTS_EDITORIAL_PICK: ancient-human-life-13
         run: python -u production_policy.py shorts_stages.py catalog
       - name: Reserve episode and lock both scripts in Drive
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}

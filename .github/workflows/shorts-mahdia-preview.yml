@@ -1,4 +1,4 @@
-name: Mahdia divers — English preview only
+name: Mahdia divers — English preview, production checks scoped
 on:
   push:
     branches: ['ops/shorts-autopilot-preview-20261213']
