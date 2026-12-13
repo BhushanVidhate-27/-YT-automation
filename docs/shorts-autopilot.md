@@ -30,3 +30,20 @@ the scheduled workflow will not run a generation or publish job. It targets
 - The manual launchers are available for investigation and human operations.
   Do not add a second daily producer or manually dispatch a parallel catch-up
   while autopilot is active.
+
+## Failure controls
+
+| Failure | Automatic control | When to stop |
+|---|---|---|
+| Editorial/schema or factual error | Revise candidate, then recheck the source before reservation | Bounded attempts; never invent a claim |
+| Voice duration or signal | Try original plain-script prompt once with the same model and voice | Hold required voice if the retry still fails |
+| Alignment/transcript | Re-measure the same audio once | Hold if the actual speech or timing remains unverifiable |
+| Temporary metadata, voice, or image service error | At most one same-run pre-upload retry from saved work | Unknown errors, credentials and quota never get blind retries |
+| Rejected scene | Save the passing scenes, repair rejected ones, then checkpoint | Hold a still-invalid Short; let the independent language continue |
+| Provider quota, image budget or access | Save checkpoint and log a stable reason code | No automatic account/provider switch |
+| Upload intent or missing receipt | Check the original record and channel inventory | No automatic retry once uploader ran |
+| Episode configuration | Inputs applied only to catalog and voice steps; independently tested | Stop incorrect configuration before spending quota |
+
+An unattended run is not guaranteed to publish: an unavailable provider or repeated
+quality failure can legitimately hold a lane. Preserve the reason and the last
+good checkpoint. Do not count an artifact or a green job as a public upload.

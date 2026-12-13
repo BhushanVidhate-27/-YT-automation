@@ -6,7 +6,7 @@ import sys
 from shorts_release_outcome import confirmed_public_url
 
 RECEIPT = Path("short_output/manual_published.json")
-HOLD_NAMES = {"review_required", "deferred", "transient", "inventory_exhausted", "scene_repair"}
+HOLD_NAMES = {"review_required", "deferred", "transient", "inventory_exhausted", "scene_repair", "credentials_required"}
 
 
 def lane_outcome(receipt, hold="", publish="", cache="", has_checkpoint=False):
@@ -20,10 +20,10 @@ def lane_outcome(receipt, hold="", publish="", cache="", has_checkpoint=False):
 
 
 def lane_final(first, retry):
-    if first in ("published", "review_required", "deferred", "inventory_exhausted"):
+    if first in ("published", "review_required", "deferred", "inventory_exhausted", "credentials_required"):
         return first
     if first in ("transient", "scene_repair"):
-        if retry in ("published", "review_required", "deferred", "inventory_exhausted"):
+        if retry in ("published", "review_required", "deferred", "inventory_exhausted", "credentials_required"):
             return retry
         return "retry exhausted" if retry in ("transient", "scene_repair") else "retry blocked or failed"
     return "not run or unknown failure"
