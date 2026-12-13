@@ -229,12 +229,19 @@ def voices(scripts, languages=("hi","en")):
                 save(f"voice_provider_{lang}.json",report)
                 continue
             except (VoiceUnavailable, ValueError, TypeError, KeyError, IndexError, OSError) as exc:
-                if isinstance(exc, VoiceUnavailable) and "HTTP 429" in str(exc):
-                    from production_policy import RetryLater
-                    raise RetryLater("Google narration quota reached") from exc
+                from production_policy import (RetryLater, TransientShortsError,
+                                               NarrationReviewRequired, CredentialsRequired)
+                code=getattr(exc,"code","voice_invalid")
+                status=getattr(exc,"status",None)
+                if status==429 or (isinstance(exc,VoiceUnavailable) and "HTTP 429" in str(exc)):
+                    raise RetryLater("Google narration quota reached", reason_code="voice_quota") from exc
+                if os.getenv("SHORTS_GOOGLE_VOICE_RECOVERY")=="true":
+                    if status in (401,403) or code=="voice_credentials":
+                        raise CredentialsRequired("Google narration access required", reason_code="voice_credentials") from exc
+                    if status in (408,500,502,503,504) or code=="voice_network":
+                        raise TransientShortsError("Google narration interrupted", reason_code="voice_transient") from exc
                 if lang=="en" and os.getenv("SHORTS_REQUIRE_GOOGLE_EN")=="true":
-                    from production_policy import ReviewRequired
-                    raise ReviewRequired("Original English Charon voice or alignment unavailable; no substitute") from exc
+                    raise NarrationReviewRequired("Required English voice did not pass", reason_code=code) from exc
                 print("Google full narration rejected; using Kokoro for whole language:",
                       type(exc).__name__,str(exc)[:180] if isinstance(exc,VoiceUnavailable) else "",flush=True)
                 for path in (OUT/f"narration_{lang}.wav",OUT/f"voice_alignment_{lang}.json"):

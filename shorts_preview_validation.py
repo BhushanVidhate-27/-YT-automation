@@ -19,7 +19,7 @@ def main():
     code=os.environ["SHORTS_PREVIEW_CODE"]
     hold=os.getenv("PRODUCTION_HOLD","")
     if hold:
-        if hold not in {"transient","deferred","review_required","inventory_exhausted","scene_repair"}:
+        if hold not in {"transient","deferred","review_required","inventory_exhausted","scene_repair","credentials_required"}:
             raise ValueError("Unrecognized validation hold")
         if hold in ("transient","scene_repair") and (os.getenv("RECOVERY_SAVE_OUTCOME")!="success" or not (root/"stage_identity.json").is_file()):
             raise ValueError("No safe checkpoint for preview retry")

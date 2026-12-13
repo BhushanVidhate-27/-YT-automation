@@ -1,4 +1,4 @@
-name: Mahdia divers — full preview with scoped Charon voice
+name: Mahdia divers — Charon preview with recovery controls
 on:
   push:
     branches: ['ops/shorts-autopilot-preview-20261213']
@@ -16,6 +16,8 @@ jobs:
     uses: ./.github/workflows/es.yml
     with:
       unattended: true
+      editorial_pick: ancient-human-life-13
+      english_voice_profile: charon-original
       verify_channel: false
       full_pipeline: true
       publish_public: false
@@ -28,6 +30,8 @@ jobs:
     uses: ./.github/workflows/es.yml
     with:
       unattended: true
+      editorial_pick: ancient-human-life-13
+      english_voice_profile: charon-original
       retry_pass: true
       verify_channel: false
       full_pipeline: true

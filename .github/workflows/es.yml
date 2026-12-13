@@ -32,6 +32,13 @@ on:
       unattended:
         type: boolean
         default: false
+      editorial_pick:
+        type: string
+        default: ''
+      english_voice_profile:
+        description: 'Optional fixed profile: charon-original'
+        type: string
+        default: ''
       retry_pass:
         type: boolean
         default: false
@@ -69,8 +76,8 @@ jobs:
     timeout-minutes: 340
     env:
       KAGGLE_IMAGE_BACKUP: 'false'
-      SHORTS_PREVIEW_ONLY: 'true'
       SHORTS_SCENE_RETRY_PASS: ${{ inputs.retry_pass && 'true' || 'false' }}
+      SHORTS_PREVIEW_ONLY: 'true'
       SHORTS_UNATTENDED: ${{ inputs.unattended && 'true' || 'false' }}
       MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
       MANUAL_PRIVATE_TEST: ${{ inputs.full_pipeline && inputs.test_private && !inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
@@ -264,11 +271,12 @@ jobs:
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true')) }}
         timeout-minutes: 20
         env:
-          SHORTS_EDITORIAL_PICK: ancient-human-life-13
-          GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
-          SHORTS_REQUIRE_GOOGLE_EN: 'true'
-          SHORTS_VOICE_PROVIDER_EN: google
+          SHORTS_EDITORIAL_PICK: ${{ inputs.editorial_pick }}
+          SHORTS_GOOGLE_VOICE_RECOVERY: 'true'
+          SHORTS_REQUIRE_GOOGLE_EN: ${{ inputs.english_voice_profile == 'charon-original' && 'true' || 'false' }}
+          GOOGLE_TTS_MODEL: ${{ inputs.english_voice_profile == 'charon-original' && 'gemini-3.8-flash-lite-tts' || 'gemini-3.8-flash-tts' }}
           GOOGLE_TTS_VOICE_EN: Charon
+          SHORTS_VOICE_PROVIDER_EN: ${{ inputs.english_voice_profile == 'charon-original' && 'google' || 'legacy' }}
         run: python -u production_policy.py shorts_stages.py catalog
       - name: Reserve episode and lock both scripts in Drive
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
@@ -278,19 +286,21 @@ jobs:
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 12
         env:
-          GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
-          SHORTS_REQUIRE_GOOGLE_EN: 'true'
-          SHORTS_VOICE_PROVIDER_EN: google
+          SHORTS_GOOGLE_VOICE_RECOVERY: 'true'
+          SHORTS_REQUIRE_GOOGLE_EN: ${{ inputs.english_voice_profile == 'charon-original' && 'true' || 'false' }}
+          GOOGLE_TTS_MODEL: ${{ inputs.english_voice_profile == 'charon-original' && 'gemini-3.8-flash-lite-tts' || 'gemini-3.8-flash-tts' }}
           GOOGLE_TTS_VOICE_EN: Charon
+          SHORTS_VOICE_PROVIDER_EN: ${{ inputs.english_voice_profile == 'charon-original' && 'google' || 'legacy' }}
         run: python -u production_policy.py shorts_stages.py voice-hi
       - name: English narration
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
         timeout-minutes: 12
         env:
-          GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
-          SHORTS_REQUIRE_GOOGLE_EN: 'true'
-          SHORTS_VOICE_PROVIDER_EN: google
+          SHORTS_GOOGLE_VOICE_RECOVERY: 'true'
+          SHORTS_REQUIRE_GOOGLE_EN: ${{ inputs.english_voice_profile == 'charon-original' && 'true' || 'false' }}
+          GOOGLE_TTS_MODEL: ${{ inputs.english_voice_profile == 'charon-original' && 'gemini-3.8-flash-lite-tts' || 'gemini-3.8-flash-tts' }}
           GOOGLE_TTS_VOICE_EN: Charon
+          SHORTS_VOICE_PROVIDER_EN: ${{ inputs.english_voice_profile == 'charon-original' && 'google' || 'legacy' }}
         run: python -u production_policy.py shorts_stages.py voice-en
       - name: Keyframe generation
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!inputs.verify_channel && (steps.state.outputs.ready != 'true')) }}
