@@ -5,12 +5,15 @@ import runpy
 import sys
 from pathlib import Path
 
+class RetryLater(RuntimeError):
+    pass
+
 class ReviewRequired(ValueError):
     pass
 
 def failure_state(error):
     name=type(error).__name__
-    if name in ("PromptBlocked","ReviewPending","ReviewRequired"):
+    if name in ("PromptBlocked","ReviewPending","ReviewRequired","EditorialRecoveryExhausted","EditorialClaimRejected","NarrationTimingError"):
         return "review_required"
     if name in ("RetryLater","ImageQuotaExhausted","RequestBudgetReached"):
         return "deferred"
@@ -53,6 +56,6 @@ def execute(script,args):
 if __name__=="__main__":
     allowed={"documentary_v2.py","shorts_stages.py","manual_pipeline.py","kaggle_image.py"}
     script=sys.argv[1]
-    if script not in allowed or (script=="manual_pipeline.py" and sys.argv[2:3] not in (["discover"],["images"],["review"])) or (script=="shorts_stages.py" and sys.argv[2:3]!=["keyframes"]):
+    if script not in allowed or (script=="manual_pipeline.py" and sys.argv[2:3] not in (["discover"],["images"],["review"])) or (script=="shorts_stages.py" and sys.argv[2:3] not in (["keyframes"], ["catalog"], ["voice-hi"], ["voice-en"])):
         raise SystemExit("Unsupported generation step")
     execute(script,sys.argv[2:])
