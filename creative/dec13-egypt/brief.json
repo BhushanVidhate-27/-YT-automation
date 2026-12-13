@@ -1,0 +1,115 @@
+{
+  "title": "Why an Ancient Egyptian Called Out of Work",
+  "language": "en",
+  "sources": [
+    "https://www.csmc.uni-hamburg.de/publications/aom/mom/54-en.html",
+    "https://artsandculture.google.com/asset/limestone-ostrakon-with-a-register-of-workmen-s-absences/NQH9qIBqeBg6Pg?hl=en"
+  ],
+  "editorial_rules": [
+    "The scorpion and village shots are illustrated reconstructions, not scenes documented in the register.",
+    "No invented text shown as an exact historical quotation; date and contextual claims limited to the source.",
+    "Do not imply modern employment rights or how anyone treated the sting."
+  ],
+  "rows": [
+    {
+      "narration": "A scorpion slips across a dusty floor. Cut to a piece of stone on a desk. On that stone, beside a worker's name, someone wrote down why he missed work. The reason was a scorpion sting.",
+      "visual": "Extreme floor-level macro of a small desert scorpion beside a woven reed sandal on cracked ochre clay, streak of light under door, no person, no contact or injury.",
+      "camera": "detail"
+    },
+    {
+      "narration": "That tiny note survived from ancient Egypt. Nobody was trying to tell us a dramatic story. A scribe was doing paperwork. And somehow, his paperwork gives us a better look at ordinary life than many grand monuments do.",
+      "visual": "Oblique close view of big cream limestone shard on a dark museum slab, faint weathered marks on an edge, amber side light tracing minute chips, no modern label or visible invented words.",
+      "camera": "push_in"
+    },
+    {
+      "narration": "From a distance, the stone could pass for rubble. Get closer and there are two colors. Most of the writing is black. The red marks pick out details. And the notes continue on the other side.",
+      "visual": "Macro of black soot ink and dull ochre-red traces on pale porous limestone, strongly textured raking side light, illegible marks soft in shallow focus, no legible text.",
+      "camera": "detail"
+    },
+    {
+      "narration": "Why write on a rock? Tomb work left behind pieces of limestone with a smooth side. A scribe could write on one without using precious papyrus. Archaeologists call a written piece like this an ostracon.",
+      "visual": "Overhead archaeology-style composition comparing rough limestone chips and one broad shard with a smooth blank face, linen cloth, small reed brush to the side, clean single focal point.",
+      "camera": "pan_right"
+    },
+    {
+      "narration": "The writing takes us to a village near what is now Luxor. The people living there helped cut and decorate royal tombs. In other words, the people who made rooms fit for kings still had to show up for work.",
+      "visual": "Wide view of compact New Kingdom mudbrick village below a dry limestone slope at first light, sun on ridge and deep shade in alleys, subtle dust haze, empty foreground, no pyramids.",
+      "camera": "pull_out"
+    },
+    {
+      "narration": "Picture two very different views of the same job. Down in the tomb, a wall is being prepared for decoration. Back near the homes, there are storage jars, worn doors, and meals to make. The register connects those two worlds.",
+      "visual": "Low view into an ancient Egyptian rock-cut passage with a partially smoothed wall and warm oil-lamp glow, a small beam of cold daylight at the entrance, no people.",
+      "camera": "push_in"
+    },
+    {
+      "narration": "The scribe put workers' names on the stone, with dates showing when they weren't there. Reasons could appear in red above the dates. It's a sheet of attendance, except it's heavy enough to hold a door open.",
+      "visual": "Top-down tactile desk still life with a broad pale limestone flake, reed pen and black and red pigment dishes, single shaft of warm light, neither readable lettering nor modern objects.",
+      "camera": "pan_left"
+    },
+    {
+      "narration": "Forty workers are named. Only two have no absences listed. That doesn't tell us what happened every day of their lives. It tells us what this one register recorded, which is still more than you'd expect from a piece of rubble.",
+      "visual": "Low sweeping view of the irregular edge of a large limestone flake propped on archival foam, scale suggested by a soft distant brush, ink traces barely visible, no digits or writing overlays.",
+      "camera": "detail"
+    },
+    {
+      "narration": "Most of the time, the reason was just illness. No dramatic details. But in a few entries the scribe was more specific. One man had trouble with his eyes. Another got the sort of excuse nobody would want to try twice.",
+      "visual": "Interior view across a quiet mudbrick room, water bowl and plain linen in a patch of soft cool daylight, preserved-looking fibers and clay texture, no people.",
+      "camera": "pan_right"
+    },
+    {
+      "narration": "The scorpion entry names a worker called Seba. That's the part worth stopping on. We don't know where he was stung or what happened next. The little scene at the beginning is a recreation. The written reason is real.",
+      "visual": "Macro profile of a small still desert scorpion on a rock beside a clear patch of sand, gold edge light and deep neutral shadow, realistic proportions, no person or injury.",
+      "camera": "detail"
+    },
+    {
+      "narration": "Then the stone gets even more interesting. Not every absence was about being sick. One worker was away carrying stones for the scribe. Missing the tomb shift could simply mean he was doing a different job.",
+      "visual": "Side-lit still life of two limestone blocks and a rope sling set down in a narrow ancient plastered alley, tactile fibers and worn stone, hot highlights and cool ground shade, no people.",
+      "camera": "pan_left"
+    },
+    {
+      "narration": "There are also entries connected to burials and village festivals. A day away from the royal tomb wasn't necessarily a day off. Plenty of things that needed doing in the village had nothing to do with a king.",
+      "visual": "Wide view from just inside a mudbrick doorway into an ancient courtyard, woven mats and clay jars beside a timber door, amber evening, everyday materials, no people or ceremony staged as fact.",
+      "camera": "pull_out"
+    },
+    {
+      "narration": "One worker, in particular, seems to have spent a lot of time helping other people with their health. Some of his entries mention making remedies. The roster is counting who stayed away from work, but it also catches someone at work in a different role.",
+      "visual": "Tight view of a small earthen bowl, stone pestle, and coarse linen in a low beam of warm light, ordinary ancient household objects, no medical action, no modern items.",
+      "camera": "detail"
+    },
+    {
+      "narration": "Some workers were recorded as absent when a wife or daughter was menstruating. The stone tells us that this was recorded as a reason. It doesn't tell us exactly how those households worked or what each man did that day.",
+      "visual": "Quiet low view of worn mudbrick threshold, water jar and woven household basket, cool late-afternoon shade and slim warm rim, no people or imagined private scene.",
+      "camera": "push_in"
+    },
+    {
+      "narration": "See what's happening? Every entry is tiny. Put them together and suddenly the village has a life of its own. People got sick. They helped each other. They had family responsibilities. The royal work was only one piece of their day.",
+      "visual": "Mid-wide courtyard from an elevated corner, many grounded domestic textures: woven reeds, smooth Nile-style clay jars, dust and a long wall shadow, uncluttered central subject, no people.",
+      "camera": "pull_out"
+    },
+    {
+      "narration": "The scribe didn't leave his own name. We don't know whether he wrote the entries as things happened or copied notes into this larger record later. Smaller pieces of stone may have been the rough notes. The big one looks like the version someone meant to keep.",
+      "visual": "Macro over the shoulder angle without a person: short reed pen in focus beside small blank limestone flakes and a single large chipped shard, black ink stains on an earthen worktop, amber lamp.",
+      "camera": "detail"
+    },
+    {
+      "narration": "And think about the accident of survival. A wooden door can rot. A meal disappears. Even a voice is gone as soon as it stops. A limestone scrap can sit there for centuries and still hold a trace of what someone wrote.",
+      "visual": "Extreme side-on macro of one jagged limestone edge, dry dust grains over dark stone and soot-black ink residue in shallow focus, noir museum lighting, no legible writing.",
+      "camera": "pan_right"
+    },
+    {
+      "narration": "Today the stone is in the British Museum. Researchers study names, dates, and the colored ink. Tiny details that might look like decoration are the clues that turn this scrap back into a record of individual people.",
+      "visual": "Wide museum-display-style composition of a large irregular white limestone shard on a single dark mount, low gallery lighting, glass reflections kept subtle, no logo, label or visitor.",
+      "camera": "push_in"
+    },
+    {
+      "narration": "The tombs tell us whose name mattered to the state. The attendance sheet gives us a different list. It remembers the names of people who built things, looked after each other, and sometimes couldn't make it to the job.",
+      "visual": "Wide sunset view of pale burial cliffs, small mudbrick roofs low in frame, wind-blown dust catching gold light, no pyramids, patient landscape angle.",
+      "camera": "hold"
+    },
+    {
+      "narration": "So yes, someone really missed work in ancient Egypt because of a scorpion. But the bigger reveal is what the scribe wasn't trying to save: a little piece of ordinary life, still there in black and red.",
+      "visual": "Quiet final macro of pale limestone surface fading into deep shadow, two soft areas of soot black and ochre pigment, amber glow eases toward dark, no scorpion and no legible letters.",
+      "camera": "detail"
+    }
+  ]
+}
