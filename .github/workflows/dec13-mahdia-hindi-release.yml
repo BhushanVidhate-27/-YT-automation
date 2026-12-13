@@ -1,0 +1,62 @@
+name: Dub and release the approved Mahdia Short in Hindi
+on:
+  push:
+    branches: ['ops/shorts-autopilot-preview-20261213']
+    paths: ['.github/workflows/dec13-mahdia-hindi-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: shorts-daily-autopilot
+  cancel-in-progress: false
+jobs:
+  hindi:
+    if: ${{ github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49067617901
+          github-token: ${{ github.token }}
+          name: Mahdia-Diver-Style-MP4
+          path: approved
+      - name: Install media tools and verify the release scripts
+        run: |
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          python -m pip install --timeout 25 'google-api-python-client>=2,<3' 'google-auth>=2,<3' 'Pillow>=10,<13' 'numpy>=1.26,<3' 'soundfile>=0.12,<1' 'requests>=2.32,<3'
+          python -m py_compile mahdia_release.py mahdia_hindi_dub.py
+      - name: Create Charon Hindi narration, check transcript and sync, reuse all eight approved shots
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_HINDI }}
+          GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+          GOOGLE_TTS_VOICE_HI: Charon
+          SHORTS_GOOGLE_VOICE_RECOVERY: 'true'
+        run: python -u mahdia_hindi_dub.py render
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mahdia-Hindi-Reviewed-MP4
+          path: |
+            hindi/mahdia_hi.mp4
+            hindi/review-hi.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Publish only the verified Hindi version on the Hindi channel
+        env:
+          EXPECTED_CHANNEL_ID: ${{ secrets.YT_CHANNEL_ID_HINDI }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_HINDI }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_HINDI }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_HINDI }}
+          PYTHONPATH: .
+        run: python -u mahdia_hindi_dub.py publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mahdia-Hindi-Release-Receipt
+          path: release-hi.json
+          if-no-files-found: error
