@@ -1,4 +1,4 @@
-name: Ancient Egypt sick-day story — private long preview
+name: Ancient Egypt sick-day story — resume approved narration
 on:
   push:
     branches: ['drafts/dec13-egypt-sick-days']
@@ -52,6 +52,29 @@ jobs:
           key: egypt-sickday-dec13-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             egypt-sickday-dec13-v1-${{ github.run_id }}-
+      - name: Download the previous narration checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 49068627359
+          github-token: ${{ github.token }}
+          name: Egypt-Long-Resume-Checkpoint
+          path: previous
+      - name: Restore only the two approved chapters
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from shutil import copyfile
+          dest=Path("output/checkpoints")
+          dest.mkdir(parents=True,exist_ok=True)
+          for number in (1,2):
+              for ext in ("wav","json"):
+                  name=f"chapter-{number:02}.{ext}"
+                  matches=list(Path("previous").rglob(name))
+                  if len(matches)!=1: raise RuntimeError("Expected exact previously approved narration file")
+                  target=dest/name
+                  if not target.exists():
+                      copyfile(matches[0],target)
+          PY
       - name: Validate and render the source-locked episode
         run: |
           python -m py_compile creative/dec13-egypt/run.py

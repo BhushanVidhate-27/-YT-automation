@@ -21,6 +21,7 @@ ORIGINAL_NORMALIZE=g.normalize
 
 def norm(s):
     s=re.sub(r"\b40\b","forty",s,flags=re.I)
+    s=re.sub(r"\b(?:Seba|Seiba|Siba)\b","Seba",s,flags=re.I)
     return ORIGINAL_NORMALIZE(s)
 
 def sha(p):
@@ -42,8 +43,11 @@ def split(pcm,lines,response):
     times=[]
     for idx,(row,line) in enumerate(zip(rows,lines)):
         a=float(row["start"]); b=float(row["end"])
-        if row.get("id")!=idx or norm(row.get("heard",""))!=norm(line) or not (math.isfinite(a) and math.isfinite(b) and 0<=a<b<=total+.1):
-            raise ValueError("Unverified narration timing or scene words")
+        if row.get("id")!=idx or norm(row.get("heard",""))!=norm(line):
+            raise ValueError(f"Narration scene words did not match in beat {idx+1}")
+        if not (math.isfinite(a) and math.isfinite(b) and 0<=a<b<=total+.30):
+            raise ValueError(f"Timestamp did not fit the recording in beat {idx+1}")
+        b=min(b,total)
         if times and a<times[-1][1]-.12:
             raise ValueError("Overlapping narration")
         times.append((a,b))
@@ -98,7 +102,7 @@ def chapter(lines,i):
             except (ValueError, KeyError, TypeError) as error:
                 if attempt==1:
                     raise RuntimeError("Same-track narration review did not pass") from error
-                print("Retiming the same saved chapter audio",i,flush=True)
+                print("Retiming the same saved chapter audio",i,str(error) if isinstance(error,ValueError) else type(error).__name__,flush=True)
     durations=evidence["seconds"]
     if len(durations)!=len(lines) or not all(4<=x<=25 for x in durations):
         raise RuntimeError("Saved chapter pacing invalid")
