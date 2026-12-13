@@ -1,0 +1,74 @@
+name: Shorts autopilot end-to-end preview only
+on:
+  push:
+    branches: ['ops/shorts-autopilot-preview-20261213']
+    paths: ['.github/workflows/shorts-autopilot-preview.yml']
+permissions:
+  actions: read
+  contents: read
+  packages: read
+concurrency:
+  group: shorts-daily-autopilot
+  cancel-in-progress: false
+jobs:
+  en:
+    if: ${{ github.run_attempt == 1 }}
+    uses: ./.github/workflows/es.yml
+    with:
+      unattended: true
+      retry_pass: false
+      verify_channel: false
+      full_pipeline: true
+      publish_public: false
+    secrets: inherit
+  en_retry:
+    needs: en
+    if: ${{ !cancelled() && needs.en.result == 'success' && needs.en.outputs.autopilot_outcome == 'transient' }}
+    uses: ./.github/workflows/es.yml
+    with:
+      unattended: true
+      retry_pass: true
+      verify_channel: false
+      full_pipeline: true
+      publish_public: false
+    secrets: inherit
+  hi:
+    needs: [en, en_retry]
+    if: >-
+      ${{ !cancelled() && (
+        (needs.en.result == 'success' && (needs.en.outputs.autopilot_outcome == 'preview_passed' || needs.en.outputs.autopilot_outcome == 'review_required' || needs.en.outputs.autopilot_outcome == 'inventory_exhausted')) ||
+        (needs.en_retry.result == 'success' && (needs.en_retry.outputs.autopilot_outcome == 'preview_passed' || needs.en_retry.outputs.autopilot_outcome == 'review_required' || needs.en_retry.outputs.autopilot_outcome == 'inventory_exhausted'))
+      ) }}
+    uses: ./.github/workflows/hs.yml
+    with:
+      unattended: true
+      retry_pass: false
+      verify_channel: false
+      full_pipeline: true
+      publish_public: false
+    secrets: inherit
+  hi_retry:
+    needs: hi
+    if: ${{ !cancelled() && needs.hi.result == 'success' && needs.hi.outputs.autopilot_outcome == 'transient' }}
+    uses: ./.github/workflows/hs.yml
+    with:
+      unattended: true
+      retry_pass: true
+      verify_channel: false
+      full_pipeline: true
+      publish_public: false
+    secrets: inherit
+  report:
+    needs: [en, en_retry, hi, hi_retry]
+    if: ${{ always() && !cancelled() && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail unless both channels produced verified previews
+        env:
+          EN_FIRST: ${{ needs.en.outputs.autopilot_outcome }}
+          EN_RETRY: ${{ needs.en_retry.outputs.autopilot_outcome }}
+          HI_FIRST: ${{ needs.hi.outputs.autopilot_outcome }}
+          HI_RETRY: ${{ needs.hi_retry.outputs.autopilot_outcome }}
+        run: python3 shorts_preview_validation.py summary

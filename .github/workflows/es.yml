@@ -225,6 +225,17 @@ jobs:
       - name: Require saved original assets for cross-run recovery
         if: ${{ (inputs.resume_run_id != '' || inputs.retry_pass) && env.PRODUCTION_HOLD == '' && !inputs.verify_channel }}
         run: test -s short_output/stage_identity.json
+      - name: Isolate validation plans from production topic history
+        if: ${{ !inputs.verify_channel && inputs.full_pipeline && env.PRODUCTION_HOLD == '' }}
+        run: |
+          python - <<'PY'
+          import os
+          from drive_handoff import drive_client, create_folder
+          folder=create_folder(drive_client(), os.environ["GOOGLE_DRIVE_FOLDER_ID"],
+                               "shorts-preview-validation-"+os.environ["GITHUB_RUN_ID"])
+          with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as output:
+              output.write("GOOGLE_DRIVE_FOLDER_ID="+folder+"\n")
+          PY
       - name: Inspect Drive plan and public upload checkpoint
         if: ${{ !inputs.verify_channel && env.PRODUCTION_HOLD == '' }}
         id: state
@@ -295,23 +306,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Save selected preview to isolated Drive folder and verify private upload
-        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.legacy_test && !inputs.verify_channel) }}
-        run: |
-          python migration_private_test.py es short_output/short_en.mp4
-
-      - name: Save approved output and conditionally publish to verified channel
-        id: publish_short
-        if: ${{ success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test) }}
-        timeout-minutes: 40
-        run: python -u manual_pipeline.py deliver es
-
-      - name: Require verified receipt for public Shorts
-        if: ${{ !cancelled() && !failure() && env.MANUAL_PUBLIC_RELEASE == 'true' && !inputs.verify_channel && !inputs.unattended }}
-        env:
-          PUBLISH_STEP_OUTCOME: ${{ steps.publish_short.outcome }}
-        run: python -u shorts_release_outcome.py
-
       - name: Preserve Shorts assets after interruption
         id: save_short_recovery
         if: ${{ !cancelled() && ((failure() || (env.PRODUCTION_HOLD != '' && env.PRODUCTION_HOLD != 'already_published')) && inputs.full_pipeline && !inputs.verify_channel) }}
@@ -320,10 +314,10 @@ jobs:
           path: short_output
           key: shorts-recovery-es-${{ inputs.resume_run_id || github.run_id }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.retry_pass && 'retry' || 'first' }}
 
-      - name: Classify unattended result from checkpoint and verified receipt
+      - name: Require a fully reviewed preview without delivery
         id: autopilot_outcome
-        if: ${{ !cancelled() && !failure() && inputs.unattended && env.MANUAL_PUBLIC_RELEASE == 'true' && !inputs.verify_channel }}
+        if: ${{ !cancelled() && !failure() && inputs.unattended && inputs.full_pipeline && !inputs.verify_channel }}
         env:
-          PUBLISH_STEP_OUTCOME: ${{ steps.publish_short.outcome }}
+          SHORTS_PREVIEW_CODE: 'es'
           RECOVERY_SAVE_OUTCOME: ${{ steps.save_short_recovery.outcome }}
-        run: python -u shorts_autopilot.py lane
+        run: python -u shorts_preview_validation.py lane
