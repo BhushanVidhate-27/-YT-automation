@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from PIL import Image,ImageOps
 from googleapiclient.http import MediaIoBaseDownload
 from drive_handoff import drive_client
 from gemini_fallback import generate_json
-from reference_video import check_image, cloudflare_reference_image, compact_image, ken_burns
+from reference_video import check_image, cloudflare_reference_image, compact_image, ken_burns, ImageGenerationNotConfigured
 
 SOURCE=Path("source")
 OUT=Path("remake")
@@ -33,8 +34,8 @@ PLAN=[
  "under blue sun rays, making the depth feel enormous. Large pale column sections are barely visible below.", True),
 ("80–70 BCE","Warm cinematic cutaway of an empty ancient wooden cargo vessel in Mediterranean water. "
  "Use wood grain, rope and a row of pale stone cargo under the wooden deck, no figures or human crew. No shipwreck storm.", False),
-("THE CARGO","Close on the same white-face diver mascot with goggles on the forehead, sitting in a sunlit working boat. "
- "Gloved hands sketch the cross-section of one marble column in a blank notebook with no letters, mountains and blue sea softly behind.", True),
+("THE CARGO","Object-only cutaway: a low, close view along warm wooden storage beams inside an illustrated cargo hold. "
+ "A visible pale fluted column section fills the foreground, shaft grain and rope crisp, with blue sunlight through a hatch. No living figures.", False),
 ("MARBLE COLUMNS","An object-only museum-style underwater wide shot: three large white fluted stone shafts lie parallel "
  "on clean sand. Amber light from outside the frame illuminates the carved grooves. Blue water behind. No figure, no text.", False),
 ("SCULPTURES","Extreme underwater close-up of clearly carved pale stone sculpture fragments and weathered metal furniture fittings "
@@ -127,32 +128,68 @@ def main():
     evidence=[]
     checkpoint=OUT/"approved-shots"
     checkpoint.mkdir(exist_ok=True)
+    saved_root=Path("checkpoint")
+    loaded=json.loads((saved_root/"reviewed-scenes.json").read_text())
+    candidates={}
+    for row in loaded:
+        i=row.get("scene")
+        if i not in (1,2,3) or i in candidates:
+            raise ValueError("Unexpected checkpoint scope")
+        filename=saved_root/f"shot-{i}.jpg"
+        if digest(filename)!=row["scene_hash"] or not all(row.get(k) is True for k in (
+            "style_match","no_ancient_person","prop_and_action_correct","no_text_or_ui"
+        )):
+            raise ValueError("Checkpoint review or exact image hash failed")
+        candidates[i]=(filename,row)
+    if set(candidates)!={1,2,3}:
+        raise ValueError("Expected approved frames for original scenes one through three")
     clips=[]
+    blocked=[]
+    def save_checked(picture,row):
+        evidence.append(row)
+        (checkpoint/picture.name).write_bytes(picture.read_bytes())
+        (checkpoint/"reviewed-scenes.json").write_text(json.dumps(evidence,indent=2))
     for i,((start,end),(label,shot,mascot)) in enumerate(zip(slots,PLAN),1):
         picture=OUT/f"shot-{i}.jpg"
-        feedback=""
-        for attempt in range(2):
-            prior=[refs[0],refs[1 if i<5 else 2]]
-            prompt=STYLE+" Scene (follow this scene, not the subject of a reference): "+shot
-            if feedback:
-                prompt+=" Correct all these review issues: "+feedback[:650]
-            raw=cloudflare_reference_image(prompt,[(x["mime_type"],x["data"]) for x in prior],"portrait")
-            check_image(raw)
-            with Image.open(io.BytesIO(raw)) as im:
-                ImageOps.fit(im.convert("RGB"),(720,1280),method=Image.Resampling.LANCZOS).save(picture,quality=94)
-            passed, verdict=assess(picture,refs[0],shot,mascot)
-            if passed:
-                evidence.append({"scene":i,"scene_hash":digest(picture),"attempts":attempt+1,"style_match":True,"no_ancient_person":True,
-                                 "prop_and_action_correct":True,"no_text_or_ui":True})
-                (checkpoint/picture.name).write_bytes(picture.read_bytes())
-                (checkpoint/"reviewed-scenes.json").write_text(json.dumps(evidence,indent=2))
-                print(f"Scene {i}/8 passed visual checks",flush=True)
-                break
-            raw_issues=verdict.get("issues")
-            feedback="; ".join(str(x)[:140] for x in raw_issues[:4]) if isinstance(raw_issues,list) else "Fix style, mascot and required objects"
-            print(f"Scene {i}/8 rejected on visual checks, attempt {attempt+1}",flush=True)
+        if i in candidates:
+            previous,row=candidates[i]
+            shutil.copyfile(previous,picture)
+            save_checked(picture,row)
+            print(f"Reused exact reviewed scene {i}/8",flush=True)
         else:
-            raise ValueError(f"Scene {i} did not match the reference style or action; no preview exported")
+            feedback=""
+            accepted=False
+            for attempt in range(2):
+                prior=[refs[0],refs[1 if i<5 else 2]]
+                prompt=STYLE+" Scene (follow this scene, not the subject of a reference): "+shot
+                if feedback:
+                    prompt+=" Correct these earlier visual-review issues: "+feedback[:650]
+                try:
+                    raw=cloudflare_reference_image(prompt,[(x["mime_type"],x["data"]) for x in prior],"portrait")
+                except ImageGenerationNotConfigured as error:
+                    if "HTTP 400; 3030;" not in str(error):
+                        raise
+                    # Do not repeat a provider-blocked prompt. Keep working on the other scenes.
+                    blocked.append((i,"provider did not return this shot"))
+                    print(f"Scene {i}/8 provider hold; not retried",flush=True)
+                    break
+                check_image(raw)
+                with Image.open(io.BytesIO(raw)) as im:
+                    ImageOps.fit(im.convert("RGB"),(720,1280),method=Image.Resampling.LANCZOS).save(picture,quality=94)
+                passed, verdict=assess(picture,refs[0],shot,mascot)
+                if passed:
+                    save_checked(picture,{"scene":i,"scene_hash":digest(picture),"attempts":attempt+1,
+                        "style_match":True,"no_ancient_person":True,"prop_and_action_correct":True,"no_text_or_ui":True})
+                    print(f"Scene {i}/8 passed visual checks",flush=True)
+                    accepted=True
+                    break
+                raw_issues=verdict.get("issues")
+                feedback="; ".join(str(x)[:140] for x in raw_issues[:4]) if isinstance(raw_issues,list) else "Fix style, mascot and required objects"
+                print(f"Scene {i}/8 rejected on visual checks, attempt {attempt+1}",flush=True)
+            else:
+                blocked.append((i,"visual checks did not pass"))
+            if not accepted:
+                continue
         motion=OUT/f"motion-{i}.mp4"
         clip=OUT/f"clip-{i}.mp4"
         frames=end-start
@@ -160,6 +197,8 @@ def main():
         run("ffmpeg","-v","error","-y","-i",str(motion),"-frames:v",str(frames),"-an",
             "-vf","scale=720:1280,setsar=1,fps=24,format=yuv420p","-c:v","libx264","-preset","fast",str(clip))
         clips.append(clip)
+    if blocked:
+        raise ValueError("No final preview until each scene passes: "+str(blocked))
     concat=OUT/"concat.txt"
     concat.write_text("".join("file '"+x.name+"'\n" for x in clips))
     write_labels(slots,[label for label,_,_ in PLAN])
