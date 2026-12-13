@@ -160,14 +160,18 @@ class HindiVoiceUnavailable(RuntimeError):
 def fit_voice_timeline(wavs, lang):
     """Fit real speech to whole video frames without clipping spoken audio."""
     from shorts_pipeline import RATE
-    from shorts_timing import FPS, plan
+    from shorts_timing import FPS, NarrationTimingError, plan
     import numpy as np
     import soundfile as sf
 
     durations = [sf.info(wav).frames / RATE for wav in wavs]
     print("Raw narration durations", lang, durations, flush=True)
     timeline = []
-    for i, (wav, (frames, tempo)) in enumerate(zip(wavs, plan(durations))):
+    try:
+        timing = plan(durations)
+    except NarrationTimingError as exc:
+        raise NarrationTimingError(f"{lang}: {exc}") from exc
+    for i, (wav, (frames, tempo)) in enumerate(zip(wavs, timing)):
         adjusted = wav.with_name(wav.stem + "_retimed.wav")
         target = frames * (RATE // FPS)
         samples, rate = sf.read(wav, dtype="float32")
@@ -197,14 +201,14 @@ def fit_voice_timeline(wavs, lang):
             if (rate != RATE or not 0 < len(samples) <= target or
                     samples.ndim != 1 or not np.isfinite(samples).all() or
                     np.max(np.abs(samples)) < .001):
-                raise ValueError(f"{lang} beat {i + 1} cannot be retimed without truncation")
+                raise NarrationTimingError(f"{lang} beat {i + 1} cannot be retimed without truncation")
             sf.write(adjusted, np.pad(samples, (0, target - len(samples))), RATE)
             adjusted.replace(wav)
         finally:
             adjusted.unlink(missing_ok=True)
         timeline.append(frames / FPS)
     if not 24 <= sum(timeline) <= 59:
-        raise ValueError("Measured Shorts duration outside 24–59s")
+        raise NarrationTimingError(f"{lang}: measured Shorts duration outside 24–59s")
     print("Adjusted narration durations", lang, timeline, flush=True)
     return timeline
 
@@ -225,6 +229,9 @@ def voices(scripts, languages=("hi","en")):
                 save(f"voice_provider_{lang}.json",report)
                 continue
             except (VoiceUnavailable, ValueError, TypeError, KeyError, IndexError, OSError) as exc:
+                if isinstance(exc, VoiceUnavailable) and "HTTP 429" in str(exc):
+                    from production_policy import RetryLater
+                    raise RetryLater("Google narration quota reached") from exc
                 print("Google full narration rejected; using Kokoro for whole language:",
                       type(exc).__name__,str(exc)[:180] if isinstance(exc,VoiceUnavailable) else "",flush=True)
                 for path in (OUT/f"narration_{lang}.wav",OUT/f"voice_alignment_{lang}.json"):
