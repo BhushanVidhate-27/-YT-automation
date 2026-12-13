@@ -1,0 +1,59 @@
+name: Mahdia visual remake — diver mascot preview
+on:
+  push:
+    branches: ['ops/shorts-autopilot-preview-20261213']
+    paths: ['.github/workflows/shorts-mahdia-diver-style.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: shorts-daily-autopilot
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: ${{ github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download exact approved Mahdia preview
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 49062229151
+          github-token: ${{ github.token }}
+          name: ES-preview
+          path: source
+      - name: Prepare standard workflow media and Drive readers
+        run: |
+          python -m pip install 'Pillow>=11,<13' 'requests>=2.32,<3' 'google-api-python-client>=2.150,<3' 'google-auth-oauthlib>=1.2,<2' 'google-auth-httplib2>=0.2,<1'
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -o Acquire::Retries=2
+            sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          fi
+          python -m py_compile mahdia_diver_style.py
+      - name: Generate and check eight new shots; preserve exact approved audio
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_ENGLISH }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_ENGLISH }}
+          GOOGLE_DRIVE_REFRESH_TOKEN: ${{ secrets.GOOGLE_DRIVE_REFRESH_TOKEN_ENGLISH }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_ENGLISH }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          REFERENCE_IMAGE_PROVIDER: cloudflare
+          ENABLE_PAID_IMAGE_API: 'false'
+          KAGGLE_IMAGE_BACKUP: 'false'
+          SHORTS_UNATTENDED: 'true'
+          MANUAL_FULL_PIPELINE: 'true'
+        run: python -u mahdia_diver_style.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mahdia-Diver-Style-MP4
+          path: |
+            remake/Mahdia-Diver-Style.mp4
+            remake/review.json
+          if-no-files-found: error
+          retention-days: 7
