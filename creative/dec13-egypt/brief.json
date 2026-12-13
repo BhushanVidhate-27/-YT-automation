@@ -8,26 +8,28 @@
   "editorial_rules": [
     "The scorpion and village shots are illustrated reconstructions, not scenes documented in the register.",
     "No invented text shown as an exact historical quotation; date and contextual claims limited to the source.",
-    "Do not imply modern employment rights or how anyone treated the sting."
+    "Do not imply modern employment rights or how anyone treated the sting.",
+    "The modern workplace comparisons are jokes, not claims about modern bosses or office practices in ancient Egypt.",
+    "The attendance register records the scorpion sting. The visual event and assumed dialogue are not eyewitness evidence; no literal dialogue is attributed."
   ],
   "rows": [
     {
-      "narration": "A scorpion slips across a dusty floor. Cut to a piece of stone on a desk. On that stone, beside a worker's name, someone wrote down why he missed work. The reason was a scorpion sting.",
+      "narration": "Imagine calling out of work because a scorpion got you. Now imagine your boss writes it on a rock. Three thousand years later, people are still reading it. That really happened in ancient Egypt.",
       "visual": "Extreme floor-level macro of a small desert scorpion beside a woven reed sandal on cracked ochre clay, streak of light under door, no person, no contact or injury.",
       "camera": "detail"
     },
     {
-      "narration": "That tiny note survived from ancient Egypt. Nobody was trying to tell us a dramatic story. A scribe was doing paperwork. And somehow, his paperwork gives us a better look at ordinary life than many grand monuments do.",
+      "narration": "At first, this thing looks like a chunk of sidewalk. But flip it over and there are more notes on the back. Someone had enough to say about missed work that one side of a rock wasn't enough.",
       "visual": "Oblique close view of big cream limestone shard on a dark museum slab, faint weathered marks on an edge, amber side light tracing minute chips, no modern label or visible invented words.",
       "camera": "push_in"
     },
     {
-      "narration": "From a distance, the stone could pass for rubble. Get closer and there are two colors. Most of the writing is black. The red marks pick out details. And the notes continue on the other side.",
+      "narration": "Zoom in. Black ink for the main entries. Red for details like the reason somebody was out. It's the oldest-looking paperwork you've ever seen, and some of the explanations sound weirdly familiar.",
       "visual": "Macro of black soot ink and dull ochre-red traces on pale porous limestone, strongly textured raking side light, illegible marks soft in shallow focus, no legible text.",
       "camera": "detail"
     },
     {
-      "narration": "Why write on a rock? Tomb work left behind pieces of limestone with a smooth side. A scribe could write on one without using precious papyrus. Archaeologists call a written piece like this an ostracon.",
+      "narration": "Why a rock? These workers cut royal tombs into limestone. Scraps were right there, and a smooth one made a handy writing surface. No fancy sheet of papyrus needed. The office supply was basically the floor.",
       "visual": "Overhead archaeology-style composition comparing rough limestone chips and one broad shard with a smooth blank face, linen cloth, small reed brush to the side, clean single focal point.",
       "camera": "pan_right"
     },
@@ -72,42 +74,42 @@
       "camera": "pull_out"
     },
     {
-      "narration": "One worker was often away making remedies or visiting other people in the village. He seems to have been a healer. The scribe was counting absences, but he also caught a different kind of work.",
+      "narration": "Here's another twist. One worker was often away visiting people and making remedies. He seems to have been a healer. Somebody reading only the attendance column might think he skipped a lot of shifts. Read the notes and he sounds pretty busy.",
       "visual": "Tight view of a small earthen bowl, stone pestle, and coarse linen in a low beam of warm light, ordinary ancient household objects, no medical action, no modern items.",
       "camera": "detail"
     },
     {
-      "narration": "Some workers were recorded as absent when a wife or daughter was menstruating. The stone tells us that this was recorded as a reason. It doesn't tell us exactly how those households worked or what each man did that day.",
+      "narration": "The register also mentions workers staying away when a wife or daughter was menstruating. We don't know what each person did at home. But imagine how much we'd miss if all the scribe had written was a check mark.",
       "visual": "Quiet low view of worn mudbrick threshold, water jar and woven household basket, cool late-afternoon shade and slim warm rim, no people or imagined private scene.",
       "camera": "push_in"
     },
     {
-      "narration": "See what's happening? Every entry is tiny. Put them together and suddenly the village has a life of its own. People got sick. They helped each other. They had family responsibilities. The royal work was only one piece of their day.",
+      "narration": "Put those entries together and the village gets a lot less distant. There were sick days, errands, festivals, and relatives who needed help. Even if your day job was making a king's tomb, you still had a life outside work.",
       "visual": "Mid-wide courtyard from an elevated corner, many grounded domestic textures: woven reeds, smooth Nile-style clay jars, dust and a long wall shadow, uncluttered central subject, no people.",
       "camera": "pull_out"
     },
     {
-      "narration": "The scribe didn't leave his own name. We don't know whether he wrote the entries as things happened or copied notes into this larger record later. Smaller pieces of stone may have been the rough notes. The big one looks like the version someone meant to keep.",
+      "narration": "So who was writing all this down? We don't know his name. He may have copied smaller notes onto this larger stone. If so, what survived wasn't the first draft. It was somebody's final spreadsheet, made out of limestone.",
       "visual": "Macro over the shoulder angle without a person: short reed pen in focus beside small blank limestone flakes and a single large chipped shard, black ink stains on an earthen worktop, amber lamp.",
       "camera": "detail"
     },
     {
-      "narration": "And think about the accident of survival. A wooden door can rot. A meal disappears. Even a voice is gone as soon as it stops. A limestone scrap can sit there for centuries and still hold a trace of what someone wrote.",
+      "narration": "And limestone has an advantage over almost everything else in the room. A reed mat rots. Dinner gets eaten. A conversation vanishes. But the rock can sit there long enough for somebody thousands of years later to squint at the red ink.",
       "visual": "Extreme side-on macro of one jagged limestone edge, dry dust grains over dark stone and soot-black ink residue in shallow focus, noir museum lighting, no legible writing.",
       "camera": "pan_right"
     },
     {
-      "narration": "Today the stone is in the British Museum. Researchers study names, dates, and the colored ink. Tiny details that might look like decoration are the clues that turn this scrap back into a record of individual people.",
+      "narration": "Today it's in the British Museum. Look at the tiny marks again. They aren't decorations. They're what lets researchers separate a date from a reason, and one worker's very bad day from the next person's errand.",
       "visual": "Wide museum-display-style composition of a large irregular white limestone shard on a single dark mount, low gallery lighting, glass reflections kept subtle, no logo, label or visitor.",
       "camera": "push_in"
     },
     {
-      "narration": "The tombs tell us whose name mattered to the state. The attendance sheet gives us a different list. It remembers the names of people who built things, looked after each other, and sometimes couldn't make it to the job.",
+      "narration": "A king had a whole tomb to keep his name alive. Seba got one entry in the attendance book. It's not hard to guess which of those two had the bigger budget. And yet here we are, talking about Seba.",
       "visual": "Wide sunset view of pale burial cliffs, small mudbrick roofs low in frame, wind-blown dust catching gold light, no pyramids, patient landscape angle.",
       "camera": "hold"
     },
     {
-      "narration": "So yes, someone really missed work in ancient Egypt because of a scorpion. But the bigger reveal is what the scribe wasn't trying to save: a little piece of ordinary life, still there in black and red.",
+      "narration": "So the next time you need an excuse for missing work, I'd skip the scorpion. But give the scribe some credit. His list was meant to keep track of a work crew. It ended up keeping a village alive.",
       "visual": "Quiet final macro of pale limestone surface fading into deep shadow, two soft areas of soot black and ochre pigment, amber glow eases toward dark, no scorpion and no legible letters.",
       "camera": "detail"
     }

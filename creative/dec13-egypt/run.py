@@ -1,5 +1,5 @@
 """Run a private, source-locked long episode through the existing documentary stack."""
-import hashlib, io, json, math, os, re, subprocess
+import hashlib, io, json, math, os, re, subprocess, time
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps, ImageStat
@@ -18,6 +18,7 @@ STYLE=("Cinematic archaeology documentary illustration: tactile near-photographi
        "Favor clearly visible small details and varied macro, floor-level, high-angle and wide shots. "
        "No modern equipment in ancient settings, no logos, no captions, no legible invented inscriptions. Historical scenes are illustrated reconstructions.")
 ORIGINAL_NORMALIZE=g.normalize
+LAST_NEW_TAKE=0.0
 
 def norm(s):
     s=re.sub(r"\b40\b","forty",s,flags=re.I)
@@ -74,6 +75,7 @@ def split(pcm,lines,response):
     return durations
 
 def chapter(lines,i):
+    global LAST_NEW_TAKE
     folder=OUT/"checkpoints"; folder.mkdir(exist_ok=True)
     wav=folder/f"chapter-{i:02}.wav"
     path=folder/f"chapter-{i:02}.json"
@@ -84,6 +86,11 @@ def chapter(lines,i):
             raise RuntimeError("Invalid saved narration checkpoint")
         pcm,sr=sf.read(wav,dtype="float32")
     else:
+        if i not in (1,4,5):
+            raise RuntimeError("Unchanged approved chapter missing; won't regenerate it")
+        if LAST_NEW_TAKE:
+            time.sleep(max(0,65-(time.monotonic()-LAST_NEW_TAKE)))
+        LAST_NEW_TAKE=time.monotonic()
         pcm,model,voice=g.generate_full(lines,"en",chapter_min=32,chapter_max=85,raw_script=True)
         if voice!="Charon" or model!="gemini-3.8-flash-lite-tts":
             raise RuntimeError("Configured narration differs from approved Charon model")
@@ -215,6 +222,9 @@ def main():
     narration.write_bytes(g.wav_bytes(np.concatenate(pcm)))
     cap=captioning.save_srt(lines,lengths,OUT/"captions_en.srt")
     captioning.validate_srt(cap,duration)
+    saved=OUT/"checkpoints"/"approved-images.json"
+    if not saved.is_file() or not set(map(str,range(1,13)))<=set(json.loads(saved.read_text())):
+        raise RuntimeError("The twelve approved illustrations must be restored before rendering")
     paths=pictures(rows)
     edits=[{"camera":x["camera"],"transition":"cut","overlay_type":"none","overlay_text":"",
             "shot_type":"detail" if x["camera"]=="detail" else "illustration",

@@ -1,4 +1,4 @@
-name: Ancient Egypt sick-day story — resume approved narration
+name: Ancient Egypt sick-day story — entertainment recut
 on:
   push:
     branches: ['drafts/dec13-egypt-sick-days']
@@ -55,18 +55,18 @@ jobs:
       - name: Download the previous narration checkpoint
         uses: actions/download-artifact@v4
         with:
-          run-id: 49068627359
+          run-id: 49069923827
           github-token: ${{ github.token }}
           name: Egypt-Long-Resume-Checkpoint
           path: previous
-      - name: Restore only the two approved chapters
+      - name: Restore only approved chapters two and three
         run: |
           python - <<'PY'
           from pathlib import Path
           from shutil import copyfile
           dest=Path("output/checkpoints")
           dest.mkdir(parents=True,exist_ok=True)
-          for number in (1,2):
+          for number in (2,3):
               for ext in ("wav","json"):
                   name=f"chapter-{number:02}.{ext}"
                   matches=list(Path("previous").rglob(name))
@@ -74,6 +74,42 @@ jobs:
                   target=dest/name
                   if not target.exists():
                       copyfile(matches[0],target)
+          PY
+      - name: Download the twelve reviewed illustrations
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 49070577823
+          github-token: ${{ github.token }}
+          name: Egypt-Three-Chapter-Reusable-Scenes
+          path: reviewed
+      - name: Restore and verify the approved illustration checksums
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from shutil import copyfile
+          sources=list(Path("reviewed").rglob("approved-images.json"))
+          if len(sources)!=1: raise RuntimeError("Missing exact source art ledger")
+          ledger=json.loads(sources[0].read_text())
+          if set(ledger)!={str(i) for i in range(1,13)}:
+              raise RuntimeError("Wrong source art scope")
+          folder=Path("output/scenes")
+          folder.mkdir(parents=True,exist_ok=True)
+          base=Path("output/checkpoints/approved-images.json")
+          current=json.loads(base.read_text()) if base.exists() else {}
+          for k,row in ledger.items():
+              i=int(k)-1
+              n=row["asset_index"]
+              if n not in (i,i+100) or not all(row.get(x) is True for x in ("subject","lighting","texture","clean")):
+                  raise RuntimeError("Source art has no valid review")
+              name=f"image_{n:03}.jpg"
+              pictures=list(Path("reviewed").rglob(name))
+              if len(pictures)!=1 or hashlib.sha256(pictures[0].read_bytes()).hexdigest()!=row["sha"]:
+                  raise RuntimeError("Source image checksum mismatch")
+              copyfile(pictures[0],folder/name)
+              current[k]=row
+          base.write_text(json.dumps(current))
+          print("RESTORED_TWELVE_REVIEWED_ILLUSTRATIONS")
           PY
       - name: Validate and render the source-locked episode
         run: |
