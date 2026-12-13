@@ -1,0 +1,19 @@
+name: Dec 13 — Hindi Short only
+on:
+  push:
+    branches: [ops/shorts-serial-hindi-20261213]
+    paths: ['.github/workflows/shorts-serial-hindi-20261213.yml']
+permissions:
+  contents: read
+  packages: read
+  actions: read
+jobs:
+  hindi:
+    uses: ./.github/workflows/hs.yml
+    with:
+      verify_channel: false
+      full_pipeline: true
+      test_private: false
+      publish_public: true
+      legacy_test: false
+    secrets: inherit
