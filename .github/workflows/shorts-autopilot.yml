@@ -22,7 +22,7 @@ jobs:
     secrets: inherit
   en_retry:
     needs: en
-    if: ${{ !cancelled() && needs.en.result == 'success' && needs.en.outputs.autopilot_outcome == 'transient' }}
+    if: ${{ !cancelled() && needs.en.result == 'success' && (needs.en.outputs.autopilot_outcome == 'transient' || needs.en.outputs.autopilot_outcome == 'scene_repair') }}
     uses: ./.github/workflows/es.yml
     with:
       unattended: true
@@ -48,7 +48,7 @@ jobs:
     secrets: inherit
   hi_retry:
     needs: hi
-    if: ${{ !cancelled() && needs.hi.result == 'success' && needs.hi.outputs.autopilot_outcome == 'transient' }}
+    if: ${{ !cancelled() && needs.hi.result == 'success' && (needs.hi.outputs.autopilot_outcome == 'transient' || needs.hi.outputs.autopilot_outcome == 'scene_repair') }}
     uses: ./.github/workflows/hs.yml
     with:
       unattended: true

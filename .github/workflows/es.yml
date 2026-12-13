@@ -69,6 +69,7 @@ jobs:
     timeout-minutes: 340
     env:
       KAGGLE_IMAGE_BACKUP: 'false'
+      SHORTS_SCENE_RETRY_PASS: ${{ inputs.retry_pass && 'true' || 'false' }}
       SHORTS_UNATTENDED: ${{ inputs.unattended && 'true' || 'false' }}
       MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
       MANUAL_PRIVATE_TEST: ${{ inputs.full_pipeline && inputs.test_private && !inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}

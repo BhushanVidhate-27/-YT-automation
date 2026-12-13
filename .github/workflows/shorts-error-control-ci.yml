@@ -37,4 +37,5 @@ jobs:
           python -m unittest discover -s tests -p test_shorts_error_control.py -v
           python -m unittest discover -s tests -p test_production_policy.py -v
           python -m unittest discover -s tests -p test_shorts_autopilot.py -v
+          python -m unittest discover -s tests -p test_reference_video.py -v
           python -m unittest discover -s tests -p test_shorts_release_outcome.py -v

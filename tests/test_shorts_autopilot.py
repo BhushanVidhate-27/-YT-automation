@@ -68,3 +68,15 @@ class AutopilotTests(unittest.TestCase):
                     with self.assertRaises(expected):
                         generate_json("instruction","prompt")
                     self.assertEqual(client.call_count,attempts)
+
+    def test_scene_repair_requires_checkpoint_and_is_exhausted_after_recovery(self):
+        from production_policy import failure_state, SceneRepairPending
+        with patch.dict("os.environ",{"SHORTS_UNATTENDED":"true","SHORTS_SCENE_RETRY_PASS":"false"}):
+            self.assertEqual(failure_state(SceneRepairPending("scene rejected")), "scene_repair")
+        with patch.dict("os.environ",{"SHORTS_UNATTENDED":"true","SHORTS_SCENE_RETRY_PASS":"true"}):
+            self.assertEqual(failure_state(SceneRepairPending("scene rejected")), "review_required")
+        with self.assertRaisesRegex(ValueError, "checkpoint"):
+            lane_outcome(Path("unused"), "scene_repair", "skipped", "success", False)
+        self.assertEqual(lane_outcome(Path("unused"), "scene_repair", "skipped", "success", True),
+                         ("scene_repair", None))
+        self.assertEqual(lane_final("scene_repair","review_required"), "review_required")

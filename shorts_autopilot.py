@@ -6,15 +6,15 @@ import sys
 from shorts_release_outcome import confirmed_public_url
 
 RECEIPT = Path("short_output/manual_published.json")
-HOLD_NAMES = {"review_required", "deferred", "transient", "inventory_exhausted"}
+HOLD_NAMES = {"review_required", "deferred", "transient", "inventory_exhausted", "scene_repair"}
 
 
 def lane_outcome(receipt, hold="", publish="", cache="", has_checkpoint=False):
     if hold in HOLD_NAMES:
         if publish != "skipped":
             raise ValueError("Unexpected upload status; no automatic retry")
-        if hold == "transient" and (cache != "success" or not has_checkpoint):
-            raise ValueError("Pre-upload transient error, but verified checkpoint is missing")
+        if hold in ("transient", "scene_repair") and (cache != "success" or not has_checkpoint):
+            raise ValueError("Pre-upload recovery requested, but verified checkpoint is missing")
         return hold, None
     return "published", confirmed_public_url(receipt, hold=hold, publish_outcome=publish)
 
@@ -22,10 +22,10 @@ def lane_outcome(receipt, hold="", publish="", cache="", has_checkpoint=False):
 def lane_final(first, retry):
     if first in ("published", "review_required", "deferred", "inventory_exhausted"):
         return first
-    if first == "transient":
+    if first in ("transient", "scene_repair"):
         if retry in ("published", "review_required", "deferred", "inventory_exhausted"):
             return retry
-        return "retry exhausted" if retry == "transient" else "retry blocked or failed"
+        return "retry exhausted" if retry in ("transient", "scene_repair") else "retry blocked or failed"
     return "not run or unknown failure"
 
 

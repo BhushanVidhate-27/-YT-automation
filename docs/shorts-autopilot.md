@@ -10,12 +10,14 @@ the scheduled workflow will not run a generation or publish job. It targets
   verified editorial or empty-topic hold without calling the uploader. Unknown failures, quota,
   or missing state stop the sequence rather than trying another account.
 - Each language gets at most one same-run recovery after a classified network
-  or provider outage. The failed attempt must have skipped the uploader and
+  or provider outage, or after only rejected scenes remain. The failed attempt must have skipped the uploader and
   saved its original stage identity. The retry restores that cache and the
   existing Drive plan before continuing; it cannot regenerate without a saved
   identity. Do not manually rerun a job that reached the uploader without
   first checking its public receipt and YouTube inventory.
 - Narration timing and factual revisions run before the Drive plan is reserved.
+  Approved scenes are locked and saved immediately. Rejected scenes get one fast
+  local pass after the first sweep, then at most one checkpointed recovery job.
   Unrecoverable quality issues and quota holds preserve the existing work.
   Topic inventory is curated and finite; an empty lane is reported without
   retrying it or inventing historical claims. No
