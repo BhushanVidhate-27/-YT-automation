@@ -35,8 +35,8 @@ jobs:
     needs: [en, en_retry]
     if: >-
       ${{ !cancelled() && (
-        (needs.en.result == 'success' && (needs.en.outputs.autopilot_outcome == 'published' || needs.en.outputs.autopilot_outcome == 'review_required')) ||
-        (needs.en_retry.result == 'success' && (needs.en_retry.outputs.autopilot_outcome == 'published' || needs.en_retry.outputs.autopilot_outcome == 'review_required'))
+        (needs.en.result == 'success' && (needs.en.outputs.autopilot_outcome == 'published' || needs.en.outputs.autopilot_outcome == 'review_required' || needs.en.outputs.autopilot_outcome == 'inventory_exhausted')) ||
+        (needs.en_retry.result == 'success' && (needs.en_retry.outputs.autopilot_outcome == 'published' || needs.en_retry.outputs.autopilot_outcome == 'review_required' || needs.en_retry.outputs.autopilot_outcome == 'inventory_exhausted'))
       ) }}
     uses: ./.github/workflows/hs.yml
     with:

@@ -9,8 +9,8 @@ class AncientDailyLifeDiscoveryTest(unittest.TestCase):
     def test_two_lanes_cannot_overlap_and_have_only_verified_idea_sources(self):
         a=list(life.premises("v1"))
         b=list(life.premises("v2"))
-        self.assertEqual(len(a),4)
-        self.assertEqual(len(b),4)
+        self.assertGreaterEqual(len(a),6)
+        self.assertGreaterEqual(len(b),6)
         self.assertFalse({x["id"] for x in a}.intersection(x["id"] for x in b))
         for p in a+b:
             self.assertEqual(p["genre"],life.GENRE)

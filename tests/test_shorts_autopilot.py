@@ -26,7 +26,7 @@ class AutopilotTests(unittest.TestCase):
                          ("transient", None))
 
     def test_quota_and_editorial_holds_do_not_retry_or_upgrade_receipts(self):
-        for hold in ("deferred", "review_required"):
+        for hold in ("deferred", "review_required", "inventory_exhausted"):
             self.assertEqual(lane_outcome(Path("ignored"), hold, "skipped"), (hold, None))
             self.assertEqual(lane_final(hold, "published"),hold)
 

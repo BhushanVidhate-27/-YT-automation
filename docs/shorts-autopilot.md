@@ -7,7 +7,7 @@ the scheduled workflow will not run a generation or publish job. It targets
 06:00 IST; GitHub's scheduler can be delayed.
 
 - English runs first. Hindi can start after English publishes or reaches a
-  verified editorial hold without calling the uploader. Unknown failures, quota,
+  verified editorial or empty-topic hold without calling the uploader. Unknown failures, quota,
   or missing state stop the sequence rather than trying another account.
 - Each language gets at most one same-run recovery after a classified network
   or provider outage. The failed attempt must have skipped the uploader and
@@ -16,7 +16,9 @@ the scheduled workflow will not run a generation or publish job. It targets
   identity. Do not manually rerun a job that reached the uploader without
   first checking its public receipt and YouTube inventory.
 - Narration timing and factual revisions run before the Drive plan is reserved.
-  Unrecoverable quality issues and quota holds preserve the existing work. No
+  Unrecoverable quality issues and quota holds preserve the existing work.
+  Topic inventory is curated and finite; an empty lane is reported without
+  retrying it or inventing historical claims. No
   backup image provider is used to bypass quota. Final quality checks remain
   required in each language.
 - The daily run is only successful when both native job outputs were backed

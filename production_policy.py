@@ -19,6 +19,8 @@ def failure_state(error):
     name=type(error).__name__
     if name in ("PromptBlocked","ReviewPending","ReviewRequired","EditorialRecoveryExhausted","EditorialClaimRejected","NarrationTimingError"):
         return "review_required"
+    if name == "ShortsTopicExhausted":
+        return "inventory_exhausted"
     if name == "TransientShortsError":
         return "transient"
     if name in ("RetryLater","ImageQuotaExhausted","RequestBudgetReached"):
@@ -64,7 +66,7 @@ def execute(script,args):
             ):
                 state = "transient"
         # Only explicit typed holds are nonfatal; unexpected/auth failures remain red.
-        if state not in ("deferred","review_required","transient") or not os.getenv("GITHUB_ENV"):
+        if state not in ("deferred","review_required","transient","inventory_exhausted") or not os.getenv("GITHUB_ENV"):
             raise
         record(state)
         return state
