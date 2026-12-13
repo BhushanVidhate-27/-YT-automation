@@ -1,4 +1,4 @@
-name: Mahdia diver remake — resume approved frames
+name: Mahdia diver remake — scene six repair
 on:
   push:
     branches: ['ops/shorts-autopilot-preview-20261213']
@@ -26,10 +26,10 @@ jobs:
           github-token: ${{ github.token }}
           name: ES-preview
           path: source
-      - name: Restore the three approved frames from the exact previous run
+      - name: Restore seven approved frames from the exact previous run
         uses: actions/download-artifact@v4
         with:
-          run-id: 49064409791
+          run-id: 49064968814
           github-token: ${{ github.token }}
           name: Mahdia-Approved-Scene-Checkpoint
           path: checkpoint
@@ -41,7 +41,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
           fi
           python -m py_compile mahdia_diver_style.py
-      - name: Generate and check eight new shots; preserve exact approved audio
+      - name: Replace only shot six and preserve the exact approved audio
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_ENGLISH }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_ENGLISH }}

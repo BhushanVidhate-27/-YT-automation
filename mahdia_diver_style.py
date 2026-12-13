@@ -38,8 +38,9 @@ PLAN=[
  "A visible pale fluted column section fills the foreground, shaft grain and rope crisp, with blue sunlight through a hatch. No living figures.", False),
 ("MARBLE COLUMNS","An object-only museum-style underwater wide shot: three large white fluted stone shafts lie parallel "
  "on clean sand. Amber light from outside the frame illuminates the carved grooves. Blue water behind. No figure, no text.", False),
-("SCULPTURES","Extreme underwater close-up of clearly carved pale stone sculpture fragments and weathered metal furniture fittings "
- "beside a fluted marble shaft. Warm highlights on relief, dark teal behind, only objects, no living people.", False),
+("SCULPTURES","Macro underwater still life of a single broken pale marble relief lying on sand. "
+ "Its carved curling leaf motif is clearly visible along the chipped edge. One warm beam rakes across the relief, "
+ "with deep teal behind it. Tight framing. No faces, figures, letters or additional props.", False),
 ("EXCAVATION","Underwater over-the-shoulder shot: recognizable white-circle guide in black dive kit watches a taut rope with a "
  "simple lifting sling around a single marble shaft. Deep blue water, small bubbles, warm light on the heavy stone.", True),
 ("ARCHITECTURE AT SEA","Wide low-angle underwater tracking composition along aligned marble shafts and stone fragments, "
@@ -130,10 +131,11 @@ def main():
     checkpoint.mkdir(exist_ok=True)
     saved_root=Path("checkpoint")
     loaded=json.loads((saved_root/"reviewed-scenes.json").read_text())
+    expected={1,2,3,4,5,7,8}
     candidates={}
     for row in loaded:
         i=row.get("scene")
-        if i not in (1,2,3) or i in candidates:
+        if i not in expected or i in candidates:
             raise ValueError("Unexpected checkpoint scope")
         filename=saved_root/f"shot-{i}.jpg"
         if digest(filename)!=row["scene_hash"] or not all(row.get(k) is True for k in (
@@ -141,8 +143,8 @@ def main():
         )):
             raise ValueError("Checkpoint review or exact image hash failed")
         candidates[i]=(filename,row)
-    if set(candidates)!={1,2,3}:
-        raise ValueError("Expected approved frames for original scenes one through three")
+    if set(candidates)!=expected:
+        raise ValueError("Expected seven exact approved frames; replace only scene six")
     clips=[]
     blocked=[]
     def save_checked(picture,row):
@@ -185,7 +187,9 @@ def main():
                     break
                 raw_issues=verdict.get("issues")
                 feedback="; ".join(str(x)[:140] for x in raw_issues[:4]) if isinstance(raw_issues,list) else "Fix style, mascot and required objects"
-                print(f"Scene {i}/8 rejected on visual checks, attempt {attempt+1}",flush=True)
+                fields=("style_match","no_ancient_person","prop_and_action_correct","no_text_or_ui")
+                failed=[k for k in fields if verdict.get(k) is not True]
+                print(f"Scene {i}/8 rejected on visual checks, attempt {attempt+1}: {failed or ['reviewer_hold']}",flush=True)
             else:
                 blocked.append((i,"visual checks did not pass"))
             if not accepted:
