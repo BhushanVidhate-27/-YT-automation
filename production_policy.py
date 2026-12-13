@@ -17,7 +17,7 @@ class ReviewRequired(ValueError):
 
 
 class SceneRepairPending(ReviewRequired):
-    """Only visual rejections remain; all accepted frames are checkpointed.""
+    """Only visual rejections remain; all accepted frames are checkpointed."""
 
 def failure_state(error):
     name=type(error).__name__
