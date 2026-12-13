@@ -206,6 +206,12 @@ def available_premises(variant, reserved, topics):
                 if source["id"] not in reserved and normalized(source["topic"]) not in topics]
 
     primary=list(premises(variant))
+    pick=os.getenv("SHORTS_EDITORIAL_PICK","")
+    if pick:
+        chosen=unused([row for row in primary if row["id"]==pick])
+        if not chosen:
+            raise ShortsTopicExhausted("Selected original topic is missing or already reserved")
+        return chosen
     available=unused(primary)
     if available:
         return available
@@ -257,6 +263,15 @@ def plan(variant,reserved,topics,*,preflight=None):
                 historical=profile in ("pdf-ancient-history",daily_life.GENRE)
                 if profile==daily_life.GENRE:
                     prompt=daily_life.RULES+"\nOriginal assigned angle: "+source["title"]+"\nArchaeological source notes: "+source["text"]+feedback
+                    if os.getenv("SHORTS_EDITORIAL_PICK")=="ancient-human-life-13":
+                        prompt += ("\nOpen directly with a sponge diver discovering marble columns, not treasure. "
+                                   "Use documentary reconstruction, not an invented eyewitness quote. "
+                                   "Storyboard a close-up of the diver's hand near a column groove, then a wider "
+                                   "reveal of parallel marble columns. Show shafts of light, suspended silt and "
+                                   "deliberate viewpoint changes, with readable silhouettes and legible props. "
+                                   "Keep the opening brisk and the narration concrete. End on the twist that "
+                                   "the wreck was carrying architecture. No claim about its destination. "
+                                   "Keep individual lines easy to say, around eight to ten words.")
                 elif historical:
                     from pdf_ancient_topics import RULES
                     prompt=RULES+"\nAssigned PDF title: "+source["title"]+"\nVerified source notes: "+source["text"]+feedback

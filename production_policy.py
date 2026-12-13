@@ -15,9 +15,17 @@ class TransientShortsError(RuntimeError):
 class ReviewRequired(ValueError):
     pass
 
+
+class SceneRepairPending(ReviewRequired):
+    """Only visual rejections remain; all accepted frames are checkpointed."""
+
 def failure_state(error):
     name=type(error).__name__
     if name in ("PromptBlocked","ReviewPending","ReviewRequired","EditorialRecoveryExhausted","EditorialClaimRejected","NarrationTimingError"):
+        return "review_required"
+    if name == "SceneRepairPending":
+        if os.getenv("SHORTS_UNATTENDED") == "true" and os.getenv("SHORTS_SCENE_RETRY_PASS") != "true":
+            return "scene_repair"
         return "review_required"
     if name == "ShortsTopicExhausted":
         return "inventory_exhausted"
@@ -66,7 +74,7 @@ def execute(script,args):
             ):
                 state = "transient"
         # Only explicit typed holds are nonfatal; unexpected/auth failures remain red.
-        if state not in ("deferred","review_required","transient","inventory_exhausted") or not os.getenv("GITHUB_ENV"):
+        if state not in ("deferred","review_required","transient","inventory_exhausted","scene_repair") or not os.getenv("GITHUB_ENV"):
             raise
         record(state)
         return state

@@ -226,13 +226,13 @@ def checkpoint(stage,fn):
 
 def image_first_keyframes():
     """Use actual generated stills with one reference-image DNA; shared across languages."""
-    from reference_video import render_still_assets, verify_scene_assets
+    from reference_video import render_short_keyframes, verify_scene_assets
     from shutil import copyfile
     brief, scripts=checked_plan()
-    shots=render_still_assets(
-        scripts["en"]["beats"],OUT,
-        orientation="portrait",
+    shots=render_short_keyframes(
+        scripts["en"]["beats"], OUT,
         locked_style=brief.get("style_lock"),
+        last_pass=os.getenv("SHORTS_SCENE_RETRY_PASS")=="true",
     )
     if len(shots)!=len(scripts["hi"]["beats"]):
         raise ValueError("Image-first English/Hindi beat count mismatch")

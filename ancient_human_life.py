@@ -58,6 +58,10 @@ TOPICS=(
   "ahXokfyHstY",
   "At Dhra near the Dead Sea in Jordan, excavators interpreted buildings dating to roughly 11,300–11,175 years ago as granaries in a predomestication context. The proposed raised floors could aid ventilation and limit rodents. Cultivation of wild cereals is possible; do not generalize to all places or claim farming was absent.",
   ("https://pmc.ncbi.nlm.nih.gov/articles/PMC2700141/",)),
+ ("sea","The shipwreck full of marble columns",
+  "1tI_412GzR4",
+  "In 1907, Greek sponge divers discovered the wreck near Mahdia, Tunisia in about 40 metres of water. The French Ministry of Culture dates the sinking to roughly 80 to 70 BCE and describes the cargo as several dozen marble columns, sculptures and furnishings. The depth helped make early excavation difficult; no exact intended destination, owner, storm or dialogue is established here. Underwater scenes are reconstructions.",
+  ("https://archeologie.culture.gouv.fr/archeo-sous-marine/en/heavy-gear-and-mahdia-shipwreck",)),
 )
 
 def enabled():

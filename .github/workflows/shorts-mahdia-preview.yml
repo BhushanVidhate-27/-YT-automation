@@ -1,0 +1,47 @@
+name: Mahdia divers — English preview only
+on:
+  push:
+    branches: ['ops/shorts-autopilot-preview-20261213']
+    paths: ['.github/workflows/shorts-mahdia-preview.yml']
+permissions:
+  actions: read
+  contents: read
+  packages: read
+concurrency:
+  group: shorts-daily-autopilot
+  cancel-in-progress: false
+jobs:
+  english:
+    if: ${{ github.run_attempt == 1 }}
+    uses: ./.github/workflows/es.yml
+    with:
+      unattended: true
+      verify_channel: false
+      full_pipeline: true
+      publish_public: false
+      test_private: false
+      legacy_test: false
+    secrets: inherit
+  repair:
+    needs: english
+    if: ${{ !cancelled() && needs.english.result == 'success' && (needs.english.outputs.autopilot_outcome == 'scene_repair' || needs.english.outputs.autopilot_outcome == 'transient') }}
+    uses: ./.github/workflows/es.yml
+    with:
+      unattended: true
+      retry_pass: true
+      verify_channel: false
+      full_pipeline: true
+      publish_public: false
+      test_private: false
+      legacy_test: false
+    secrets: inherit
+  result:
+    needs: [english, repair]
+    if: ${{ !cancelled() && github.run_attempt == 1 }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require fully reviewed preview
+        env:
+          FIRST: ${{ needs.english.outputs.autopilot_outcome }}
+          REPAIR: ${{ needs.repair.outputs.autopilot_outcome }}
+        run: test "$FIRST" = preview_passed || test "$REPAIR" = preview_passed
