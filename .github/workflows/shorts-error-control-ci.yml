@@ -24,6 +24,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install 'Pillow>=10,<13'
+      - run: python -m pip install 'Pillow>=11,<13' 'requests>=2.32,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
       - run: python -m py_compile shorts_timing.py shorts_bilingual.py shorts_stages.py cartoon_fiction.py manual_pipeline.py production_policy.py
-      - run: python -m unittest discover -s tests -p test_shorts_error_control.py -v
+      - name: Check the same discovery contract as both production jobs
+        run: |
+          ANCIENT_HUMAN_LIFE_TOPIC_MODE=false python -m unittest discover -s tests -p test_pdf_ancient_topics.py -v
+          python -m unittest discover -s tests -p test_ancient_human_life.py -v
+      - name: Check recovery states and reject missing or stale upload receipts
+        run: |
+          python -m unittest discover -s tests -p test_shorts_error_control.py -v
+          python -m unittest discover -s tests -p test_production_policy.py -v
+          python -m unittest discover -s tests -p test_shorts_release_outcome.py -v
