@@ -1,4 +1,4 @@
-name: Shorts autopilot end-to-end preview only
+name: Shorts autopilot end-to-end preview (delivery locked)
 on:
   push:
     branches: ['ops/shorts-autopilot-preview-20261213']

@@ -495,4 +495,6 @@ def deliver(code):
 
 if __name__=="__main__":
     stage,code=sys.argv[1:]
+    if stage == "deliver" and os.getenv("SHORTS_PREVIEW_ONLY") == "true":
+        raise SystemExit("Delivery is disabled in preview validation")
     {"discover":discover,"images":images,"review":review,"deliver":deliver,"check-short-resume":check_short_resume}[stage](code)

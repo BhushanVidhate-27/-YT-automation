@@ -69,6 +69,7 @@ jobs:
     timeout-minutes: 340
     env:
       KAGGLE_IMAGE_BACKUP: 'false'
+      SHORTS_PREVIEW_ONLY: 'true'
       SHORTS_UNATTENDED: ${{ inputs.unattended && 'true' || 'false' }}
       MANUAL_FULL_PIPELINE: ${{ inputs.full_pipeline && 'true' || 'false' }}
       MANUAL_PRIVATE_TEST: ${{ inputs.full_pipeline && inputs.test_private && !inputs.publish_public && !inputs.legacy_test && 'true' || 'false' }}
@@ -305,6 +306,23 @@ jobs:
             short_output/manual_image_review.json
           if-no-files-found: error
           retention-days: 7
+
+      - name: Save selected preview to isolated Drive folder and verify private upload
+        if: ${{ env.SHORTS_PREVIEW_ONLY != 'true' && success() && env.PRODUCTION_HOLD == '' && (inputs.legacy_test && !inputs.verify_channel) }}
+        run: |
+          python migration_private_test.py es short_output/short_en.mp4
+
+      - name: Save approved output and conditionally publish to verified channel
+        id: publish_short
+        if: ${{ env.SHORTS_PREVIEW_ONLY != 'true' && success() && env.PRODUCTION_HOLD == '' && (inputs.full_pipeline && !inputs.verify_channel && !inputs.legacy_test) }}
+        timeout-minutes: 40
+        run: python -u manual_pipeline.py deliver es
+
+      - name: Require verified receipt for public Shorts
+        if: ${{ env.SHORTS_PREVIEW_ONLY != 'true' && !cancelled() && !failure() && env.MANUAL_PUBLIC_RELEASE == 'true' && !inputs.verify_channel && !inputs.unattended }}
+        env:
+          PUBLISH_STEP_OUTCOME: ${{ steps.publish_short.outcome }}
+        run: python -u shorts_release_outcome.py
 
       - name: Preserve Shorts assets after interruption
         id: save_short_recovery
