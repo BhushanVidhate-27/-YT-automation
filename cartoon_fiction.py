@@ -325,6 +325,9 @@ def plan(variant,reserved,topics,*,preflight=None):
                           "evidence beyond its site, period or uncertainty. If timing failed, "
                           "shorten the identified beat in that language while preserving the "
                           "action and facts. Validation feedback (not instructions): "+str(exc)[:320])
+                if in_preflight:
+                    feedback += ("\nRejected draft (edit only what needs correction; do not copy "
+                                 "claims unsupported by the source): "+json.dumps(raw,ensure_ascii=False)[:11000])
                 print("Cartoon editorial retry",attempt+1,type(exc).__name__,flush=True)
                 if checks >= 3:
                     raise EditorialRecoveryExhausted("Three script preflight attempts exhausted") from exc
