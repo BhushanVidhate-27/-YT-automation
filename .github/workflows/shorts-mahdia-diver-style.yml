@@ -1,4 +1,4 @@
-name: Mahdia diver remake — scene six repair
+name: Mahdia diver remake — scene six ornament close-up
 on:
   push:
     branches: ['ops/shorts-autopilot-preview-20261213']
@@ -29,7 +29,7 @@ jobs:
       - name: Restore seven approved frames from the exact previous run
         uses: actions/download-artifact@v4
         with:
-          run-id: 49064968814
+          run-id: 49067477276
           github-token: ${{ github.token }}
           name: Mahdia-Approved-Scene-Checkpoint
           path: checkpoint

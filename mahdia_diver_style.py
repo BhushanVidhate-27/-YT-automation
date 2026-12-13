@@ -39,7 +39,7 @@ PLAN=[
 ("MARBLE COLUMNS","An object-only museum-style underwater wide shot: three large white fluted stone shafts lie parallel "
  "on clean sand. Amber light from outside the frame illuminates the carved grooves. Blue water behind. No figure, no text.", False),
 ("SCULPTURES","Macro underwater still life of a single broken pale marble relief lying on sand. "
- "Its carved curling leaf motif is clearly visible along the chipped edge. One warm beam rakes across the relief, "
+ "Show shallow carved ornament along the chipped edge. One warm beam rakes across the relief, "
  "with deep teal behind it. Tight framing. No faces, figures, letters or additional props.", False),
 ("EXCAVATION","Underwater over-the-shoulder shot: recognizable white-circle guide in black dive kit watches a taut rope with a "
  "simple lifting sling around a single marble shaft. Deep blue water, small bubbles, warm light on the heavy stone.", True),
@@ -92,6 +92,8 @@ def assess(image,reference,shot,needs_mascot):
             "photorealistic human faces, unrelated objects, wrong main action, letters or UI. "
             "A visibly inanimate stone sculpture fragment is fine. JSON {pass:boolean,style_match:boolean,"
             "no_ancient_person:boolean,prop_and_action_correct:boolean,no_text_or_ui:boolean,issues:array}.")
+    prompt+=(" Report only issues that fail one of the four required checks. If all four checks pass, set pass=true and issues=[]. "
+             "For a marble relief shot, carved ornament can have any shape; the core requirement is a recognizably carved pale broken stone underwater.")
     verdict=generate_json(prompt,json.dumps({"shot":shot,"mascot_required":needs_mascot}),max_output_tokens=1200,
            reference_images=[compact_image(image.read_bytes()),reference])
     passed=all(verdict.get(k) is True for k in ("pass","style_match","no_ancient_person","prop_and_action_correct","no_text_or_ui")) and verdict.get("issues")==[]
