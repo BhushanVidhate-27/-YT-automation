@@ -1,0 +1,106 @@
+name: Qutb Minar Hindi — private long preview
+on:
+  push:
+    branches: ['drafts/dec14-qutb-hindi']
+    paths: ['.github/workflows/dec14-qutb-hindi.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: shorts-daily-autopilot
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      PYTHONPATH: .
+      PUBLISH: 'false'
+      IMAGE_PROVIDER: cloudflare
+      CF_OWNER_CONFIRMED_FREE_ONLY: 'true'
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_HINDI }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+      GOOGLE_TTS_VOICE_HI: Kore
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+      GEMINI_MODEL: gemini-3.5-flash-lite
+      VIDEO_WIDTH: '1920'
+      VIDEO_HEIGHT: '1080'
+      VIDEO_RENDERER: ffmpeg
+      ENABLE_STOCK_MEDIA: 'false'
+      ENABLE_STICKMAN_PILOT: 'false'
+      MAX_IMAGE_REQUESTS: '24'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install established media tools
+        run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg libsndfile1 fonts-noto-core
+          python -m pip install --timeout 25 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1' 'google-api-python-client>=2,<3'
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            output/checkpoints
+            output/scenes/image_*.jpg
+            output/scenes/image_*.source.json
+          key: qutb-minar-hi-dec14-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            qutb-minar-hi-dec14-v1-${{ github.run_id }}-
+      - name: Validate and render the source-locked episode
+        run: |
+          python -m py_compile creative/dec14-qutb-hindi/run.py
+          python -m unittest discover -s tests -p 'test_long_form_pacing.py'
+          python -u creative/dec14-qutb-hindi/run.py
+      - name: Verify private render receipt and media hash
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          out=Path("output")
+          receipt=json.loads((out/"long-preview-receipt.json").read_text())
+          movie=out/"Qutb-Minar-Hindi-Preview.mp4"
+          with movie.open("rb") as stream:
+              digest=hashlib.file_digest(stream,"sha256").hexdigest()
+          images=receipt.get("approved_images",{})
+          if (receipt.get("passed") is not True or receipt.get("published") is not False
+              or receipt.get("voice")!="Kore" or receipt.get("unique_illustrations")!=20
+              or not 280<=receipt.get("seconds",0)<=480
+              or set(images)!={str(i) for i in range(1,21)}
+              or len({row["sha"] for row in images.values()})!=20
+              or digest!=receipt.get("sha256")):
+              raise RuntimeError("Private preview receipt or media hash mismatch")
+          print("PRIVATE_PREVIEW_HASH_VERIFIED",digest,"seconds",receipt["seconds"],"voice",receipt["voice"],"illustrations",len(images))
+          PY
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && failure() }}
+        with:
+          path: |
+            output/checkpoints
+            output/scenes/image_*.jpg
+            output/scenes/image_*.source.json
+          key: qutb-minar-hi-dec14-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && failure() }}
+        with:
+          name: Qutb-Minar-Hindi-Checkpoint
+          path: |
+            output/checkpoints
+            output/qutb-contact.jpg
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Qutb-Minar-Hindi-Private-Preview
+          path: |
+            output/Qutb-Minar-Hindi-Preview.mp4
+            output/captions_hi.srt
+            output/qutb-contact.jpg
+            output/long-preview-receipt.json
+          if-no-files-found: error
+          retention-days: 14
