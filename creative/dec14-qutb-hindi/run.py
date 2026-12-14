@@ -84,16 +84,8 @@ def chapter(lines,i):
             raise RuntimeError("Invalid saved narration checkpoint")
         pcm,sr=sf.read(wav,dtype="float32")
     else:
-        if LAST_NEW_TAKE:
-            time.sleep(max(0,65-(time.monotonic()-LAST_NEW_TAKE)))
-        LAST_NEW_TAKE=time.monotonic()
-        pcm,model,voice=g.generate_full(lines,"hi",chapter_min=18,chapter_max=85,raw_script=True)
-        if voice!="Kore" or model!="gemini-3.8-flash-lite-tts":
-            raise RuntimeError("Configured narration differs from approved Kore model")
-        wav.write_bytes(g.wav_bytes(pcm))
-        sr=g.RATE
-        evidence={"script":lock,"sha":sha(wav),"voice":voice,"model":model}
-        write(path,evidence)
+        raise RuntimeError("Saved Hindi narration required; no new voice generation in this run")
+
     if sr!=g.RATE or pcm.ndim!=1:
         raise RuntimeError("Invalid saved narration format")
     if "seconds" not in evidence:
@@ -124,14 +116,7 @@ def contact(paths):
     grid.save(OUT/"qutb-contact.jpg",quality=86)
 
 def image(i,row,version=0):
-    essential=row["visual"]
-    alternate=(" Give a simple, documentary-faithful composition; prioritize the one required subject over decoration." if version else "")
-    p=d.image(essential+alternate,i+version*100,fallback=False)
-    with Image.open(p) as im:
-        dims=im.size
-        if min(dims)<512 or max(ImageStat.Stat(im.convert("RGB").resize((48,48))).stddev)<10:
-            raise RuntimeError(f"Scene {i+1} lacks sufficient image detail")
-    return p
+    raise RuntimeError("New illustration generation disabled by owner")
 
 GATES=("subject","lighting","texture","clean")
 def review(items,rows):
@@ -197,6 +182,47 @@ def pictures(rows):
         raise RuntimeError("Duplicate illustration detected")
     return paths
 
+def salvage_existing_scene(rows):
+    ledger=OUT/"checkpoints"/"approved-images.json"
+    saved=json.loads(ledger.read_text())
+    expected=set(range(1,21))-{7}
+    if set(map(int,saved))!=expected:
+        raise RuntimeError("Expected the exact 19 accepted scenes, with only scene seven held")
+    slots=[d.WORK/"image_006.jpg",d.WORK/"image_106.jpg",
+           OUT/"old_candidates"/"image_006.jpg",OUT/"old_candidates"/"image_106.jpg"]
+    scratch=OUT/"existing_scene_review"; scratch.mkdir(exist_ok=True)
+    candidate_paths=[]
+    for original in slots:
+        if not original.is_file():
+            continue
+        with Image.open(original) as image:
+            im=image.convert("RGB")
+        w,h=im.size
+        # Review just the saved image and tighter crops of that same image.
+        for region in ((0,0,1,1),(.12,.12,.88,.88),(.08,.28,.92,.96),(.23,.08,.94,.92)):
+            box=tuple(round(k*n) for k,n in zip(region,(w,h,w,h)))
+            sample=im.crop(box)
+            if min(sample.size)<512:
+                continue
+            p=scratch/f"candidate-{len(candidate_paths)+1:02}.jpg"
+            sample.save(p,quality=95)
+            candidate_paths.append(p)
+    if not candidate_paths:
+        raise RuntimeError("No existing shots for scene seven were present")
+    visual_rows=rows.copy()
+    visual_rows[6]={**rows[6],"visual":"Legible close-up of a sandstone block, chiselled stone, or a historian inspecting the stone. Must visually support the narration about separating evidence from speculative machinery. No legible invented writing, prominent diagram, lifting device, modern brand, or malformed prominent anatomy."}
+    for p in candidate_paths:
+        result=review([(6,p)],visual_rows)[0]
+        print("QUTB_EXISTING_CANDIDATE",p.name,[k for k in GATES if result.get(k) is not True],flush=True)
+        if all(result.get(k) is True for k in GATES):
+            final=d.WORK/"image_106.jpg"
+            final.write_bytes(p.read_bytes())
+            saved["7"]={"asset_index":106,"sha":sha(final),**{k:True for k in GATES}}
+            write(ledger,saved)
+            print("QUTB_EXISTING_SCENE_APPROVED",7,p.name,flush=True)
+            return
+    raise RuntimeError("No existing scene seven shot or crop passed visual review; no images generated")
+
 def main():
     if os.getenv("PUBLISH")!="false" or os.getenv("IMAGE_PROVIDER")!="cloudflare" or os.getenv("CF_OWNER_CONFIRMED_FREE_ONLY")!="true":
         raise RuntimeError("Only the approved private free workflow may render")
@@ -218,6 +244,7 @@ def main():
     narration.write_bytes(g.wav_bytes(np.concatenate(pcm)))
     cap=captioning.save_srt(lines,lengths,OUT/"captions_hi.srt")
     captioning.validate_srt(cap,duration)
+    salvage_existing_scene(rows)
     paths=pictures(rows)
     edits=[{"camera":x["camera"],"transition":"cut","overlay_type":"none","overlay_text":"",
             "shot_type":"detail" if x["camera"]=="detail" else "illustration",

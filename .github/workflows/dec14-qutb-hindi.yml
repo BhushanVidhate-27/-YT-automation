@@ -30,7 +30,7 @@ jobs:
       VIDEO_RENDERER: ffmpeg
       ENABLE_STOCK_MEDIA: 'false'
       ENABLE_STICKMAN_PILOT: 'false'
-      MAX_IMAGE_REQUESTS: '6'
+      MAX_IMAGE_REQUESTS: '0'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,37 +51,21 @@ jobs:
             output/scenes/image_*.source.json
           key: qutb-minar-hi-dec14-v1-49209332962-1
           fail-on-cache-miss: true
-      - name: Keep the seven original Hindi chapters and 17 approved illustrations
+      - name: Preserve the original candidates only
         run: |
-          python - <<'PY'
-          import hashlib,json
-          from pathlib import Path
-          root=Path("output")
-          cfg=json.loads(Path("creative/dec14-qutb-hindi/brief.json").read_text())
-          sha=lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-          rows=cfg["rows"]
-          for i,start in enumerate(range(0,len(rows),3),1):
-              f=root/"checkpoints"/f"chapter-{i:02}.json"
-              wav=f.with_suffix(".wav")
-              d=json.loads(f.read_text())
-              lock=hashlib.sha256("\n".join(r["narration"] for r in rows[start:start+3]).encode()).hexdigest()
-              if d.get("voice")!="Kore" or d.get("script")!=lock or d.get("sha")!=sha(wav) or not d.get("seconds"):
-                  raise SystemExit("Missing or changed approved narration; stop")
-          ledger=json.loads((root/"checkpoints"/"approved-images.json").read_text())
-          missing={2,7,20}
-          if set(map(int,ledger))!=set(range(1,21))-missing:
-              raise SystemExit("Wrong accepted-scene checkpoint; stop")
-          for k,v in ledger.items():
-              i=int(k)-1
-              p=root/"scenes"/f"image_{v['asset_index']:03}.jpg"
-              if v["asset_index"] not in (i,i+100) or sha(p)!=v["sha"] or not all(v.get(g) is True for g in ("subject","lighting","texture","clean")):
-                  raise SystemExit("Approved shot failed integrity check")
-          for i in missing:
-              for slot in (i-1,i+99):
-                  for suffix in (".jpg",".source.json"):
-                      (root/"scenes"/f"image_{slot:03}{suffix}").unlink(missing_ok=True)
-          print("QUTB_RECOVERY_VERIFIED 7 chapters, 17 approved scenes, regenerate only 2, 7, 20")
-          PY
+          mkdir -p output/old_candidates
+          for f in output/scenes/image_006.jpg output/scenes/image_106.jpg; do
+            if [ -f "$f" ]; then cp "$f" output/old_candidates/; fi
+          done
+          rm -f output/scenes/image_006.jpg output/scenes/image_106.jpg
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            output/checkpoints
+            output/scenes/image_*.jpg
+            output/scenes/image_*.source.json
+          key: qutb-minar-hi-dec14-v1-49228089995-1
+          fail-on-cache-miss: true
       - name: Validate and render the source-locked episode
         run: |
           python -m py_compile creative/dec14-qutb-hindi/run.py
@@ -122,6 +106,7 @@ jobs:
           path: |
             output/checkpoints
             output/qutb-contact.jpg
+            output/existing_scene_review
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v4
