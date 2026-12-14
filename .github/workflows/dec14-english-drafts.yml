@@ -1,0 +1,178 @@
+name: English draft only — Baiae Short and ancient dental care long
+on:
+  push:
+    branches: ['drafts/dec14-english-baiae-dental']
+    paths: ['.github/workflows/dec14-english-drafts.yml', 'creative/dec14-english-drafts/**']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: shorts-daily-autopilot
+  cancel-in-progress: false
+env:
+  PYTHONPATH: .
+  PUBLISH: 'false'
+  SHORTS_PUBLIC_UPLOAD: 'false'
+  MANUAL_PUBLIC_RELEASE: 'false'
+  MANUAL_PRIVATE_TEST: 'false'
+  IMAGE_PROVIDER: cloudflare
+  CF_OWNER_CONFIRMED_FREE_ONLY: 'true'
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_ENGLISH }}
+  GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+  GOOGLE_TTS_VOICE_EN: Charon
+  GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+  GEMINI_MODEL: gemini-3.5-flash-lite
+  VIDEO_RENDERER: ffmpeg
+  ENABLE_STOCK_MEDIA: 'false'
+  ENABLE_STICKMAN_PILOT: 'false'
+jobs:
+  short:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      VIDEO_WIDTH: '1920'
+      VIDEO_HEIGHT: '1080'
+      MAX_IMAGE_REQUESTS: '9'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install the established production media runtime
+        run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg libsndfile1 fonts-noto-core
+          python -m pip install --timeout 25 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1' 'google-api-python-client>=2,<3'
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            short_output
+          key: en-dec14-short-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            en-dec14-short-v1-${{ github.run_id }}-
+      - name: Render the source-locked private draft
+        run: |
+          python -m py_compile creative/dec14-english-drafts/baiae.py
+          python -m unittest discover -s tests -p 'test_long_form_pacing.py'
+          python -u creative/dec14-english-drafts/baiae.py
+      - name: Verify media digest, duration, voice, scene count and private visibility
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          root=Path("short_output")
+          r=json.loads((root/"private-receipt.json").read_text())
+          with (root/"Baiae-English-Short.mp4").open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
+          if (r.get("passed") is not True or r.get("published") is not False
+              or r.get("voice")!="Charon" or r.get("unique_illustrations")!=7
+              or not 32<=r.get("seconds",0)<=53 or len(r.get("sources",[]))<2 or digest!=r.get("sha256")):
+              raise RuntimeError("Private draft receipt or media digest mismatch")
+          print("BAIAE_PRIVATE_VERIFIED",digest,"seconds",r["seconds"],"voice",r["voice"],"illustrations",r["unique_illustrations"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Baiae-English-Short-Private
+          path: |
+            short_output/Baiae-English-Short.mp4
+            short_output/private-receipt.json
+            short_output/baiae.srt
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && failure() }}
+        with:
+          path: |
+            short_output
+          key: en-dec14-short-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && failure() }}
+        with:
+          name: English-short-checkpoint
+          path: |
+            short_output/voice_alignment_en.json
+            short_output/approved.json
+            short_output/*.wav
+            short_output/*.jpg
+          if-no-files-found: ignore
+          retention-days: 7
+  long:
+    needs: short
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      VIDEO_WIDTH: '1920'
+      VIDEO_HEIGHT: '1080'
+      MAX_IMAGE_REQUESTS: '24'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install the established production media runtime
+        run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg libsndfile1 fonts-noto-core
+          python -m pip install --timeout 25 'Pillow>=11,<14' 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1' 'google-api-python-client>=2,<3'
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            output/checkpoints
+            output/scenes/image_*.jpg
+            output/scenes/image_*.source.json
+            output/dental-contact.jpg
+          key: en-dec14-long-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            en-dec14-long-v1-${{ github.run_id }}-
+      - name: Render the source-locked private draft
+        run: |
+          python -m py_compile creative/dec14-english-drafts/dental.py
+          python -m unittest discover -s tests -p 'test_long_form_pacing.py'
+          python -u creative/dec14-english-drafts/dental.py
+      - name: Verify media digest, duration, voice, scene count and private visibility
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          root=Path("output")
+          r=json.loads((root/"long-preview-receipt.json").read_text())
+          with (root/"Ancient-Dental-Care-English-Preview.mp4").open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
+          if (r.get("passed") is not True or r.get("published") is not False
+              or r.get("voice")!="Charon" or r.get("unique_illustrations")!=20
+              or not 170<=r.get("seconds",0)<=270 or len(r.get("sources",[]))<2 or digest!=r.get("sha256")):
+              raise RuntimeError("Private draft receipt or media digest mismatch")
+          print("DENTAL_PRIVATE_VERIFIED",digest,"seconds",r["seconds"],"voice",r["voice"],"illustrations",r["unique_illustrations"])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ancient-Dental-Care-English-Private
+          path: |
+            output/Ancient-Dental-Care-English-Preview.mp4
+            output/long-preview-receipt.json
+            output/captions_en.srt
+            output/dental-contact.jpg
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && failure() }}
+        with:
+          path: |
+            output/checkpoints
+            output/scenes/image_*.jpg
+            output/scenes/image_*.source.json
+            output/dental-contact.jpg
+          key: en-dec14-long-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && failure() }}
+        with:
+          name: English-long-checkpoint
+          path: |
+            output/checkpoints
+            output/dental-contact.jpg
+          if-no-files-found: ignore
+          retention-days: 7

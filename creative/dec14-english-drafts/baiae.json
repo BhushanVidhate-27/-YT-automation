@@ -1,0 +1,45 @@
+{
+  "title": "The Roman Floor You Have to Dive to See",
+  "language": "en",
+  "sources": [
+    "https://www.parcoarcheologicosommersodibaia.it/en/archeology/",
+    "https://www.parcoarcheologicosommersodibaia.it/en/visit-the-submerged-park-of-baia/"
+  ],
+  "rows": [
+    {
+      "narration": "These tiles once belonged to a Roman villa. Now you need a mask to see them.",
+      "visual": "A single underwater diver mask and hand-lit Roman geometric mosaic floor foreground, with one small fish moving above the floor; immediately legible reveal, no text",
+      "camera": "push_in"
+    },
+    {
+      "narration": "This is Baiae, near Naples. It was a resort on the coast.",
+      "visual": "Illustrated reconstruction of Baiae from offshore in Roman times, coastal villas and clear shore, Mediterranean setting, no modern people or technology",
+      "camera": "reveal"
+    },
+    {
+      "narration": "The coast didn't disappear in one dramatic wave. The land itself sank.",
+      "visual": "Two aligned highlights in a single physical museum model, a coastal villa on a lowering land platform while waterline is unchanged; no annotations, no giant wave",
+      "camera": "detail"
+    },
+    {
+      "narration": "The area is volcanic, and the ground can slowly rise or fall. That's called bradyseism.",
+      "visual": "Elegant museum cutaway model of a volcanic coastline with a stable horizontal waterline and layered earth beneath a simple Roman villa, no eruption, no text",
+      "camera": "push_in"
+    },
+    {
+      "narration": "As the coast sank, rooms, paths, and mosaics ended up underwater.",
+      "visual": "Underwater camera view passing through low Roman villa foundations, stone roadway visible beyond and sea grass between blocks, no overgrown temples or submerged skyscrapers",
+      "camera": "reveal"
+    },
+    {
+      "narration": "Today, divers can still visit. The fish swim over floors that Romans once walked across.",
+      "visual": "Wide portrait underwater shot, recognizable black-and-white Roman mosaic floor with fish gently drifting above it, no statues, strongest foreground detail",
+      "camera": "detail"
+    },
+    {
+      "narration": "That's the eerie part. The sea didn't just hide a ship. It took a neighborhood.",
+      "visual": "Quiet final portrait wide shot over the underwater walls of multiple adjacent ruined buildings with diffuse sunlight from the water surface, no intact fantasy city",
+      "camera": "wide"
+    }
+  ]
+}
