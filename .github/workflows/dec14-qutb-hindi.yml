@@ -2,7 +2,7 @@ name: Qutb Minar Hindi — private long preview
 on:
   push:
     branches: ['drafts/dec14-qutb-hindi']
-    paths: ['.github/workflows/dec14-qutb-hindi.yml']
+    paths: ['.github/workflows/dec14-qutb-hindi.yml', 'creative/dec14-qutb-hindi/run.py']
 permissions:
   contents: read
   actions: read

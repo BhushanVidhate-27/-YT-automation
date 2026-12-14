@@ -87,7 +87,7 @@ def chapter(lines,i):
         if LAST_NEW_TAKE:
             time.sleep(max(0,65-(time.monotonic()-LAST_NEW_TAKE)))
         LAST_NEW_TAKE=time.monotonic()
-        pcm,model,voice=g.generate_full(lines,"hi",chapter_min=35,chapter_max=125,raw_script=True)
+        pcm,model,voice=g.generate_full(lines,"hi",chapter_min=18,chapter_max=85,raw_script=True)
         if voice!="Kore" or model!="gemini-3.8-flash-lite-tts":
             raise RuntimeError("Configured narration differs from approved Kore model")
         wav.write_bytes(g.wav_bytes(pcm))
@@ -208,8 +208,8 @@ def main():
     lines=[r["narration"] for r in rows]
     lengths=[]
     pcm=[]
-    for i,start in enumerate(range(0,len(lines),4),1):
-        samples,times=chapter(lines[start:start+4],i)
+    for i,start in enumerate(range(0,len(lines),3),1):
+        samples,times=chapter(lines[start:start+3],i)
         pcm.append(samples); lengths.extend(times)
     duration=sum(lengths)
     if not 280<=duration<=480:
