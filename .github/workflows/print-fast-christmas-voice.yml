@@ -1,0 +1,85 @@
+name: Print Fast Christmas launch narration (private artifact only)
+on:
+  push:
+    branches: ['drafts/print-fast-christmas-voice-20261216']
+    paths: ['.github/workflows/print-fast-christmas-voice.yml']
+permissions:
+  contents: read
+concurrency:
+  group: print-fast-christmas-voice-20261216
+  cancel-in-progress: false
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY_ENGLISH }}
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-lite-tts
+      GOOGLE_TTS_VOICE_EN: Charon
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the existing voice workflow dependencies
+        run: python -m pip install 'requests>=2,<3' 'numpy>=1.26,<3' 'soundfile>=0.12,<1'
+      - name: Generate one continuous English take and check the script
+        run: |
+          python - <<'PY'
+          import base64, hashlib, io, json, os, re, sys
+          from pathlib import Path
+          import numpy as np
+          import soundfile as sf
+          sys.path.insert(0, str(Path("creative/new-shorts-dec05").resolve()))
+          import shorts_google_voice as g
+          lines = [
+              "Still chasing files at the print counter?",
+              "Meet Print Fast, built for print shops.",
+              "Customers scan your shop QR and upload from their phones.",
+              "Orders land in one queue. Click print and get paid at the counter.",
+              "Try Print Fast free through December twenty-fifth. Grab the Christmas deal.",
+          ]
+          model=os.environ["GOOGLE_TTS_MODEL"]; voice=os.environ["GOOGLE_TTS_VOICE_EN"]
+          prompt=("Read only the copy after SCRIPT aloud. A warm, confident, conversational "
+                  "English product launch. Sound like a shop owner recommending something useful, "
+                  "not a radio announcer. Brisk, around 155 words a minute. Breathe briefly between "
+                  "the five paragraphs. Say QR as Q R. No other words, music, or effects.\n\nSCRIPT:\n"
+                  +"\n\n".join(lines))
+          payload={"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{
+              "responseModalities":["AUDIO"],"speechConfig":{"voiceConfig":{
+                  "prebuiltVoiceConfig":{"voiceName":voice}}}}}
+          clips=[]
+          for part in g.request(model,payload):
+              item=part.get("inlineData",{}); mime=item.get("mimeType","").lower()
+              if part.get("thought") or not mime.startswith("audio/"): continue
+              raw=base64.b64decode(item["data"],validate=True)
+              if raw.startswith(b"RIFF") or "wav" in mime:
+                  a,sr=sf.read(io.BytesIO(raw),dtype="float32")
+                  assert sr==g.RATE and a.ndim==1
+              else:
+                  assert mime.startswith(("audio/l16","audio/pcm")) and len(raw)%2==0
+                  rate=re.search(r"rate\s*=\s*(\d+)",mime)
+                  assert not rate or int(rate[1])==g.RATE
+                  a=np.frombuffer(raw,dtype="<i2").astype(np.float32)/32768
+              clips.append(a)
+          assert clips,"No speech returned"
+          a=np.concatenate(clips)
+          assert np.isfinite(a).all() and 13 <= len(a)/g.RATE <= 36 and np.max(np.abs(a))>.02
+          out=Path("print-fast-voice"); out.mkdir()
+          wav=g.wav_bytes(a)
+          (out/"voice.wav").write_bytes(wav)
+          alignment={}
+          try:
+              alignment=g.measure(a,lines)
+          except Exception as e:
+              print("Alignment unavailable:",type(e).__name__)
+          (out/"voice.json").write_text(json.dumps({"model":model,"voice":voice,"duration":len(a)/g.RATE,
+              "sha256":hashlib.sha256(wav).hexdigest(),"script":lines,"alignment":alignment},indent=2))
+          print("Private narration ready:",voice,round(len(a)/g.RATE,2), "seconds")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: print-fast-christmas-charon
+          path: print-fast-voice/
+          if-no-files-found: error
+          retention-days: 7
