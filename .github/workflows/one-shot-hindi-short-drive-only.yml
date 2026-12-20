@@ -1,0 +1,191 @@
+name: Hindi Short draft without YouTube sign-in
+on:
+  push:
+    branches: ['draft/hindi-short-drive-only-20261220']
+    paths: ['.github/workflows/one-shot-hindi-short-drive-only.yml']
+
+permissions:
+  contents: read
+  packages: read
+  actions: read
+concurrency:
+  group: migration-hs
+  cancel-in-progress: false
+jobs:
+  generate:
+    if: ${{ github.run_attempt == 1 && github.event.before == '14360d46f0861f391bd1d0860a2d8879cea8b15c' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      KAGGLE_IMAGE_BACKUP: 'false'
+      MANUAL_FULL_PIPELINE: 'true'
+      MANUAL_PRIVATE_TEST: 'false'
+      MANUAL_PUBLIC_RELEASE: 'false'
+      LEGACY_TEST: 'false'
+      MIGRATION_LANGUAGE: 'hi'
+      SHORTS_RESUME_RUN_ID: ''
+      SHORTS_CAPTION_STYLE: ${{ vars.SHORTS_CAPTION_STYLE || 'auto' }}
+      PYTHONUNBUFFERED: '1'
+      SHORTS_PUBLIC_UPLOAD: 'false'
+      SHORTS_GPU_RECOVERY_DIR: short_output/kaggle_pending
+      ALLOW_DEFAULT_SHORTS_THUMBNAIL: 'true'
+      SHORTS_CATALOG_REQUIRED: 'true'
+      CARTOON_MODE: 'true'
+      ANCIENT_HUMAN_LIFE_TOPIC_MODE: 'false'
+      SHORTS_TOPIC_VARIANT: 'v2'
+      PDF_TOPIC_MODE: 'true'
+      REFERENCE_IMAGE_PROVIDER: cloudflare
+      MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
+      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      MODEL_NAME: ${{ secrets.MODEL_NAME }}
+      GEMINI_API_KEY: ${{ (false && secrets.GEMINI_API_KEY) || (!false && secrets.GEMINI_API_KEY_HINDI) || '' }}
+      SHORTS_VOICE_PROVIDER: google
+      SHORTS_VOICE_PROVIDER_EN: legacy
+      GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
+      GOOGLE_TTS_VOICE: Charon
+      GOOGLE_TTS_VOICE_HI: Kore
+      GOOGLE_ALIGN_MODEL: gemini-3.5-flash-lite
+      IMAGE_FIRST_MODE: 'true'
+      REFERENCE_DRIVE_FOLDER_ID: '16oFJ1TyQr4Qr7kcLgRwz_D45OeFt68pf'
+      REFERENCE_ASSETS_READY: ${{ vars.REFERENCE_ASSETS_READY || 'true' }}
+      ENABLE_PAID_IMAGE_API: 'false'
+      GEMINI_IMAGE_MODEL: ${{ vars.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image' }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_BACKUP }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_BACKUP }}
+      GOOGLE_CLIENT_ID: ${{ (false && secrets.GOOGLE_CLIENT_ID) || (!false && secrets.GOOGLE_CLIENT_ID_HINDI) || '' }}
+      GOOGLE_CLIENT_SECRET: ${{ (false && secrets.GOOGLE_CLIENT_SECRET) || (!false && secrets.GOOGLE_CLIENT_SECRET_HINDI) || '' }}
+      GOOGLE_DRIVE_REFRESH_TOKEN: ${{ (false && secrets.GOOGLE_DRIVE_REFRESH_TOKEN) || (!false && secrets.GOOGLE_DRIVE_REFRESH_TOKEN_HINDI) || '' }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ (false && vars.GOOGLE_DRIVE_FOLDER_ID) || (!false && vars.GOOGLE_DRIVE_FOLDER_ID_HINDI) || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Shorts media runtime without GHCR
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fonts-noto-extra fontconfig libsndfile1
+          python -m pip install --retries 5 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python -m pip install --retries 5 -r requirements.txt 'kaggle==2.2.5' 'six==1.17.0'
+          python -m pip check
+          python -c "import torch, kokoro, PIL, requests, soundfile, googleapiclient, edge_tts; assert not torch.cuda.is_available()"
+          ffprobe -version
+      - name: Validate manual production mode
+        run: |
+          python - <<'PY'
+          import os
+          if os.getenv("MANUAL_FULL_PIPELINE") == "true" and os.getenv("LEGACY_TEST") == "true":
+              raise SystemExit("Full pipeline cannot use legacy credentials")
+          import re
+          resume=os.getenv('SHORTS_RESUME_RUN_ID','')
+          if resume and (not re.fullmatch(r'[0-9]+',resume) or os.getenv('MANUAL_PUBLIC_RELEASE')!='true'):
+              raise SystemExit('Recovery requires an original numeric run ID and explicit full public production')
+          PY
+      - name: Validate current discovery and legacy PDF recovery
+        if: ${{ !false }}
+        run: |
+          ANCIENT_HUMAN_LIFE_TOPIC_MODE=false python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+          python -m unittest discover -s tests -p 'test_ancient_human_life.py' -v
+          python -m unittest discover -s tests -p 'test_reference_video.py' -v
+      - name: Validate code before expensive generation
+        if: ${{ !false }}
+        run: |
+          python -m py_compile shorts_*.py kaggle_motion.py kaggle_motion_worker.py manual_pipeline.py production_policy.py packaging_delivery.py
+          python -m unittest discover -s tests -p 'test_shorts_*.py'
+      - name: Verify runtime and configuration
+        if: ${{ !false }}
+        run: |
+          ffmpeg -hide_banner -filters 2>/dev/null | grep subtitles
+          fc-match 'Noto Sans Devanagari'
+          python - <<'PY'
+          import os
+          required = "CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN GEMINI_API_KEY GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_DRIVE_REFRESH_TOKEN GOOGLE_DRIVE_FOLDER_ID".split()
+          if not os.getenv("GEMINI_API_KEY"):
+              required += "MODEL_API_KEY MODEL_BASE_URL".split()
+          if any(os.getenv(key, 'false') != 'false' for key in ('MANUAL_PUBLIC_RELEASE','MANUAL_PRIVATE_TEST','SHORTS_PUBLIC_UPLOAD')):
+              raise SystemExit('Draft only: YouTube uploads are not allowed')
+          missing = [key for key in required if not os.getenv(key)]
+          if missing:
+              raise SystemExit("Missing settings: " + ", ".join(missing))
+          PY
+      - name: Restore voice weights
+        if: ${{ !false && env.PRODUCTION_HOLD == '' }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: kokoro-model-weights-${{ runner.os }}-py311-v1
+      - name: Inspect Drive plan and public upload checkpoint
+        if: ${{ !false && env.PRODUCTION_HOLD == '' }}
+        id: state
+        timeout-minutes: 5
+        run: python -u shorts_stages.py init
+      - name: Use the approved PDF history source bank for this draft
+        if: ${{ success() && env.PRODUCTION_HOLD == '' }}
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from pdf_ancient_topics import PDF_TOPICS
+          if not PDF_TOPICS or any(not notes or not urls for _, notes, urls in PDF_TOPICS):
+              raise SystemExit('The approved source bank is incomplete')
+          Path('short_output/manual_reference.json').write_text(json.dumps({
+              'candidates': [], 'mode': 'Approved PDF topics and independent source notes; no YouTube discovery for this local editorial draft'
+          }), encoding='utf-8')
+          PY
+      - name: Select unused source-backed episode
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!false && (steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true')) }}
+        timeout-minutes: 20
+        run: python -u shorts_stages.py catalog
+      - name: Reserve episode and lock both scripts in Drive
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!false && (steps.state.outputs.ready != 'true')) }}
+        timeout-minutes: 5
+        run: python -u shorts_stages.py reserve
+      - name: Hindi narration first
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!false && (steps.state.outputs.ready != 'true')) }}
+        timeout-minutes: 12
+        run: python -u shorts_stages.py voice-hi
+      - name: English narration
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!false && (steps.state.outputs.ready != 'true')) }}
+        timeout-minutes: 12
+        run: python -u shorts_stages.py voice-en
+      - name: Keyframe generation
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!false && (steps.state.outputs.ready != 'true')) }}
+        timeout-minutes: 100
+        run: python -u production_policy.py shorts_stages.py keyframes
+      - name: Verify every approved illustration and locked scene hash
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (true && !false) }}
+        run: python -u production_policy.py manual_pipeline.py images hs
+      - name: Animate illustrated stills with FFmpeg camera keyframes (no Kaggle wait)
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!false && (steps.state.outputs.ready != 'true')) }}
+        timeout-minutes: 35
+        run: python -u shorts_stages.py kaggle
+      - name: Edit and captions
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!false && (steps.state.outputs.ready != 'true')) }}
+        timeout-minutes: 20
+        run: python -u shorts_stages.py edit
+      - name: Automated technical quality checks
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!false && (steps.state.outputs.ready != 'true')) }}
+        timeout-minutes: 8
+        run: python -u shorts_stages.py quality
+      - name: Thumbnails
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (!false && (steps.state.outputs.ready != 'true')) }}
+        timeout-minutes: 6
+        run: python -u shorts_stages.py thumbnails
+      - name: Final rendered video and editorial release gate
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (true && !false) }}
+        timeout-minutes: 35
+        run: python -u production_policy.py manual_pipeline.py review hs
+      - name: Save approved Hindi preview to Drive only
+        id: publish_short
+        if: ${{ success() && env.PRODUCTION_HOLD == '' && (true && !false && !false) }}
+        timeout-minutes: 40
+        run: python -u manual_pipeline.py deliver hs
+
