@@ -45,6 +45,8 @@ def premises(variant):
                "text":notes,"source_urls":urls,"pdf_topic_number":i,
                "genre":"pdf-ancient-history"}
 
+# Opening guidance adapted from Kallaway’s Triple Hook Method:
+# https://www.instagram.com/reel/De_5mQ0R8PE/
 RULES="""Strictly follow the one assigned title from the owner's PDF. This is an
 entertaining factual ancient-human-history stick-figure explainer, not a fictional
 fantasy story. Start with an immediate curiosity hook; contrast modern convenience
@@ -61,6 +63,13 @@ Use historically appropriate stick-figure scenes, same original protagonist,
 earthy palette, expressive face, clear action. No written text inside images.
 Before drafting, silently compare three distinct visual hooks for the assigned
 topic, then choose the clearest truthful opening that reads without audio.
+Use the Triple Hook in beats 1–2: name the topic immediately in beat 1
+(context), give a concrete reason to keep watching (curiosity), then use a
+source-backed contrast to challenge the obvious assumption (turn). If the
+sources do not support a reversal, use an honest open question or contrast
+instead; no fabricated surprise or bait-and-switch. Keep the main payoff for
+the end. Align the first visible action with the first spoken and captioned
+idea in each language; do not add text inside generated images or extra beats.
 Plan the final answer first and make every intermediate beat advance toward it.
 Show concrete causes, discoveries and consequences rather than a list of facts.
 Do not repeat the hook, delay the answer artificially, or pad the ending.
