@@ -2,7 +2,7 @@ name: Hindi Short draft without YouTube sign-in
 on:
   push:
     branches: ['draft/hindi-short-drive-only-20261220']
-    paths: ['.github/workflows/one-shot-hindi-short-drive-only.yml']
+    paths: ['ops/request-hindi-draft.txt']
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
-    if: ${{ github.run_attempt == 1 && github.event.before == '14360d46f0861f391bd1d0860a2d8879cea8b15c' }}
+    if: ${{ github.run_attempt == 1 && github.event.created == false && github.event.head_commit.message == 'Generate one Hindi draft (Drive only)' }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     env:
