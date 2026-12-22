@@ -707,7 +707,7 @@ def main():
     if short_preview:
         english_audio, english_lengths = one_minute_voice(english_audio, english_lengths)
     tracks = {"en": (scenes, english_audio, english_lengths)}
-    if not short_preview and os.getenv('DOCUMENTARY_ENGLISH_ONLY','false').lower()!='true':
+    if not short_preview and os.getenv("DOCUMENTARY_ENGLISH_ONLY","false").lower()!="true":
         hindi_scenes = enh.translate_scenes(scenes, llm, OUT)
         spoken_script.narration_manifest(hindi_scenes, OUT / "narration_plan_hi.json", lang="hi")
         if entertainment:

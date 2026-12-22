@@ -47,7 +47,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_documentary_v2.py' -v
           python -m unittest discover -s tests -p 'test_long_preview_recovery.py' -v
           python -m unittest discover -s tests -p 'test_offline_bilingual_film.py' -v
-          python -m unittest discover -s tests -p 'test_visual_framing.py' -v
           python -m unittest discover -s tests -p 'test_reference_narrative_profile.py' -v
+          python -m unittest discover -s tests -p 'test_visual_framing.py' -v
           python -m unittest discover -s tests -p 'test_compact_explainer.py' -v
           python -m unittest discover -s tests -p 'test_opening_preview.py' -v

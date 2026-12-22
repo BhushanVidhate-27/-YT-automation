@@ -85,7 +85,7 @@ jobs:
       DOCUMENTARY_NARRATIVE_PROFILE: ${{ inputs.narrative_profile || 'standard' }}
       DOCUMENTARY_ENGLISH_ONLY: ${{ inputs.english_only }}
       ANCIENT_HUMAN_LIFE_TOPIC_MODE: 'true'
-      DOCUMENTARY_TOPIC: ${{ inputs.entertainment_topic || '' }}
+      DOCUMENTARY_TOPIC: ${{ inputs.entertainment_topic || (inputs.narrative_profile == 'vekso-inspired' && 'How Polynesian Wayfinders Found Land Before They Could See It') || '' }}
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
