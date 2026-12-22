@@ -1,0 +1,95 @@
+name: Script editor preview (offline)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Script and shot-planning action"
+        type: choice
+        default: demo
+        options: [demo, prepare, writer, editor, finalize, export, render_audio, director, shots]
+      payload:
+        description: "JSON envelope; not needed for demo. Do not include secrets."
+        type: string
+        required: false
+        default: ''
+  pull_request:
+    paths:
+      - '.github/workflows/script-editor-preview.yml'
+      - 'script_editor_preview.py'
+      - 'script_editor_demo.py'
+      - 'script_editor_bridge.py'
+      - 'script_cinematography.py'
+      - 'tests/test_script_editor_preview.py'
+      - 'feedback/script-preview/**'
+      - 'docs/script-editor-preview.md'
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install the local read-aloud voice
+        if: github.event_name == 'pull_request' || inputs.mode == 'demo' || inputs.mode == 'render_audio'
+        run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends espeak-ng
+      - name: Validate script contract and A/B fixture
+        run: python -m unittest discover -s tests -p 'test_script_editor_preview.py' -v
+      - name: Render hand-authored before and after report
+        if: github.event_name == 'pull_request' || inputs.mode == 'demo'
+        run: |
+          mkdir script-preview-report
+          python script_editor_demo.py > script-preview-report/before-after.json
+      - name: Process editor preview JSON
+        if: github.event_name == 'workflow_dispatch' && inputs.mode != 'demo'
+        env:
+          PREVIEW_MODE: ${{ inputs.mode }}
+          PREVIEW_JSON: ${{ inputs.payload }}
+        run: |
+          mkdir script-preview-report
+          python - <<'PY' > script-preview-report/result.json
+          import json
+          import os
+          import subprocess
+          import wave
+          from script_editor_preview import process
+          from script_editor_bridge import export, render_audio
+          from script_cinematography import packet, validate
+
+          payload = os.environ.get("PREVIEW_JSON", "")
+          if not payload or len(payload.encode("utf-8")) > 60_000:
+              raise SystemExit("Supply a JSON envelope of at most 60 KB.")
+          try:
+              mode = os.environ.get("PREVIEW_MODE", "")
+              envelope = json.loads(payload)
+              if mode == "render_audio":
+                  result = render_audio(envelope, "script-preview-report/audition")
+              elif mode == "director":
+                  result = packet(envelope)
+              elif mode == "shots":
+                  result = validate(envelope)
+              elif mode == "export":
+                  result = export(envelope)
+              else:
+                  result = process(mode, envelope)
+              print(json.dumps(result, ensure_ascii=False, indent=2))
+          except (KeyError, TypeError, ValueError, RecursionError, OSError, subprocess.SubprocessError, wave.Error):
+              raise SystemExit("Invalid script-editor envelope. Check the example schema.") from None
+          PY
+      - name: Attach preview-only result
+        uses: actions/upload-artifact@v4
+        with:
+          name: script-editor-preview
+          path: script-preview-report/
+          if-no-files-found: error
+          retention-days: 7

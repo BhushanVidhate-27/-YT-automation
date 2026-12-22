@@ -4,10 +4,12 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 import shorts_bilingual as b
 import shorts_catalog as catalog
+from ancient_human_life import GENRE as DAILY_LIFE_GENRE, enabled as daily_life_enabled
 
 OUT=b.OUT
 
@@ -43,10 +45,16 @@ def history(service,root,run_id):
 
 def select_catalog():
     history = read("shorts_history.json")
-    if os.getenv("CARTOON_MODE") == "true":
+    if daily_life_enabled():
+        import cartoon_fiction as fiction
+        variant=os.getenv("SHORTS_TOPIC_VARIANT","v1")
+        brief, scripts, _ = fiction.plan(variant, set(history["ids"]), set(history["topics"]),
+                                          preflight=preflight_candidate)
+        print("Selected ancient everyday-life episode:",brief["catalog_id"],flush=True)
+    elif os.getenv("CARTOON_MODE") == "true":
         import cartoon_fiction as fiction
         brief, scripts = fiction.select(set(history["ids"]), set(history["topics"]))
-        print("Selected original fictional cartoon:",brief["catalog_id"],flush=True)
+        print("Selected approved cartoon episode:",brief["catalog_id"],flush=True)
     else:
         brief, scripts = catalog.select(set(history["ids"]), set(history["topics"]))
         print("Selected source-backed episode:", brief["catalog_id"], flush=True)
@@ -59,7 +67,7 @@ def select_catalog():
 def checked_plan():
     brief = read("short_brief.json")
     scripts = data()
-    if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history"):
+    if brief.get("genre") in ("fictional-cartoon","pdf-ancient-history",DAILY_LIFE_GENRE):
         import cartoon_fiction as fiction
         fiction.validate_lock(brief, scripts)
     elif os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
@@ -98,7 +106,7 @@ def init():
         plan=download_json(service,plans[0]["id"])
         if plan["run_id"]!=run_id:
             raise RuntimeError("Plan run mismatch")
-        if plan["brief"].get("genre") in ("fictional-cartoon","pdf-ancient-history"):
+        if plan["brief"].get("genre") in ("fictional-cartoon","pdf-ancient-history",DAILY_LIFE_GENRE):
             import cartoon_fiction as fiction
             fiction.validate_lock(plan["brief"], plan["scripts"])
         elif os.getenv("SHORTS_CATALOG_REQUIRED") == "true":
@@ -218,13 +226,13 @@ def checkpoint(stage,fn):
 
 def image_first_keyframes():
     """Use actual generated stills with one reference-image DNA; shared across languages."""
-    from reference_video import render_still_assets, verify_scene_assets
+    from reference_video import render_short_keyframes, verify_scene_assets
     from shutil import copyfile
     brief, scripts=checked_plan()
-    shots=render_still_assets(
-        scripts["en"]["beats"],OUT,
-        orientation="portrait",
+    shots=render_short_keyframes(
+        scripts["en"]["beats"], OUT,
         locked_style=brief.get("style_lock"),
+        last_pass=os.getenv("SHORTS_SCENE_RETRY_PASS")=="true",
     )
     if len(shots)!=len(scripts["hi"]["beats"]):
         raise ValueError("Image-first English/Hindi beat count mismatch")
@@ -277,8 +285,67 @@ def image_first_quality():
     )
     b.save("short_report.json",report)
 
+def script_fingerprint(script):
+    return hashlib.sha256(json.dumps(script, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def preflight_candidate(brief, scripts, source):
+    """Before locking a new episode, screen claims and measure both narrations."""
+    from manual_pipeline import check_editorial_claims
+    for lang in ("hi", "en"):
+        script=scripts[lang]
+        narrative=" ".join(beat["narration"] for beat in script["beats"])
+        check_editorial_claims(lang, script["title"][:88]+" #Shorts", narrative, source["text"])
+    # Keep failures isolated from accepted files and Drive. Only promote audio
+    # from a complete bilingual candidate. b.voices is synchronous.
+    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+        candidate=Path(tmp)
+        original=b.OUT
+        b.OUT=candidate
+        try:
+            times=b.voices(scripts)
+            for lang in ("hi","en"):
+                b.save(f"timeline_{lang}.json", times[lang])
+        finally:
+            b.OUT=original
+        recorded={}
+        for lang in ("hi","en"):
+            files=[candidate/f"{lang}_{i}.wav" for i in range(len(scripts[lang]["beats"]))]
+            files += [candidate/f"{key}_{lang}.json" for key in ("timeline","voice_provider")]
+            if json.loads(files[-1].read_text(encoding="utf-8")).get("provider")=="google-gemini-tts":
+                files += [candidate/f"narration_{lang}.wav", candidate/f"voice_alignment_{lang}.json"]
+            recorded[lang]={"script_sha256":script_fingerprint(scripts[lang]),
+                            "files":{f.name:file_hash(f) for f in files}}
+        for record in recorded.values():
+            for name in record["files"]:
+                (candidate/name).replace(OUT/name)
+        aggregate=candidate/"audio_timeline.json"
+        if aggregate.is_file():
+            aggregate.replace(OUT/aggregate.name)
+        b.save("voice_preflight.json",{"run_id":identity(),"lanes":recorded})
+
+
+def reuse_preflight_voice(lang, script):
+    try:
+        proof=read("voice_preflight.json")
+        record=proof["lanes"][lang]
+        if proof["run_id"]!=identity() or record["script_sha256"]!=script_fingerprint(script):
+            return False
+        expected={path.name for path in outputs("voice-"+lang)}
+        files=record["files"]
+        return expected.issubset(files) and all(
+            Path(name).name==name and file_hash(OUT/name)==checksum
+            for name,checksum in files.items()
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def voice(lang):
     _,scripts=checked_plan()
+    if reuse_preflight_voice(lang,scripts[lang]):
+        print("Reusing measured preflight audio:",lang,flush=True)
+        return
     timeline=b.voices(scripts,(lang,))
     b.save(f"timeline_{lang}.json",timeline[lang])
 

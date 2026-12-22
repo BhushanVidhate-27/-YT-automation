@@ -1,0 +1,39 @@
+{
+  "candidates": {
+    "schema_version": 1,
+    "candidates": [
+      {
+        "id": "a_pompeii_v1",
+        "title": "Pompeii",
+        "brief": "Start with an empty wet street and title before the narration-led explanation.",
+        "features": [
+          "title_card_open",
+          "diagram_led"
+        ],
+        "guards": {
+          "original_assets": true,
+          "original_script": true,
+          "no_false_claims": true
+        }
+      },
+      {
+        "id": "b_actor_first_revision",
+        "title": "The Roman and the stubborn tree",
+        "brief": "Open on the Roman struggling with the tree; show the physical problem and escalating reaction in original scenes, with an earned comic payoff.",
+        "features": [
+          "premise_match",
+          "actor_action_hook",
+          "visible_stakes",
+          "physical_comedy"
+        ],
+        "guards": {
+          "original_assets": true,
+          "original_script": true,
+          "no_false_claims": true
+        }
+      }
+    ]
+  },
+  "language": "en",
+  "reference": "roman-tree-style"
+}

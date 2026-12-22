@@ -1,0 +1,82 @@
+name: Shorts feedback review (offline)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Offline review mode"
+        type: choice
+        default: demo
+        options: [demo, recommend, evaluate, record]
+      payload:
+        description: "JSON envelope; not needed for demo. Do not include secrets."
+        type: string
+        required: false
+        default: ''
+  pull_request:
+    paths:
+      - '.github/workflows/shorts-feedback-review.yml'
+      - 'shorts_feedback.py'
+      - 'shorts_feedback_action.py'
+      - 'tests/test_shorts_feedback_action.py'
+      - 'feedback/shorts/**'
+      - 'tests/test_shorts_feedback.py'
+      - 'docs/shorts-feedback-loop.md'
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate_feedback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test feedback ranking and human review gates
+        run: python -m unittest discover -s tests -p 'test_shorts_feedback*.py' -v
+      - name: Produce example review reports (fixtures, not YouTube results)
+        if: github.event_name == 'pull_request' || inputs.mode == 'demo'
+        run: |
+          mkdir feedback-report
+          python shorts_feedback.py recommend feedback/shorts/example-recommend.json --ledger feedback/shorts/ledger.json > feedback-report/recommendation.json
+          python shorts_feedback.py evaluate feedback/shorts/example-evaluate.json > feedback-report/comparison.json
+          python shorts_feedback.py record feedback/shorts/example-record.json --ledger feedback/shorts/ledger.json > feedback-report/proposed-example-ledger.json
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path("feedback-report")
+          recommendation = json.loads((root / "recommendation.json").read_text())
+          evaluation = json.loads((root / "comparison.json").read_text())
+          ledger = json.loads((root / "proposed-example-ledger.json").read_text())
+          assert not recommendation["applied"] and not evaluation["applied"]
+          assert evaluation["status"] == "fixture_only"
+          assert ledger["feedback"][-1]["source"] == "fixture"
+          selection = recommendation["suggested_brief"]
+          title = selection["title"] if selection else "None"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("## Offline Shorts feedback example\n\n")
+              f.write(f"Suggested brief: {title}\n\n")
+              f.write("The comparison is fixture-only. No YouTube metrics, approval or production changes.\n")
+          PY
+      - name: Review a manual JSON envelope offline
+        if: github.event_name == 'workflow_dispatch' && inputs.mode != 'demo'
+        env:
+          FEEDBACK_MODE: ${{ inputs.mode }}
+          FEEDBACK_PAYLOAD: ${{ inputs.payload }}
+        run: |
+          mkdir feedback-report
+          python shorts_feedback_action.py > feedback-report/result.json
+      - name: Attach offline review JSON
+        uses: actions/upload-artifact@v4
+        with:
+          name: shorts-feedback-review
+          path: feedback-report/
+          if-no-files-found: error
+          retention-days: 7

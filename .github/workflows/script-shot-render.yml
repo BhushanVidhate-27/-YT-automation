@@ -1,0 +1,67 @@
+name: Render reviewed shot plan (offline)
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: "Run ID holding the reviewed shot-render-input artifact"
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - ".github/workflows/script-shot-render.yml"
+      - "script_shot_render.py"
+      - "script_cinematography.py"
+      - "script_editor_preview.py"
+      - "script_editor_bridge.py"
+      - "tests/test_script_shot_render.py"
+      - "feedback/script-preview/**"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get update -o Acquire::Retries=2 && sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
+      - run: python -m unittest discover -s tests -p 'test_script_shot_render.py' -v
+
+  preview:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: verify
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate source run number
+        env:
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]{1,20}$ ]] || { echo 'Expected a numeric GitHub Actions run ID.'; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: shot-render-input
+          path: shot-render-input
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.source_run }}
+      - run: sudo apt-get update -o Acquire::Retries=2 && sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
+      - run: python script_shot_render.py shot-render-input shot-render-output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shot-render-preview
+          path: shot-render-output/
+          if-no-files-found: error
+          retention-days: 7

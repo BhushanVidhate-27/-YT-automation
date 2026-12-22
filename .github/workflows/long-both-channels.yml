@@ -18,6 +18,33 @@ on:
           - draft-720p
           - delivery-1080p
         default: delivery-1080p
+      explainer_lane:
+        description: 'Compact 3–5 minute explainer lane (standard preserves the old format)'
+        type: choice
+        options: [standard, entertainment-explainer, ancient-history-explainer]
+        default: standard
+      output_mode:
+        description: 'Render a 30-second review cut or a full preview'
+        type: choice
+        options: [full, opening30]
+        default: full
+      source_brief:
+        description: 'Compact only: JSON list of checked source notes {id, url, fact}'
+        type: string
+        default: ""
+      approved_opening_run_id:
+        description: 'Required for a full compact preview: run ID of the reviewed opening'
+        type: string
+        default: ""
+      narrative_profile:
+        description: "Script format (original narration only)"
+        type: choice
+        options: [standard, vekso-inspired]
+        default: standard
+      english_only:
+        description: "Render English only"
+        type: boolean
+        default: false
       entertainment_mode:
         description: "Experimental entertainment mode"
         type: boolean
@@ -35,14 +62,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate_long_videos:
-    name: Generate EN + HI long-form videos
+    name: Generate private long-video preview
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    container:
-      image: ghcr.io/bhushanvidhate-27/yt-automation-runtime:py311-v1
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     env:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
@@ -60,22 +82,67 @@ jobs:
       VIDEO_WIDTH: ${{ inputs.video_quality == 'delivery-1080p' && '1920' || '1280' }}
       VIDEO_HEIGHT: ${{ inputs.video_quality == 'delivery-1080p' && '1080' || '720' }}
       ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode && 'true' || 'false' }}
-      DOCUMENTARY_TOPIC: ${{ inputs.entertainment_topic }}
+      DOCUMENTARY_NARRATIVE_PROFILE: ${{ inputs.narrative_profile || 'standard' }}
+      DOCUMENTARY_ENGLISH_ONLY: ${{ inputs.english_only }}
+      ANCIENT_HUMAN_LIFE_TOPIC_MODE: 'true'
+      DOCUMENTARY_TOPIC: ${{ inputs.entertainment_topic || '' }}
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       AUDIO_MASTERING: 'true'
       ENGLISH_TTS_SPEED: '1.0'
       ENGLISH_VOICE: af_heart
+      COMPACT_EXPLAINER_LANE: ${{ inputs.explainer_lane || 'standard' }}
+      COMPACT_SOURCE_BRIEF: ${{ inputs.source_brief }}
+      DOCUMENTARY_OUTPUT_MODE: ${{ inputs.output_mode || 'full' }}
+      DOCUMENTARY_APPROVED_OPENING: ${{ inputs.approved_opening_run_id != '' }}
       PUBLISH: 'false'
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
       BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Validate preview scope
+        env:
+          APPROVED_RUN: ${{ inputs.approved_opening_run_id }}
+        run: |
+          if [ "$DOCUMENTARY_OUTPUT_MODE" = opening30 ]; then
+            test "$COMPACT_EXPLAINER_LANE" != standard && test "$DOCUMENTARY_ENGLISH_ONLY" = true
+          elif [ "$COMPACT_EXPLAINER_LANE" != standard ]; then
+            [[ $APPROVED_RUN =~ ^[0-9]+$ ]]
+          fi
+      - name: Download reviewed opening checkpoint
+        if: ${{ inputs.output_mode == 'full' && inputs.explainer_lane != 'standard' && inputs.approved_opening_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: opening-checkpoint
+          run-id: ${{ inputs.approved_opening_run_id }}
+          github-token: ${{ github.token }}
+          path: output
+      - name: Install native media packages
+        timeout-minutes: 7
+        run: |
+          sudo apt-get update -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fonts-noto-extra fontconfig libsndfile1
+      - name: Install CPU narration runtime
+        timeout-minutes: 10
+        run: python -m pip install --timeout 25 --retries 2 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+      - name: Install and check project dependencies
+        timeout-minutes: 10
+        run: |
+          python -m pip install --timeout 25 --retries 2 -r requirements.txt
+          python -m pip check
       - name: Verify runtime
         run: |
           python -c "import PIL,requests; print('runtime ok')"
           ffmpeg -hide_banner -version | head -n 1
+      - name: Test the narrative profiles and pipeline contracts
+        run: |
+          python -m unittest discover -s tests -p 'test_reference_narrative_profile.py' -v
+          python -m py_compile documentary_v2.py reference_narrative_profile.py
       - name: Restore same-run long-video draft
         uses: actions/cache/restore@v4
         with:
@@ -83,26 +150,26 @@ jobs:
           key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             long-preview-v1-${{ github.run_id }}-
-      - name: Generate long-form EN + HI videos (preview-safe)
-        run: python documentary_v2.py
-      - name: Verify complete bilingual preview files
+      - name: Generate or resume long-form preview (publishing disabled)
+        run: |
+          if [ ! -s output/.verified-long-preview ]; then
+            python -u documentary_v2.py
+          fi
+      - name: Verify complete preview files
         run: |
           test -s output/documentary_en.mp4
-          test -s output/documentary_hi.mp4
           test -s output/captions_en.srt
-          test -s output/captions_hi.srt
           test -s output/quality_report.json
           test -s output/render_report.json
-      - name: Preserve same-run work on failure
-        if: ${{ !cancelled() && failure() }}
-        uses: actions/cache/save@v4
-        with:
-          path: output
-          key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Upload completed bilingual preview
+          if [ "$DOCUMENTARY_ENGLISH_ONLY" != 'true' ]; then
+            test -s output/documentary_hi.mp4
+            test -s output/captions_hi.srt
+          fi
+          printf 'verified\n' > output/.verified-long-preview
+      - name: Upload completed long preview
         uses: actions/upload-artifact@v4
         with:
-          name: long-videos-en-hi
+          name: long-video-preview
           path: |
             output/documentary_en.mp4
             output/documentary_hi.mp4
@@ -117,3 +184,9 @@ jobs:
             output/scene-review.json
           if-no-files-found: error
           retention-days: 14
+      - name: Preserve same-run work on failure
+        if: ${{ !cancelled() && failure() }}
+        uses: actions/cache/save@v4
+        with:
+          path: output
+          key: long-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}

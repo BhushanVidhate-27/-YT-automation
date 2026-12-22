@@ -57,12 +57,13 @@ def choose_style(requested="auto",genre="",topic=""):
     return "minimal-ink"
 
 
-def director_prompt(topic,scenes,style_id,start=0):
+def director_prompt(topic,scenes,style_id,start=0,opening=None):
     """An original, machine-parseable brief for a batch of scene-specific plans."""
     if style_id not in STYLE_PROFILES:
         raise ValueError("Invalid style")
     profile=STYLE_PROFILES[style_id]
     return (
+        (standards.OPENING_VISUAL_DIRECTION if opening and any(opening) else "")+
         "ROLE: Director of an ORIGINAL, 10-minute, first-person stickman animation. "
         "The recurring black stickman is drawn ON TOP by a separate code rig. "
         "DO NOT draw a second stick figure in generated background images. "
@@ -116,7 +117,8 @@ def director_prompt(topic,scenes,style_id,start=0):
         "TOPIC: "+str(topic)[:200]+" INPUT: "+
         json.dumps([{"index":start+i,"narration":s[:600],
                      "preceding":scenes[i-1][-100:] if i else "",
-                     "story_position":start+i} for i,s in enumerate(scenes)],
+                     "story_position":start+i,
+                     "opening_beat":bool(opening and opening[i])} for i,s in enumerate(scenes)],
                    ensure_ascii=False)
     )
 
@@ -154,9 +156,10 @@ def plan_visuals(topic,scenes,ask,out_dir,style="auto",genre=""):
         except (ValueError,KeyError,TypeError,OSError):
             pass
     plan=[]
+    opening=standards.opening_visual_beats(scenes)
     for start in range(0,len(scenes),5):
         batch=scenes[start:start+5]
-        response=ask(director_prompt(topic,batch,style_id,start))
+        response=ask(director_prompt(topic,batch,style_id,start,opening[start:start+len(batch)]))
         if not isinstance(response,dict) or not isinstance(response.get("scenes"),list):
             raise ValueError("Director returned invalid JSON storyboard")
         lookup={}

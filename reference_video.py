@@ -491,8 +491,10 @@ def consistency_review(bundle, lock, shot, image_bytes, anchor_bytes):
     outcome=visual_review_outcome(verdict)
     return SceneReview(outcome,", ".join(str(x)[:110] for x in verdict["issues"][:3]))
 
-def render_still_assets(scenes, out, *, orientation="portrait", locked_style=None):
+def render_still_assets(scenes, out, *, orientation="portrait", locked_style=None, attempts=4):
     """Only generate after every reference has uploaded AND paid image API is approved."""
+    if type(attempts) is not int or not 1 <= attempts <= 4:
+        raise ValueError("Invalid per-scene retry limit")
     assert_image_authorized()
     bundle=load_references()
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
@@ -644,9 +646,12 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                     "exactly. Keep the background flat and simple so the exact narrated action and props are "
                     "immediately readable. Keep temporary props separate from permanent clothing. "
                     "Frame critical props clearly in the middle of the portrait crop. "+
+                    ("For a pointing action, frame the extended index finger, its target, and "
+                     "the direction between them. Do not substitute eye gaze or a neutral pose. "
+                     if "point" in previous_issue.lower() else "")+
                     ("Correct these prior visual defects: "+previous_issue[:600] if previous_issue else "")+
                     "\n"+prompt)
-        for attempt in range(4):
+        for attempt in range(attempts):
             print("Generating locked scene",n,"attempt",attempt+1,flush=True)
             if rejected is not None and attempt in (1,3):
                 previous=compact_image(rejected)
@@ -700,7 +705,7 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                 print("Scene QC retry",n,attempt+1,str(exc),flush=True)
                 write_json(out/"scene_qc_attempts.json",audit)
         if last_error is not None:
-            reason="Scene "+str(n)+" failed after four consistency attempts: "+str(last_error)
+            reason=f"Scene {n} failed after {attempts} consistency attempts: {last_error}"
             if orientation!="portrait":
                 raise ValueError(reason)
             blocked.append(reason)
@@ -709,10 +714,10 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
         accept(n,path,review.outcome)
         write_json(audit_path,audit)
     if blocked:
-        from production_policy import ReviewRequired
+        from production_policy import SceneRepairPending
         (out/"scene_image_manifest.json").unlink(missing_ok=True)
         print("Keyframes held for review: "+"; ".join(blocked),flush=True)
-        raise ReviewRequired("; ".join(blocked))
+        raise SceneRepairPending("; ".join(blocked))
     write_json(out/"scene_image_manifest.json",{
         "style_lock_sha256":lock["style_lock_sha256"],
         "image_provider":image_provider(),
@@ -721,6 +726,21 @@ def render_still_assets(scenes, out, *, orientation="portrait", locked_style=Non
                    "minor_visual":str(i) in used_minor}
                   for i,path in enumerate(outputs)]})
     return outputs
+
+def render_short_keyframes(scenes, out, *, locked_style, last_pass=False):
+    """Finish unaffected scenes, then retry only missing scenes from the same lock."""
+    from production_policy import SceneRepairPending
+
+    try:
+        return render_still_assets(scenes, out, orientation="portrait",
+                                   locked_style=locked_style, attempts=2)
+    except SceneRepairPending:
+        if last_pass:
+            raise
+        print("Fast repair pass: reusing approved frames and retrying rejected scenes only", flush=True)
+        return render_still_assets(scenes, out, orientation="portrait",
+                                   locked_style=locked_style, attempts=2)
+
 
 def ken_burns(image,output,seconds,*,orientation="portrait",direction=1,fps=24):
     """True edited still-image motion, with animated pan and zoom using FFmpeg."""

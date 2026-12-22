@@ -45,9 +45,16 @@ def generate_json(system, prompt, max_output_tokens=8192, *, reference_images=()
         try:
             return _generate_json(system, prompt, max_output_tokens, reference_images=reference_images,response_schema=response_schema)
         except ProviderUnavailable as exc:
+            unattended=os.getenv("SHORTS_UNATTENDED") == "true"
+            if unattended and re.search(r"\bHTTP 429\b",str(exc)):
+                from production_policy import RetryLater
+                raise RetryLater("Gemini quota reached") from exc
             temporary=bool(re.search(r"HTTP (429|500|502|503|504|524)|connection failed",str(exc)))
             if not temporary:raise
             if attempt==1:
+                if unattended:
+                    from production_policy import TransientShortsError
+                    raise TransientShortsError("Gemini transient failure after provider retry") from exc
                 print("RETRY_LATER: Gemini temporarily unavailable",flush=True)
                 raise
             wait=5

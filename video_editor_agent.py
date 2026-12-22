@@ -159,6 +159,8 @@ def camera_filter(camera, frame_count, fps=20, size=(1280,720)):
         "pan_right":("1.12","max(0,iw-iw/zoom)*"+progress,
                      "ih/2-(ih/zoom/2)"),
         "hold":("1.0","iw/2-(iw/zoom/2)","ih/2-(ih/zoom/2)"),
+        "detail":("1.24+0.04*"+progress,
+                  "iw/2-(iw/zoom/2)","ih/2-(ih/zoom/2)"),
     }
     z,x,y=options.get(camera,options["push_in"])
     return ("zoompan=z='"+z+"':x='"+x+"':y='"+y+"':d=1:s="
