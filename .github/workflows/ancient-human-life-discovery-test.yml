@@ -1,0 +1,29 @@
+name: Ancient everyday-life discovery verification
+on:
+  push:
+    branches: ['discovery/ancient-human-life']
+    paths: ['.github/workflows/ancient-human-life-discovery-test.yml']
+  pull_request:
+    paths: ['ancient_human_life.py', 'cartoon_fiction.py', 'shorts_stages.py', 'shorts_upload.py', 'documentary_v2.py', 'manual_pipeline.py', 'tests/test_ancient_human_life.py', '.github/workflows/ancient-human-life-discovery-test.yml']
+permissions:
+  contents: read
+jobs:
+  local_contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install offline test dependencies
+        run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core fonts-dejavu-core
+          python -m pip install -r requirements.txt
+      - name: Verify discovery contracts without providers or publishing
+        run: |
+          python -m py_compile ancient_human_life.py cartoon_fiction.py shorts_stages.py shorts_upload.py documentary_v2.py manual_pipeline.py
+          python -m unittest discover -s tests -p 'test_ancient_human_life.py' -v
+          python -m unittest discover -s tests -p 'test_pdf_ancient_topics.py' -v
+          python -m unittest discover -s tests -p 'test_shorts_*.py'

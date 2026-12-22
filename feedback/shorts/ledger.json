@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "feedback": [
+    {
+      "id": "reject-pompeii-v1",
+      "language": "any",
+      "reference": "roman-tree-style",
+      "verdict": "rejected",
+      "signals": [
+        {
+          "feature": "premise_match",
+          "judgment": "prefer"
+        },
+        {
+          "feature": "actor_action_hook",
+          "judgment": "prefer"
+        },
+        {
+          "feature": "visible_stakes",
+          "judgment": "prefer"
+        },
+        {
+          "feature": "physical_comedy",
+          "judgment": "prefer"
+        },
+        {
+          "feature": "title_card_open",
+          "judgment": "avoid"
+        },
+        {
+          "feature": "diagram_led",
+          "judgment": "avoid"
+        }
+      ],
+      "reason": "Owner rejected the cut as different from the reference; reviewer interpretation: Pompeii replaced the Roman-and-tree premise, the empty street/title opened instead of expressive character action, and narration/diagrams displaced physical storytelling.",
+      "source": "owner_decision_reviewer_interpretation"
+    }
+  ]
+}

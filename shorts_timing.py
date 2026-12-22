@@ -3,17 +3,22 @@ import math
 
 FPS=24
 
+class NarrationTimingError(ValueError):
+    """Speech exceeded the approved timing budget."""
+
+
 def plan(seconds):
     if not 6<=len(seconds)<=12 or any(not math.isfinite(s) or s<=0 for s in seconds):
         raise ValueError("Invalid raw narration durations")
     # Allow speech tempo 0.80x–1.25x and at most 0.65s pause per beat.
     lower=[max(12,math.ceil(s/1.25*FPS)) for s in seconds]
     upper=[min(120,math.floor((s/.80+.65)*FPS)) for s in seconds]
-    if any(a>b for a,b in zip(lower,upper)):
-        raise ValueError("A narration beat cannot fit within a five-second motion clip")
+    for i,(a,b) in enumerate(zip(lower,upper),1):
+        if a>b:
+            raise NarrationTimingError(f"Beat {i}: {seconds[i-1]:.2f}s speech cannot fit a five-second clip")
     frames=[min(b,max(a,math.ceil(s*FPS))) for s,a,b in zip(seconds,lower,upper)]
     if sum(lower)>59*FPS or sum(upper)<24*FPS:
-        raise ValueError("Narration cannot reach Shorts duration within natural pacing bounds")
+        raise NarrationTimingError("Narration cannot reach Shorts duration within natural pacing bounds")
     # Choose a comfortable 24.25s floor when feasible, with room for mux rounding.
     floor=min(sum(upper),math.ceil(24.25*FPS))
     while sum(frames)<floor:

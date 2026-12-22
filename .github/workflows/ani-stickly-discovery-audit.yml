@@ -1,0 +1,56 @@
+name: Verify Ani Stickly's public topic reference
+on:
+  push:
+    branches: ['discovery/ancient-human-life']
+    paths: ['.github/workflows/ani-stickly-discovery-audit.yml']
+permissions:
+  contents: read
+jobs:
+  public_topics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'google-api-python-client<3' 'google-auth<3'
+      - name: Read the verified public channel without writing or publishing
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YT_CLIENT_ID_ENGLISH }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET_ENGLISH }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN_ENGLISH }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from google.oauth2.credentials import Credentials
+          from googleapiclient.discovery import build
+
+          handle="@ani_stickly"
+          credentials=Credentials(token=None,refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+              token_uri="https://oauth2.googleapis.com/token",
+              client_id=os.environ["YOUTUBE_CLIENT_ID"],client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
+              scopes=["https://www.googleapis.com/auth/youtube.readonly"])
+          api=build("youtube","v3",credentials=credentials,cache_discovery=False)
+          rows=api.channels().list(part="snippet,contentDetails",forHandle=handle,maxResults=1).execute().get("items",[])
+          if len(rows)!=1 or rows[0]["snippet"].get("customUrl","").casefold()!=handle:
+              raise RuntimeError("Exact Ani Stickly public channel not verified; no substitute")
+          channel=rows[0]
+          print("REFERENCE_CHANNEL",channel["id"],channel["snippet"]["title"])
+          playlist=channel["contentDetails"]["relatedPlaylists"]["uploads"]
+          rows=api.playlistItems().list(part="contentDetails",playlistId=playlist,maxResults=30).execute().get("items",[])
+          ids=[v["contentDetails"]["videoId"] for v in rows]
+          if not ids:
+              raise RuntimeError("No public reference videos verified")
+          videos=api.videos().list(part="snippet,contentDetails,status",id=",".join(ids)).execute().get("items",[])
+          facts=[]
+          for video in videos:
+              data=video["snippet"]
+              if (data.get("channelId")!=channel["id"] or video["status"]["privacyStatus"]!="public"
+                      or not re.fullmatch(r"[A-Za-z0-9_-]{11}",video["id"])):
+                  continue
+              facts.append({"id":video["id"],"title":data["title"],"published":data["publishedAt"],
+                            "duration":video["contentDetails"]["duration"]})
+          if not facts:
+              raise RuntimeError("Reference videos were not publicly available")
+          print("REFERENCE_PUBLIC_TOPICS",json.dumps(facts,ensure_ascii=False))
+          PY

@@ -18,6 +18,24 @@ on:
           - draft-720p
           - delivery-1080p
         default: delivery-1080p
+      explainer_lane:
+        description: 'Compact 3–5 minute explainer lane (standard preserves the old format)'
+        type: choice
+        options: [standard, entertainment-explainer, ancient-history-explainer]
+        default: standard
+      output_mode:
+        description: 'Render a 30-second review cut or a full preview'
+        type: choice
+        options: [full, opening30]
+        default: full
+      source_brief:
+        description: 'Compact only: JSON list of checked source notes {id, url, fact}'
+        type: string
+        default: ""
+      approved_opening_run_id:
+        description: 'Required for a full compact preview: run ID of the reviewed opening'
+        type: string
+        default: ""
       narrative_profile:
         description: "Script format (original narration only)"
         type: choice
@@ -66,6 +84,7 @@ jobs:
       ENTERTAINMENT_MODE: ${{ inputs.entertainment_mode && 'true' || 'false' }}
       DOCUMENTARY_NARRATIVE_PROFILE: ${{ inputs.narrative_profile || 'standard' }}
       DOCUMENTARY_ENGLISH_ONLY: ${{ inputs.english_only }}
+      ANCIENT_HUMAN_LIFE_TOPIC_MODE: 'true'
       DOCUMENTARY_TOPIC: ${{ inputs.entertainment_topic || (inputs.narrative_profile == 'vekso-inspired' && 'How Polynesian Wayfinders Found Land Before They Could See It') || '' }}
       ENABLE_STOCK_MEDIA: ${{ vars.ENABLE_STOCK_MEDIA || 'false' }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
@@ -73,6 +92,10 @@ jobs:
       AUDIO_MASTERING: 'true'
       ENGLISH_TTS_SPEED: '1.0'
       ENGLISH_VOICE: af_heart
+      COMPACT_EXPLAINER_LANE: ${{ inputs.explainer_lane || 'standard' }}
+      COMPACT_SOURCE_BRIEF: ${{ inputs.source_brief }}
+      DOCUMENTARY_OUTPUT_MODE: ${{ inputs.output_mode || 'full' }}
+      DOCUMENTARY_APPROVED_OPENING: ${{ inputs.approved_opening_run_id != '' }}
       PUBLISH: 'false'
       REQUIRE_VISUAL_SOURCE_GATE: 'true'
       BURN_SUBTITLES: ${{ vars.BURN_SUBTITLES || 'false' }}
@@ -82,12 +105,35 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-      - name: Install native rendering and narration dependencies
+      - name: Validate preview scope
+        env:
+          APPROVED_RUN: ${{ inputs.approved_opening_run_id }}
         run: |
-          sudo apt-get update -o Acquire::Retries=3
+          if [ "$DOCUMENTARY_OUTPUT_MODE" = opening30 ]; then
+            test "$COMPACT_EXPLAINER_LANE" != standard && test "$DOCUMENTARY_ENGLISH_ONLY" = true
+          elif [ "$COMPACT_EXPLAINER_LANE" != standard ]; then
+            [[ $APPROVED_RUN =~ ^[0-9]+$ ]]
+          fi
+      - name: Download reviewed opening checkpoint
+        if: ${{ inputs.output_mode == 'full' && inputs.explainer_lane != 'standard' && inputs.approved_opening_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: opening-checkpoint
+          run-id: ${{ inputs.approved_opening_run_id }}
+          github-token: ${{ github.token }}
+          path: output
+      - name: Install native media packages
+        timeout-minutes: 7
+        run: |
+          sudo apt-get update -o Acquire::Retries=1 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
           sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core fonts-noto-extra fontconfig libsndfile1
-          python -m pip install --retries 5 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
-          python -m pip install --retries 5 -r requirements.txt
+      - name: Install CPU narration runtime
+        timeout-minutes: 10
+        run: python -m pip install --timeout 25 --retries 2 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+      - name: Install and check project dependencies
+        timeout-minutes: 10
+        run: |
+          python -m pip install --timeout 25 --retries 2 -r requirements.txt
           python -m pip check
       - name: Verify runtime
         run: |

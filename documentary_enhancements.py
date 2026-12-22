@@ -53,12 +53,17 @@ def master_profile(topic, ask, out_dir):
     return data
 
 
-def plan_visuals(topic, scenes, character, ask, out_dir):
+def plan_visuals(topic, scenes, character, ask, out_dir, visual_directions=None):
     """Ask Mercury for actual cinematography prompts in small batches."""
     dest = Path(out_dir) / "visual_plan.json"
     stamp=Path(out_dir)/"visual_plan.inputs.sha256"
+    inputs=[topic,scenes,character,standards.active_style_block(),os.getenv("EXPLAINER_MODE","false")]
+    if visual_directions is not None:
+        if len(visual_directions)!=len(scenes):
+            raise ValueError("Visual direction count must match narration")
+        inputs.append(visual_directions)
     digest=hashlib.sha256(json.dumps(
-        [topic,scenes,character,standards.active_style_block(),os.getenv("EXPLAINER_MODE","false")],sort_keys=True,
+        inputs,sort_keys=True,
         ensure_ascii=False).encode("utf-8")).hexdigest()
     if dest.exists() and stamp.exists() and stamp.read_text().strip()==digest:
         try:
@@ -70,6 +75,8 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
             pass
     explainer=os.getenv("EXPLAINER_MODE","false").lower()=="true"
     visuals = []
+    opening=(standards.opening_visual_beats(scenes)
+             if os.getenv("DOCUMENTARY_ONE_MINUTE","false").lower()!="true" else [])
     for start in range(0, len(scenes), 5):
         batch = scenes[start:start + 5]
         numbered = [{
@@ -79,8 +86,15 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
             "next_narration":scenes[start+i+1][:180] if start+i+1<len(scenes) else "",
             "act_progress_fraction":round((start+i+1)/len(scenes),3),
         } for i,text in enumerate(batch)]
+        if opening:
+            for item in numbered:
+                item["opening_beat"]=opening[item["index"]]
+        if visual_directions is not None:
+            for item in numbered:
+                item["scripted_visible_event"]=visual_directions[item["index"]]
         prompt = (
-            "You are the storyboard director of an ORIGINAL 2D illustrated history documentary. "
+            "You are the storyboard director of an ORIGINAL 2D illustrated explainer. "
+            "If provided, depict the scripted visible event without adding unsupported details. "
             + standards.director_rules() + " "
             "Topic: " + topic + ". You are storyboarding a CAUSAL VISUAL ARGUMENT, "
             "not a random series of attractive portraits or generic scenery. "
@@ -116,6 +130,8 @@ def plan_visuals(topic, scenes, character, ask, out_dir):
             prompt += " For this explainer use sparse original ink line illustrations, pale uncluttered backgrounds, a simple expressive recurring human figure, limited color accents and one clear visual idea per narrated sentence. Prefer causal diagrams and object closeups over scenic cinematic portraits. Keep adjacent illustrations visually connected."
         if explainer:
             prompt = ("Storyboard an original educational ink explainer. " + standards.director_rules() + " " + standards.active_style_block() + " Recurring character and object bible: " + character["visual_description"] + ". Topic: " + topic + ". For every index depict exactly the current narration, using preceding and following sentences only for continuity. Choose a concrete subject and visible action; retain recurring designs and spatial relationships. No text inside art. Return JSON with scenes: each has index, subject, single_action, prompt, visual_kind, shot_size, lighting. All input indices must be present. Input: " + json.dumps(numbered,ensure_ascii=False))
+        if opening and any(opening[start:start+len(batch)]):
+            prompt=standards.OPENING_VISUAL_DIRECTION+prompt
         data = ask(prompt)
         by_index = {int(v["index"]): v for v in data.get("scenes", []) if isinstance(v, dict) and "index" in v}
         if explainer and set(by_index) != set(range(start,start+len(batch))):

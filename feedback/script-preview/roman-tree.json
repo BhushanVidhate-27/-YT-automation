@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "origin": "hand_authored_offline_fixtures_not_model_outputs",
+  "brief": {
+    "schema_version": 1,
+    "id": "roman-tree-original-demo",
+    "format": "shorts",
+    "genre": "fiction",
+    "premise": "An invented skit about a Roman caretaker trying to move a stubborn tree without breaking the birdhouse on it.",
+    "promise_id": "tree-problem",
+    "promise": "Will a caretaker move a stubborn tree without breaking the birdhouse?",
+    "opening": {
+      "actor": "Roman caretaker",
+      "action": "Pulls a rope tied to a swaying tree",
+      "stakes": "A birdhouse hangs above his head"
+    },
+    "original_assets": true,
+    "original_story": true,
+    "sources": []
+  },
+  "variants": {
+    "before": {
+      "draft": {
+        "schema_version": 1,
+        "brief_id": "roman-tree-original-demo",
+        "origin": "writer",
+        "promise_id": "tree-problem",
+        "payoff": {
+          "promise_id": "tree-problem",
+          "scene_id": "s08"
+        },
+        "titles": {
+          "en": "A story about an old tree",
+          "hi": "एक पुराने पेड़ की कहानी"
+        },
+        "scenes": [
+          {
+            "id": "s01",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Pulls a rope tied to a swaying tree",
+            "stakes": "A birdhouse hangs above his head",
+            "consequence": "The birdhouse swings toward him",
+            "narration_en": "The subject of this story is an old tree in a quiet Roman courtyard.",
+            "narration_hi": "इस कहानी का विषय रोम के एक शांत आँगन में खड़ा एक पुराना पेड़ है।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s02",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Leans back and skids on his sandals",
+            "stakes": "His grip is failing",
+            "consequence": "His sandals slide instead of the tree",
+            "narration_en": "I pull again. The tree barely moves, but I start sliding.",
+            "narration_hi": "मैं फिर खींचता हूँ। पेड़ नहीं हिला, उल्टा मैं ही फिसलने लगा।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s03",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Braces his heels against a log",
+            "stakes": "The birdhouse must stay level",
+            "consequence": "The caretaker stands firm on the log",
+            "narration_en": "My friend puts a log behind my heels. Finally, some grip!",
+            "narration_hi": "दोस्त ने मेरी एड़ी के पीछे लकड़ी अड़ा दी। अब पैर नहीं फिसलेंगे!",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s04",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Lets the rope go slack",
+            "stakes": "The birdhouse is tipping",
+            "consequence": "He stops to keep the birdhouse steady",
+            "narration_en": "Now the tree tilts. The birdhouse tips with it.",
+            "narration_hi": "अब पेड़ झुका। उसके साथ घोंसले का डिब्बा भी तिरछा हो गया।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s05",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Wedges a cart below the roots",
+            "stakes": "The birdhouse could swing again",
+            "consequence": "The roots settle on the cart",
+            "narration_en": "Forget pulling. We slide a cart underneath the roots.",
+            "narration_hi": "अब खींचना बंद। हम जड़ों के नीचे गाड़ी सरका देते हैं।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s06",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Pushes the cart without jolting it",
+            "stakes": "A jolt could knock the birdhouse off",
+            "consequence": "The bird peeks out instead of flapping",
+            "narration_en": "Slowly. Slowly. Good. Even the bird stopped yelling at us.",
+            "narration_hi": "धीरे, धीरे। बस। देखो, चिड़िया ने भी हम पर चिल्लाना बंद कर दिया।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s07",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Rolls the tree to a clear patch",
+            "stakes": "The tree must not fall",
+            "consequence": "The upright tree reaches a clear patch",
+            "narration_en": "The cart rolls a little. The whole tree comes with it.",
+            "narration_hi": "गाड़ी ज़रा सी आगे बढ़ी। उसके साथ पूरा पेड़ भी चल पड़ा।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s08",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Steadies the birdhouse and looks at a second tree",
+            "stakes": "The tree and birdhouse must reach the patch safely",
+            "consequence": "The intact birdhouse sways beside another tree",
+            "narration_en": "This story tells us that different actions can have different outcomes.",
+            "narration_hi": "इस कहानी से हमें पता चलता है कि अलग-अलग कामों के अलग नतीजे हो सकते हैं।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          }
+        ],
+        "visual_bible": "Original hand-drawn 2D cartoon; recurring expressive caretaker with simple linework, terracotta-blue accents, and consistent clothing."
+      },
+      "editorial_judgment": {
+        "failed": [
+          "title_promise",
+          "visual_hook",
+          "earned_payoff",
+          "spoken_english",
+          "spoken_hindi"
+        ],
+        "notes": [
+          "The opening describes a setting instead of the visible rope and danger.",
+          "The ending gives a generic lesson instead of showing the birdhouse survived."
+        ]
+      }
+    },
+    "after": {
+      "draft": {
+        "schema_version": 1,
+        "brief_id": "roman-tree-original-demo",
+        "origin": "writer",
+        "promise_id": "tree-problem",
+        "payoff": {
+          "promise_id": "tree-problem",
+          "scene_id": "s08"
+        },
+        "titles": {
+          "en": "Can he move the tree without breaking the birdhouse?",
+          "hi": "क्या घोंसला टूटे बिना पेड़ हट पाएगा?"
+        },
+        "scenes": [
+          {
+            "id": "s01",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Pulls a rope tied to a swaying tree",
+            "stakes": "A birdhouse hangs above his head",
+            "consequence": "The birdhouse swings toward him",
+            "narration_en": "The rope snaps tight. The birdhouse swings right over my head.",
+            "narration_hi": "रस्सी तन गई। घोंसले का डिब्बा मेरे सिर के ऊपर झूल रहा है।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s02",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Leans back and skids on his sandals",
+            "stakes": "His grip is failing",
+            "consequence": "His sandals slide instead of the tree",
+            "narration_en": "I pull again. The tree barely moves, but I start sliding.",
+            "narration_hi": "मैं फिर खींचता हूँ। पेड़ नहीं हिला, उल्टा मैं ही फिसलने लगा।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s03",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Braces his heels against a log",
+            "stakes": "The birdhouse must stay level",
+            "consequence": "The caretaker stands firm on the log",
+            "narration_en": "My friend puts a log behind my heels. Finally, some grip!",
+            "narration_hi": "दोस्त ने मेरी एड़ी के पीछे लकड़ी अड़ा दी। अब पैर नहीं फिसलेंगे!",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s04",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Lets the rope go slack",
+            "stakes": "The birdhouse is tipping",
+            "consequence": "He stops to keep the birdhouse steady",
+            "narration_en": "Now the tree tilts. The birdhouse tips with it.",
+            "narration_hi": "अब पेड़ झुका। उसके साथ घोंसले का डिब्बा भी तिरछा हो गया।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s05",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Wedges a cart below the roots",
+            "stakes": "The birdhouse could swing again",
+            "consequence": "The roots settle on the cart",
+            "narration_en": "Forget pulling. We slide a cart underneath the roots.",
+            "narration_hi": "अब खींचना बंद। हम जड़ों के नीचे गाड़ी सरका देते हैं।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s06",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Pushes the cart without jolting it",
+            "stakes": "A jolt could knock the birdhouse off",
+            "consequence": "The bird peeks out instead of flapping",
+            "narration_en": "Slowly. Slowly. Good. Even the bird stopped yelling at us.",
+            "narration_hi": "धीरे, धीरे। बस। देखो, चिड़िया ने भी हम पर चिल्लाना बंद कर दिया।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s07",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Rolls the tree to a clear patch",
+            "stakes": "The tree must not fall",
+            "consequence": "The upright tree reaches a clear patch",
+            "narration_en": "The cart rolls a little. The whole tree comes with it.",
+            "narration_hi": "गाड़ी ज़रा सी आगे बढ़ी। उसके साथ पूरा पेड़ भी चल पड़ा।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          },
+          {
+            "id": "s08",
+            "act": 1,
+            "actor": "Roman caretaker",
+            "action": "Steadies the birdhouse and looks at a second tree",
+            "stakes": "The tree and birdhouse must reach the patch safely",
+            "consequence": "The intact birdhouse sways beside another tree",
+            "narration_en": "Tree moved. Birdhouse safe. The bird wants to know when we’re moving its neighbors.",
+            "narration_hi": "पेड़ हट गया। घोंसला सलामत। अब चिड़िया कहती है, पड़ोसियों का पेड़ भी हटाओ।",
+            "kind": "fiction",
+            "claim_source_ids": []
+          }
+        ],
+        "visual_bible": "Original hand-drawn 2D cartoon; recurring expressive caretaker with simple linework, terracotta-blue accents, and consistent clothing."
+      },
+      "editorial_judgment": {
+        "failed": [],
+        "notes": [
+          "The first action shows the central danger; the cart and final birdhouse callback respond to it."
+        ]
+      }
+    }
+  }
+}

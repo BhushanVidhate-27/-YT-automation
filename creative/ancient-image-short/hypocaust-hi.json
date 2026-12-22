@@ -1,0 +1,80 @@
+{
+  "id": "roman-bath-hypocaust",
+  "title": "रोमन स्नानघर में फ़र्श गरम कैसे होता था?",
+  "language": "hi",
+  "style": "Original illustrated 2D stickman cartoon. The same round-headed figure in a short plain terracotta Roman tunic; clean black limbs, ochre stone, teal pool, warm amber highlights. Ancient Roman bath-house. Clear large subject, uncluttered vertical composition, no letters, modern objects, logos, or flags. Educational reconstruction, not a historical portrait or photograph.",
+  "sources": [
+    {
+      "id": "eh",
+      "url": "https://www.english-heritage.org.uk/learn/story-of-england/romans/roman-bathing"
+    },
+    {
+      "id": "bath",
+      "url": "https://www.romanbaths.co.uk/news/how-people-aquae-sulis-kept-warm"
+    }
+  ],
+  "beats": [
+    {
+      "image_prompt": "Inside a Roman bath. A curious stickman in a terracotta tunic reaches down toward warm stone tiles beside a teal pool. Eyes on tile, clear physical gesture.",
+      "narration": "रोमन स्नानघर का फ़र्श गरम था। पर कमरे में आग नहीं थी।",
+      "sources": [
+        "eh"
+      ],
+      "thumbnail": {
+        "role": "hook",
+        "subject_box": [
+          0.215,
+          0.22,
+          0.715,
+          0.85
+        ]
+      }
+    },
+    {
+      "image_prompt": "Separate service room beside the bath. A stone arch contains a small controlled wood-burning furnace. The same red-tunic stickman observes from a safe distance.",
+      "narration": "भट्ठी बगल में थी। गरम हवा फ़र्श के नीचे जाती थी।",
+      "sources": [
+        "eh",
+        "bath"
+      ],
+      "thumbnail": {
+        "role": "proof",
+        "subject_box": [
+          0.4,
+          0.26,
+          0.91,
+          0.85
+        ]
+      }
+    },
+    {
+      "image_prompt": "Clear architectural cutaway: raised solid tile floor over a shallow hollow chamber. Several short columns made of flat terracotta tiles support the floor; warm air moves between the supports from the side furnace. Stickman stands above on the floor only, no flames in the bath.",
+      "narration": "फ़र्श छोटे खंभों पर टिका था। हवा उनके बीच से गुजरती थी।",
+      "sources": [
+        "eh",
+        "bath"
+      ],
+      "thumbnail": {
+        "role": "spoiler"
+      }
+    },
+    {
+      "image_prompt": "Back in the bath room above the cavity; teal pool at right, red-tunic stickman comfortably stands on warm flat floor, simple ancient rounded arches framing the character, soft atmosphere.",
+      "narration": "आग कमरे से बाहर थी। लेकिन गर्मी पैरों तक पहुँचती थी।",
+      "sources": [
+        "eh",
+        "bath"
+      ],
+      "thumbnail": {
+        "role": "context",
+        "subject_box": [
+          0.16,
+          0.25,
+          0.61,
+          0.84
+        ]
+      }
+    }
+  ],
+  "thumbnail_label": "गरम फ़र्श कैसे?"
+}

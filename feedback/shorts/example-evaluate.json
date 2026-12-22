@@ -1,0 +1,96 @@
+{
+  "baseline": {
+    "schema_version": 1,
+    "cases": [
+      {
+        "id": "pompeii-specimen",
+        "source": "fixture",
+        "ratings": {
+          "reference_fit": 1,
+          "visual_story": 2,
+          "clarity": 3
+        },
+        "guards": {
+          "original_assets": true,
+          "original_script": true,
+          "no_false_claims": true
+        }
+      },
+      {
+        "id": "practice-mismatch",
+        "source": "fixture",
+        "ratings": {
+          "reference_fit": 2,
+          "visual_story": 2,
+          "clarity": 3
+        },
+        "guards": {
+          "original_assets": true,
+          "original_script": true,
+          "no_false_claims": true
+        }
+      },
+      {
+        "id": "practice-title-card",
+        "source": "fixture",
+        "ratings": {
+          "reference_fit": 2,
+          "visual_story": 2,
+          "clarity": 2
+        },
+        "guards": {
+          "original_assets": true,
+          "original_script": true,
+          "no_false_claims": true
+        }
+      }
+    ]
+  },
+  "candidate": {
+    "schema_version": 1,
+    "cases": [
+      {
+        "id": "pompeii-specimen",
+        "source": "fixture",
+        "ratings": {
+          "reference_fit": 4,
+          "visual_story": 4,
+          "clarity": 3
+        },
+        "guards": {
+          "original_assets": true,
+          "original_script": true,
+          "no_false_claims": true
+        }
+      },
+      {
+        "id": "practice-mismatch",
+        "source": "fixture",
+        "ratings": {
+          "reference_fit": 3,
+          "visual_story": 4,
+          "clarity": 4
+        },
+        "guards": {
+          "original_assets": true,
+          "original_script": true,
+          "no_false_claims": true
+        }
+      },
+      {
+        "id": "practice-title-card",
+        "source": "fixture",
+        "ratings": {
+          "reference_fit": 4,
+          "visual_story": 4,
+          "clarity": 3
+        },
+        "guards": {
+          "original_assets": true,
+          "original_script": true,
+          "no_false_claims": true
+        }
+      }
+    ]
+  }
+}

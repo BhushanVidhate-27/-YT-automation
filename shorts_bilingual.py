@@ -160,17 +160,25 @@ class HindiVoiceUnavailable(RuntimeError):
 def fit_voice_timeline(wavs, lang):
     """Fit real speech to whole video frames without clipping spoken audio."""
     from shorts_pipeline import RATE
-    from shorts_timing import FPS, plan
+    from shorts_timing import FPS, NarrationTimingError, plan
     import numpy as np
     import soundfile as sf
 
     durations = [sf.info(wav).frames / RATE for wav in wavs]
     print("Raw narration durations", lang, durations, flush=True)
     timeline = []
-    for i, (wav, (frames, tempo)) in enumerate(zip(wavs, plan(durations))):
+    try:
+        timing = plan(durations)
+    except NarrationTimingError as exc:
+        raise NarrationTimingError(f"{lang}: {exc}") from exc
+    for i, (wav, (frames, tempo)) in enumerate(zip(wavs, timing)):
         adjusted = wav.with_name(wav.stem + "_retimed.wav")
         target = frames * (RATE // FPS)
         samples, rate = sf.read(wav, dtype="float32")
+        if (rate != RATE or samples.ndim != 1 or not len(samples) or
+                not np.isfinite(samples).all() or np.max(np.abs(samples)) < .001):
+            raise ValueError(f"{lang} beat {i + 1} has invalid raw narration")
+        original_samples = len(samples)
         try:
             if tempo != 1 or len(samples) > target:
                 for attempt in range(2):
@@ -180,17 +188,27 @@ def fit_voice_timeline(wavs, lang):
                     if len(samples) <= target:
                         break
                     tempo = min(1.25, tempo * len(samples) / target * 1.03)
+            # At the tempo limit FFmpeg's overlap-add windows can leave
+            # extra samples. Correct at most one frame of measured drift
+            # by resampling the whole clip, never by dropping its ending.
+            # The measured raw-to-final tempo still cannot exceed 1.25x.
+            if (rate == RATE and samples.ndim == 1 and
+                    target < len(samples) <= target + RATE // FPS and
+                    4 * original_samples <= 5 * target):
+                samples = np.interp(
+                    np.linspace(0, len(samples) - 1, target),
+                    np.arange(len(samples)), samples).astype(np.float32)
             if (rate != RATE or not 0 < len(samples) <= target or
                     samples.ndim != 1 or not np.isfinite(samples).all() or
                     np.max(np.abs(samples)) < .001):
-                raise ValueError(f"{lang} beat {i} cannot be retimed without truncation")
+                raise NarrationTimingError(f"{lang} beat {i + 1} cannot be retimed without truncation")
             sf.write(adjusted, np.pad(samples, (0, target - len(samples))), RATE)
             adjusted.replace(wav)
         finally:
             adjusted.unlink(missing_ok=True)
         timeline.append(frames / FPS)
     if not 24 <= sum(timeline) <= 59:
-        raise ValueError("Measured Shorts duration outside 24–59s")
+        raise NarrationTimingError(f"{lang}: measured Shorts duration outside 24–59s")
     print("Adjusted narration durations", lang, timeline, flush=True)
     return timeline
 
@@ -211,6 +229,19 @@ def voices(scripts, languages=("hi","en")):
                 save(f"voice_provider_{lang}.json",report)
                 continue
             except (VoiceUnavailable, ValueError, TypeError, KeyError, IndexError, OSError) as exc:
+                from production_policy import (RetryLater, TransientShortsError,
+                                               NarrationReviewRequired, CredentialsRequired)
+                code=getattr(exc,"code","voice_invalid")
+                status=getattr(exc,"status",None)
+                if status==429 or (isinstance(exc,VoiceUnavailable) and "HTTP 429" in str(exc)):
+                    raise RetryLater("Google narration quota reached", reason_code="voice_quota") from exc
+                if os.getenv("SHORTS_GOOGLE_VOICE_RECOVERY")=="true":
+                    if status in (401,403) or code=="voice_credentials":
+                        raise CredentialsRequired("Google narration access required", reason_code="voice_credentials") from exc
+                    if status in (408,500,502,503,504) or code=="voice_network":
+                        raise TransientShortsError("Google narration interrupted", reason_code="voice_transient") from exc
+                if lang=="en" and os.getenv("SHORTS_REQUIRE_GOOGLE_EN")=="true":
+                    raise NarrationReviewRequired("Required English voice did not pass", reason_code=code) from exc
                 print("Google full narration rejected; using Kokoro for whole language:",
                       type(exc).__name__,str(exc)[:180] if isinstance(exc,VoiceUnavailable) else "",flush=True)
                 for path in (OUT/f"narration_{lang}.wav",OUT/f"voice_alignment_{lang}.json"):
