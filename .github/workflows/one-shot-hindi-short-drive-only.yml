@@ -31,7 +31,7 @@ jobs:
       ALLOW_DEFAULT_SHORTS_THUMBNAIL: 'true'
       SHORTS_CATALOG_REQUIRED: 'true'
       CARTOON_MODE: 'true'
-      ANCIENT_HUMAN_LIFE_TOPIC_MODE: 'false'
+      ANCIENT_HUMAN_LIFE_TOPIC_MODE: 'true'
       SHORTS_TOPIC_VARIANT: 'v2'
       PDF_TOPIC_MODE: 'true'
       REFERENCE_IMAGE_PROVIDER: cloudflare
@@ -127,19 +127,16 @@ jobs:
         id: state
         timeout-minutes: 5
         run: python -u shorts_stages.py init
-      - name: Use the approved PDF history source bank for this draft
+      - name: Discover verified public reference videos
         if: ${{ success() && env.PRODUCTION_HOLD == '' }}
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY || vars.YOUTUBE_API_KEY }}
         run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          from pdf_ancient_topics import PDF_TOPICS
-          if not PDF_TOPICS or any(not notes or not urls for _, notes, urls in PDF_TOPICS):
-              raise SystemExit('The approved source bank is incomplete')
-          Path('short_output/manual_reference.json').write_text(json.dumps({
-              'candidates': [], 'mode': 'Approved PDF topics and independent source notes; no YouTube discovery for this local editorial draft'
-          }), encoding='utf-8')
-          PY
+          if [ -z "$YOUTUBE_API_KEY" ]; then
+            echo "::error::Public discovery requires YOUTUBE_API_KEY; no YouTube OAuth or unverified fallback."
+            exit 1
+          fi
+          python -u production_policy.py manual_pipeline.py discover hs
       - name: Select unused source-backed episode
         if: ${{ success() && env.PRODUCTION_HOLD == '' && (!false && (steps.state.outputs.ready != 'true' && steps.state.outputs.planned != 'true')) }}
         timeout-minutes: 20
