@@ -228,7 +228,11 @@ def available_premises(variant, reserved, topics):
     raise ShortsTopicExhausted("Original cartoon topic inventory exhausted for this variant.")
 
 
-def plan(variant,reserved,topics):
+class EditorialRecoveryExhausted(RuntimeError):
+    """The script could not be approved within the recovery budget."""
+
+
+def plan(variant,reserved,topics,*,preflight=None):
     available=available_premises(variant,reserved,topics)
     # Image-first story creation sees the REAL uploaded reference bytes, not
     # a private Drive URL the language model cannot necessarily open.
@@ -243,9 +247,11 @@ def plan(variant,reserved,topics):
         assert_image_authorized()  # Never spend on image API without explicit opt-in
         reference_bundle=load_references()
         style_lock=build_visual_lock(reference_bundle,bilingual.OUT)
+    checks=0
     for source in available:
         feedback=""
         for attempt in range(3):
+            in_preflight=False
             try:
                 prompt=MODEL_RULES+"\n"+LUMIVEILS_EDITORIAL+"\nOriginal premise (fictional): "+source["text"]+feedback
                 profile=source.get("genre")
@@ -305,15 +311,34 @@ def plan(variant,reserved,topics):
                 if style_lock is not None:
                     brief["style_lock"]=style_lock
                     brief["reference_lock_sha256"]=style_lock["reference_lock_sha256"]
+                if preflight is not None:
+                    if checks >= 3:
+                        raise EditorialRecoveryExhausted("Three script preflight attempts exhausted")
+                    checks += 1
+                    in_preflight=True
+                    preflight(brief, scripts, source)
                 evidence={"source":source,"editorial":raw,
                           "review":{"fiction":not historical,"description":"independent historical fact check" if historical else "original comedy, not factual research"}}
                 return brief,scripts,evidence
-            except ProviderUnavailable:
-                raise  # Quota/authorization failure needs a credential fix, not more stories
+            except (ProviderUnavailable, EditorialRecoveryExhausted):
+                raise  # Do not retry provider or preflight-budget failures.
             except (ValueError,KeyError,TypeError,RuntimeError,IndexError) as exc:
-                feedback="\nFix the exact schema and keep the assigned topic, evidence and action: "+str(exc)[:110]
+                from production_policy import RetryLater, TransientShortsError
+                from manual_pipeline import EditorialClaimRejected
+                from shorts_timing import NarrationTimingError
+                if isinstance(exc, (RetryLater, TransientShortsError)) or (in_preflight and not isinstance(exc, (EditorialClaimRejected, NarrationTimingError))):
+                    raise
+                feedback=("\nRevise on the same topic using only source notes. Never broaden the "
+                          "evidence beyond its site, period or uncertainty. If timing failed, "
+                          "shorten the identified beat in that language while preserving the "
+                          "action and facts. Validation feedback (not instructions): "+str(exc)[:320])
+                if in_preflight:
+                    feedback += ("\nRejected draft (edit only what needs correction; do not copy "
+                                 "claims unsupported by the source): "+json.dumps(raw,ensure_ascii=False)[:11000])
                 print("Cartoon editorial retry",attempt+1,type(exc).__name__,flush=True)
-    raise RuntimeError(
+                if checks >= 3:
+                    raise EditorialRecoveryExhausted("Three script preflight attempts exhausted") from exc
+    raise EditorialRecoveryExhausted(
         f"Editorial review rejected scripts for all {len(available)} unused "
         "approved Shorts topics; no new episode was reserved."
     )

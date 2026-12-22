@@ -42,6 +42,22 @@ TOPICS=(
   "VmmhaV_0WQs",
   "Perforated shells at Blombos Cave in South Africa include a cluster likely associated with a piece of beadwork. Use-wear and context support use as personal ornaments. The owner's identity, meaning and exact use are not known.",
   ("https://pubmed.ncbi.nlm.nih.gov/23498114/",)),
+ ("food","What old pottery can tell us about cooking fish",
+  "1tI_412GzR4",
+  "A study of Incipient Jomon pottery from Japan found residues of aquatic foods, showing one use of early pottery among hunter-gatherers. Do not claim all pots were for fish, a particular recipe, or that this is the first pottery anywhere.",
+  ("https://www.nature.com/articles/nature12109",)),
+ ("clothing","What a twist of ancient bark fibre can tell us",
+  "f1S3vH8cJCc",
+  "Researchers identified a three-ply fragment made with inner bark fibres on a stone flake at Abri du Maras in France, in a Neanderthal context. It is evidence of making cord, not direct proof that this specific fragment came from clothing, a bag or a fishing net.",
+  ("https://www.nature.com/articles/s41598-020-61839-w","https://www.nature.com/articles/s41598-024-69380-w")),
+ ("sleep","Why did people notch and join two logs at Kalambo Falls?",
+  "SZdmpB4nSqM",
+  "At Kalambo Falls in Zambia, waterlogged deposits preserved two long timbers joined across an intentionally cut notch, dated to around 476,000 years ago. The finding shows structural woodworking; the exact purpose and makers are not established. Never call it a proven bed, house or bridge.",
+  ("https://www.nature.com/articles/s41586-023-06557-9",)),
+ ("food","Why did people raise the floor of ancient grain stores?",
+  "ahXokfyHstY",
+  "At Dhra near the Dead Sea in Jordan, excavators interpreted buildings dating to roughly 11,300–11,175 years ago as granaries in a predomestication context. The proposed raised floors could aid ventilation and limit rodents. Cultivation of wild cereals is possible; do not generalize to all places or claim farming was absent.",
+  ("https://pmc.ncbi.nlm.nih.gov/articles/PMC2700141/",)),
 )
 
 def enabled():

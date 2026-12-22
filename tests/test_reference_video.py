@@ -238,5 +238,54 @@ class ImageFirstReferenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"changed"):
                     rv.render_still_assets([],folder,locked_style=changed)
 
+
+    def test_fast_repair_checks_every_scene_and_regenerates_only_the_rejection(self):
+        from collections import Counter
+
+        refs=bundle()
+        png=picture_bytes()
+        scenes=[{"narration":v} for v in ("Find a fire","Point down at it","Walk away")]
+        counts=Counter()
+        order=[]
+        with tempfile.TemporaryDirectory() as folder:
+            out=Path(folder)
+            with patch.object(rv,"generate_json",return_value=DNA):
+                lock=rv.build_visual_lock(refs,out)
+            plan={"style_lock_sha256":lock["style_lock_sha256"],
+                  "reference_lock_sha256":lock["reference_lock_sha256"],
+                  "orientation":"portrait",
+                  "shots":[{"scene_id":i,"image_prompt":row["narration"],
+                            "narration":row["narration"],"composition":"Wide","emotion":"Curious",
+                            "style_lock_sha256":lock["style_lock_sha256"]} for i,row in enumerate(scenes)]}
+            rv.write_json(out/"scene_prompts.json",plan)
+            (out/"character_anchor.png").write_bytes(png)
+
+            def assess(_bundle,_lock,shot,_image,_anchor):
+                i=shot["scene_id"]
+                counts[i]+=1
+                order.append(i)
+                if i==1 and counts[i]<=2:
+                    raise ValueError("Required downward pointing action missing")
+                return rv.SceneReview("pass")
+
+            with patch.object(rv,"assert_image_authorized"), \
+                 patch.object(rv,"load_references",return_value=refs), \
+                 patch.object(rv,"storyboard",side_effect=AssertionError("Must use existing lock")), \
+                 patch.object(rv,"create_image",return_value=png) as create, \
+                 patch.object(rv,"consistency_review",side_effect=assess):
+                result=rv.render_short_keyframes(scenes,out,locked_style=lock)
+            self.assertEqual(order,[0,1,1,2,1])
+            self.assertEqual(create.call_count,5)
+            self.assertIn("extend",create.call_args.args[0])
+            self.assertEqual(len(result),3)
+            self.assertEqual(rv.verify_scene_assets(out)["scene_count"],3)
+
+    def test_quota_or_unexpected_failure_is_not_a_rejected_scene_retry(self):
+        from production_policy import RetryLater
+        with patch.object(rv,"render_still_assets",side_effect=RetryLater("quota")) as render:
+            with self.assertRaises(RetryLater):
+                rv.render_short_keyframes([],None,locked_style=None)
+            self.assertEqual(render.call_count,1)
+
 if __name__=="__main__":
     unittest.main()

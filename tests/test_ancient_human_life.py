@@ -9,8 +9,8 @@ class AncientDailyLifeDiscoveryTest(unittest.TestCase):
     def test_two_lanes_cannot_overlap_and_have_only_verified_idea_sources(self):
         a=list(life.premises("v1"))
         b=list(life.premises("v2"))
-        self.assertEqual(len(a),4)
-        self.assertEqual(len(b),4)
+        self.assertGreaterEqual(len(a),6)
+        self.assertGreaterEqual(len(b),6)
         self.assertFalse({x["id"] for x in a}.intersection(x["id"] for x in b))
         for p in a+b:
             self.assertEqual(p["genre"],life.GENRE)
@@ -59,7 +59,7 @@ class AncientDailyLifeDiscoveryTest(unittest.TestCase):
                 patch.object(fiction,"plan",return_value=(brief,example_scripts,{})) as plan, \
                 patch.object(stages.catalog,"select",side_effect=AssertionError("old catalog must not run")):
             stages.select_catalog()
-        plan.assert_called_once_with("v2",{"an-old-id"},{"a used topic"})
+        plan.assert_called_once_with("v2",{"an-old-id"},{"a used topic"}, preflight=stages.preflight_candidate)
         write.assert_any_call("short_brief.json",brief)
         write.assert_any_call("reference_research.json",{"evidence":[{"id":row["id"]}],"failures":[]})
 
