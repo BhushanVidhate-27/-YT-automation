@@ -36,6 +36,29 @@ question or tension with a visually clear payoff; no CTA, teaser or sign-off.
 Show supplied evidence honestly; never style an interpretation as archival proof."""
 
 
+def writer_response_schema():
+    """Small structured-output contract; local validators still enforce quality."""
+    fields = {
+        "en": {"type": "string", "description": "Natural spoken English"},
+        "hi": {"type": "string", "description": "Conversational spoken Hindi in Devanagari"},
+        "visual": {"type": "string", "description": "40–160 characters: one visible scene"},
+        "action": {"type": "string", "description": "25–130 characters: concrete physical action"},
+    }
+    beat = {"type": "object", "properties": fields, "required": list(fields)}
+    hook = {"type": "object", "properties": {
+        "angle": {"type": "string", "enum": list(ANGLES)}, **fields
+    }, "required": ["angle", *fields]}
+    props = {
+        "title_en": {"type": "string"},
+        "title_hi": {"type": "string"},
+        "visual_bible": {"type": "string"},
+        "beats": {"type": "array", "items": beat, "description": "Exactly eight beats"},
+        "hook_options": {"type": "array", "items": hook, "description": "Exactly three distinct hooks, one per angle"},
+        "selected_hook": {"type": "string", "enum": list(ANGLES)},
+    }
+    return {"type": "object", "properties": props, "required": list(props)}
+
+
 def _normalized(s):
     # Preserve accents and Devanagari marks; Unicode \w does not keep them all.
     return " ".join("".join(" " if c in ".,!?।—–:;…\"'" else c

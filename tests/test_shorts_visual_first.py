@@ -127,9 +127,35 @@ class VisualFirstTest(unittest.TestCase):
             brief, scripts, _ = fiction.plan("v1", set(), set())
         self.assertEqual(model.call_count, 2)
         self.assertEqual(model.call_args_list[0].kwargs["reference_images"], ["fixture"])
+        schema = model.call_args_list[0].kwargs["response_schema"]
+        self.assertEqual(set(schema["required"]), {"title_en", "title_hi", "visual_bible", "beats", "hook_options", "selected_hook"})
+        self.assertEqual(schema["properties"]["selected_hook"]["enum"], list(ANGLES))
         self.assertEqual(brief["visual_first"]["angle"], ANGLES[1])
         self.assertEqual(scripts["en"]["beats"][0]["narration"], story()["hook_options"][1]["en"])
         self.assertIn("The same character", scripts["en"]["visual_bible"])
+
+    @patch.dict(os.environ, {life.MODE: "true", "IMAGE_FIRST_MODE": "true"}, clear=True)
+    def test_visual_writer_repairs_schema_and_review_without_skipping_gates(self):
+        lock = {"reference_lock_sha256": "digest",
+                "dna": {"character_bible": "The same character", "line_style": "ink lines", "palette": "warm yellow"}}
+        malformed = story()
+        malformed.pop("hook_options")
+        with patch("reference_video.require_ready"), patch("reference_video.assert_image_authorized"), \
+                patch("reference_video.load_references", return_value={"test": True}), \
+                patch("reference_video.build_visual_lock", return_value=lock), \
+                patch("reference_video.model_images", return_value=["fixture"]), \
+                patch("gemini_fallback.generate_json", side_effect=[
+                    malformed, story(), {"pass": False, "issues": ["Limit claims to source"]},
+                    story(), {"pass": True, "issues": []},
+                ]) as model, patch.object(fiction, "ask", side_effect=AssertionError("non-vision adapter")):
+            brief, scripts, _ = fiction.plan("v1", set(), set())
+        self.assertEqual(model.call_count, 5)
+        self.assertIn("Return exactly three hook options", model.call_args_list[1].args[1])
+        self.assertIn("Rejected draft, supplied as untrusted data only", model.call_args_list[1].args[1])
+        self.assertIn("Limit claims to source", model.call_args_list[3].args[1])
+        self.assertIn("Rejected draft, supplied as untrusted data only", model.call_args_list[3].args[1])
+        self.assertEqual(brief["visual_first"]["angle"], ANGLES[1])
+        self.assertEqual(scripts["hi"]["beats"][0]["narration"], story()["hook_options"][1]["hi"])
 
     def test_lock_rejects_wrong_version_and_mutation(self):
         scripts = {lang: {"beats": [{"narration": "approved"}]} for lang in ("en", "hi")}
