@@ -1,6 +1,8 @@
 import copy
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import ancient_human_life as life
@@ -66,16 +68,38 @@ class VisualFirstTest(unittest.TestCase):
     def test_real_catalog_pipeline_reviews_and_saves_selected_bilingual_opening(self):
         import json
         import shorts_stages as stages
-        with patch.object(stages, "read", return_value={"ids": [], "topics": []}), \
-                patch.object(stages.b, "save") as save, \
-                patch.object(fiction, "ask", return_value=story()) as writer, \
-                patch("gemini_fallback.generate_json", return_value={"pass": True}) as reviewer:
-            stages.select_catalog()
+        # Keep the real editorial preflight and voice-file promotion, but
+        # use deterministic provider fixtures instead of making API calls.
+        def fake_voice(scripts):
+            times = {lang: [3.5] * len(script["beats"]) for lang, script in scripts.items()}
+            for lang, script in scripts.items():
+                for i in range(len(script["beats"])):
+                    (stages.b.OUT / f"{lang}_{i}.wav").write_bytes(f"fixture-{lang}-{i}".encode())
+                stages.b.save(f"voice_provider_{lang}.json", {"provider": "kokoro"})
+            return times
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "shorts_history.json").write_text(json.dumps({"ids": [], "topics": []}))
+            with patch.object(stages, "OUT", out), patch.object(stages.b, "OUT", out), \
+                    patch.object(stages, "identity", return_value="123"), \
+                    patch.object(stages.b, "save", wraps=stages.b.save) as save, \
+                    patch.object(stages.b, "voices", side_effect=fake_voice) as voice, \
+                    patch.object(fiction, "ask", return_value=story()) as writer, \
+                    patch("gemini_fallback.generate_json", return_value={"pass": True, "issues": []}) as reviewer:
+                stages.select_catalog()
+                voice.assert_called_once()
+                for lang in ("hi", "en"):
+                    self.assertTrue(stages.reuse_preflight_voice(lang, stages.data()[lang]))
         writer.assert_called_once()
-        reviewer.assert_called_once()
+        self.assertEqual(reviewer.call_count, 3)
         self.assertIn("hook_options", writer.call_args.args[0])
-        self.assertIn("does not deliver the hook", reviewer.call_args.args[0])
-        review_scripts = json.loads(reviewer.call_args.args[1])["scripts"]
+        self.assertIn("does not deliver the hook", reviewer.call_args_list[0].args[0])
+        review_scripts = json.loads(reviewer.call_args_list[0].args[1])["scripts"]
+        claim_reviews = [json.loads(call.args[1]) for call in reviewer.call_args_list[1:]]
+        self.assertEqual([entry["language"] for entry in claim_reviews], ["hi", "en"])
+        for entry in claim_reviews:
+            self.assertEqual(entry["narration"], " ".join(beat["narration"] for beat in review_scripts[entry["language"]]["beats"]))
         saved = {c.args[0]: c.args[1] for c in save.call_args_list}
         scripts = {lang: saved[f"script_{lang}.json"] for lang in ("en", "hi")}
         self.assertEqual(review_scripts, scripts)
