@@ -99,7 +99,7 @@ jobs:
       MODEL_BASE_URL: ${{ secrets.MODEL_BASE_URL || vars.MODEL_BASE_URL || 'https://wusrouter.com/v1' }}
       MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
       MODEL_NAME: ${{ secrets.MODEL_NAME }}
-      GEMINI_API_KEY: ${{ (inputs.legacy_test && secrets.GEMINI_API_KEY) || (!inputs.legacy_test && secrets.GEMINI_API_KEY_HINDI) || '' }}
+      GEMINI_API_KEY: ${{ (inputs.legacy_test && secrets.GEMINI_API_KEY) || (!inputs.legacy_test && secrets.GEMINI_API_KEY_ENGLISH) || '' }}
       SHORTS_VOICE_PROVIDER: google
       SHORTS_VOICE_PROVIDER_EN: legacy
       GOOGLE_TTS_MODEL: gemini-3.8-flash-tts
