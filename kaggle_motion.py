@@ -123,10 +123,17 @@ def generate(images, plan, scenes, destination, *, portrait=False):
             "enable_gpu": True, "enable_internet": True,
         }), encoding="utf-8")
         limit = 7200 if portrait else 1200
+        # An isolated preview may lower the existing limit, never increase it.
+        configured = os.getenv("KAGGLE_MOTION_LIMIT_SECONDS", "")
+        if configured:
+            if not configured.isdecimal() or int(configured) < 60:
+                raise ValueError("Invalid Kaggle motion time budget")
+            limit = min(limit, int(configured))
         deadline = time.monotonic() + limit
 
         cli_env = {key: os.environ[key] for key in ("PATH", "HOME", "KAGGLE_API_TOKEN")
                    if key in os.environ}
+        (work / "config").mkdir(exist_ok=True)
         cli_env["KAGGLE_CONFIG_DIR"] = str(work / "config")
 
         def run(*args):
@@ -156,8 +163,12 @@ def generate(images, plan, scenes, destination, *, portrait=False):
                 reason = "Kaggle authorization or notebook permissions"
             elif re.search(r"\b429\b|quota", details, re.IGNORECASE):
                 reason = "Kaggle quota or rate limit"
+            elif "ModuleNotFoundError" in details and re.search(r"\bsix\b", details):
+                reason = "Kaggle CLI missing declared runtime dependency six"
+            elif "unrecognized arguments" in details.lower():
+                reason = "Kaggle CLI argument mismatch"
             else:
-                reason = "Kaggle CLI failure"
+                reason = f"Kaggle CLI failure (exit {error.returncode})"
             print(f"{reason}; continuing with stills", flush=True)
             return {}
         except (OSError, subprocess.SubprocessError, RuntimeError) as error:
