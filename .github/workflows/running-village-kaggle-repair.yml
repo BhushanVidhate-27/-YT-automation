@@ -1,0 +1,81 @@
+name: Running village — Kaggle motion repair
+on:
+  push:
+    branches: ["preview/running-village-cloudflare"]
+    paths: [".github/workflows/running-village-kaggle-repair.yml"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: running-village-kaggle-repair
+  cancel-in-progress: false
+jobs:
+  native-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN_2 }}
+      KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER_2 }}
+      KAGGLE_MOTION_LIMIT_SECONDS: '900'
+      SHORTS_PUBLIC_UPLOAD: 'false'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned Kaggle CLI and missing six dependency
+        run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-core
+          python -m pip install --retries 2 'Pillow>=11,<14' 'numpy>=1.26,<3' requests 'kaggle==2.2.5' 'six==1.17.0'
+          python -m pip check
+          python -m py_compile kaggle_motion.py kaggle_motion_worker.py one_off_village_preview.py
+          python -c "import six, kaggle; print('Kaggle CLI dependencies import successfully')"
+          kaggle kernels push --help > /dev/null
+      - name: Read-only authentication preflight
+        run: |
+          test -n "$KAGGLE_API_TOKEN" && test -n "$KAGGLE_NOTEBOOK_OWNER"
+          kaggle kernels list --mine --page-size 1 > /dev/null
+          echo 'Kaggle read-only check passed'
+      - uses: actions/download-artifact@v4
+        with:
+          name: running-village-cloudflare-art
+          path: village_preview
+          run-id: 51560049836
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: running-village-cloudflare-preview
+          path: village_preview
+          run-id: 51560049836
+          github-token: ${{ github.token }}
+      - name: Reuse the existing Cloudflare images and narration without regeneration
+        run: |
+          ffmpeg -v error -y -i village_preview/village-cloudflare-preview.mp4 -vn -ar 24000 -ac 1 -c:a pcm_s16le village_preview/narration_en.wav
+          python - <<'PY'
+          import hashlib,json,pathlib
+          root=pathlib.Path("village_preview")
+          data=json.loads((root/"image_manifest.json").read_text())
+          assert len(data["scenes"])==11
+          for row in data["scenes"]:
+              assert pathlib.Path(row["path"]).name==row["path"]
+              assert hashlib.sha256((root/row["path"]).read_bytes()).hexdigest()==row["sha256"]
+          print("All 11 original image hashes verified; no provider regeneration")
+          PY
+      - name: One bounded private Kaggle LTX motion job (no retry)
+        timeout-minutes: 20
+        run: python -u one_off_village_preview.py native
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: running-village-kaggle-repaired-preview
+          path: |
+            village_preview/village-kaggle-preview.mp4
+            village_preview/native_report.json
+            village_preview/kaggle_motion/**/motion-0.mp4
+          retention-days: 7
+          if-no-files-found: ignore
