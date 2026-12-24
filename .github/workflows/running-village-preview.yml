@@ -1,0 +1,85 @@
+name: Running village — Cloudflare preview only
+on:
+  push:
+    branches: ["preview/running-village-cloudflare"]
+    paths: [".github/workflows/running-village-preview.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: running-village-cloudflare-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_ENGLISH }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_ENGLISH }}
+      REFERENCE_IMAGE_PROVIDER: cloudflare
+      ENABLE_PAID_IMAGE_API: 'false'
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN_2 }}
+      KAGGLE_NOTEBOOK_OWNER: ${{ vars.KAGGLE_NOTEBOOK_OWNER_2 }}
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      SHORTS_PUBLIC_UPLOAD: 'false'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate preview script
+        run: python -m py_compile one_off_village_preview.py
+      - name: Install bounded image and edit runtime
+        run: |
+          sudo apt-get update -o Acquire::Retries=2
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-noto-core libsndfile1
+          python -m pip install --retries 2 'Pillow>=11,<14' 'numpy>=1.26,<3' requests soundfile 'kaggle==2.2.5'
+      - name: Generate Cloudflare-only keyframes (one request per shot)
+        timeout-minutes: 25
+        run: python -u one_off_village_preview.py art
+      - name: Preserve generated art before voice or motion
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: running-village-cloudflare-art
+          path: |
+            village_preview/*.png
+            village_preview/*.jpg
+            village_preview/image_manifest.json
+            village_preview/script_en.json
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Install existing English voice runtime
+        run: |
+          python -m pip install --retries 2 --index-url https://download.pytorch.org/whl/cpu 'torch==2.8.0'
+          python -m pip install --retries 2 'kokoro>=0.9,<1'
+      - name: Render locked narration and camera-motion preview
+        timeout-minutes: 15
+        run: |
+          python -u one_off_village_preview.py voice
+          python -u one_off_village_preview.py render
+      - uses: actions/upload-artifact@v4
+        with:
+          name: running-village-cloudflare-preview
+          path: |
+            village_preview/village-cloudflare-preview.mp4
+            village_preview/preview_report.json
+            village_preview/captions_en.srt
+          retention-days: 7
+          if-no-files-found: error
+      - name: Attempt one private Kaggle motion shot, no retries
+        if: ${{ success() && env.KAGGLE_NOTEBOOK_OWNER != '' }}
+        continue-on-error: true
+        timeout-minutes: 25
+        run: python -u one_off_village_preview.py native
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: running-village-kaggle-preview
+          path: |
+            village_preview/village-kaggle-preview.mp4
+            village_preview/native_report.json
+          retention-days: 7
+          if-no-files-found: ignore
